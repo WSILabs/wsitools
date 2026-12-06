@@ -6,6 +6,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- **`convert --to dzi` cancels more promptly on SIGINT** (wsitools#25, partial).
+  The retile engine's strip loop now checks the context per strip (the encoder
+  pool already did), so Ctrl-C during a DZI/SZI conversion stops within one strip
+  instead of draining the whole L0 read to EOF — ~0.1s for tiled sources (SVS),
+  ~0.2s mid-run for NDPI. A residual edge remains: a SIGINT landing inside
+  opentile's first NDPI `StripIterator.Next` (one large libjpeg decode of the
+  single giant NDPI JPEG) isn't honored until that decode returns — an opentile
+  read-side gap, filed upstream.
+
 - **`crop --lossless` of a JPEG 2000 source now produces a chroma-uniform pyramid**
   (wsitools#28). The verbatim L0 keeps the source's 4:2:2 chroma, but the
   re-encoded reduced levels defaulted to the JP2K encoder's 4:4:4 (RGB+MCT,

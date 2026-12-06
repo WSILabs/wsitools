@@ -96,6 +96,19 @@ func Run(ctx context.Context, spec Spec) error {
 
 	var srcErr error
 	for {
+		// Honor cancellation per strip: without this the loop drains the entire
+		// source read to EOF on cancel (ScaledStrips keeps producing; feed's
+		// job-sends just early-return), so SIGINT on a large slide isn't noticed
+		// until L0 is fully read (wsitools#25). Checking ctx here bounds the
+		// cancel latency to one strip.
+		select {
+		case <-ctx.Done():
+			srcErr = ctx.Err()
+		default:
+		}
+		if srcErr != nil {
+			break
+		}
 		img, err := it.Next()
 		if err == io.EOF {
 			break

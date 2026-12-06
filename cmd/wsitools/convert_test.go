@@ -312,12 +312,15 @@ func TestConvertDZICtxCancel(t *testing.T) {
 	}
 	out := filepath.Join(t.TempDir(), "out.dzi")
 
-	// SKIPPED pending wsitools#25: convert --to dzi honors ctx cancellation only
-	// coarsely (between levels), so on a large NDPI SIGINT does not terminate the
-	// process within a bounded time (>120s observed) — this test can't reliably
-	// assert prompt termination until the DZI descent checks ctx per-tile/batch.
-	// Re-enable once #25 is fixed.
-	t.Skip("DZI cancellation is not prompt; see wsitools#25")
+	// PARTIALLY ADDRESSED (wsitools#25): the retile engine's strip loop now checks
+	// ctx per strip, so DZI cancellation is prompt for tiled sources (SVS: ~0.1s)
+	// and for NDPI once past the first strip (~0.2s mid-run). This test still uses
+	// NDPI + a 100ms SIGINT, which lands inside opentile's FIRST StripIterator.Next
+	// — a long single libjpeg decode of the one giant NDPI JPEG during which the
+	// signal→ctx-cancel never lands (ctx stays uncancelled; confirmed by goroutine
+	// dump). That's an opentile read-side gap (filed upstream), not the engine's
+	// ctx granularity. Keep skipped until the NDPI reader honors ctx mid-decode.
+	t.Skip("NDPI first-strip decode doesn't honor ctx; see wsitools#25 (opentile read-side)")
 
 	cmd := exec.Command(findBinary(t), "convert", "--to", "dzi", "-o", out, in)
 	if err := cmd.Start(); err != nil {
