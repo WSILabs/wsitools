@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/release*.yml
       - .github/actions/build-static/**
+      - scripts/collect-licenses.sh
       - .github/vcpkg-triplets/**
       - vcpkg.json
       - vcpkg-configuration.json
@@ -16,6 +17,7 @@ on:
     paths:
       - .github/workflows/release*.yml
       - .github/actions/build-static/**
+      - scripts/collect-licenses.sh
       - .github/vcpkg-triplets/**
       - vcpkg.json
       - vcpkg-configuration.json
