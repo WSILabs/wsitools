@@ -95,18 +95,28 @@ runs:
             echo "windows: no codec DLLs OK" ;;
         esac
 
-    - name: Stage artifact (binary + LICENSE + README)
+    - name: Stage artifact (binary + LICENSE + licenses/ + README)
       id: stage
       shell: bash
+      env:
+        CGO_ENABLED: "1"
+        GOOS: ${{ inputs.goos }}
+        GOARCH: ${{ inputs.goarch }}
       run: |
         set -euo pipefail
         DIR="dist/wsitools-${{ inputs.goos }}-${{ inputs.goarch }}"
         mkdir -p "$DIR"
         cp "${{ inputs.bin-name }}" "$DIR/"
         cp LICENSE "$DIR/"
+        # The notices of every Go module and C library compiled into the binary.
+        scripts/collect-licenses.sh "$DIR" "$PWD/vcpkg_installed/${{ inputs.vcpkg-triplet }}"
         cat > "$DIR/README.txt" <<'EOF'
         wsitools — whole-slide-imaging CLI (https://github.com/WSILabs/wsitools)
         Statically-linked build. All codecs (jpeg, jpeg2000, htj2k, jpegxl, avif, webp) included.
         Run `wsitools --help` to begin.
+
+        License: LICENSE (PolyForm Noncommercial 1.0.0; commercial licenses:
+        https://github.com/WSILabs/.github/blob/main/LICENSING.md).
+        The licenses of the Go modules and C libraries compiled in are in licenses/.
         EOF
         echo "path=$DIR" >> "$GITHUB_OUTPUT"
