@@ -4,6 +4,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- **License: PolyForm Noncommercial 1.0.0**, from Toby C. Cornish, with
+  commercial licenses by agreement ([WSILabs licensing](https://github.com/WSILabs/.github/blob/main/LICENSING.md)),
+  covering the command line as well as the code. v0.26.12 and earlier stay under
+  Apache 2.0.
+- **Release archives carry the notices of what's compiled in**: `licenses/` holds the
+  license of each Go module (with opentile-go's `NOTICE`, and the licenses of code it
+  derives from) and of each statically linked codec library, collected by
+  `scripts/collect-licenses.sh`. Earlier archives had only wsitools' own `LICENSE`.
+
 ### Fixed
 
 - **`convert --to dzi` cancels more promptly on SIGINT** (wsitools#25, partial).
