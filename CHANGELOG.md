@@ -4,6 +4,13 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- **License: PolyForm Noncommercial 1.0.0**, from Toby Cornish Consulting LLC, with
+  commercial licenses by agreement ([WSILabs licensing](https://github.com/WSILabs/.github/blob/main/LICENSING.md)),
+  covering the command line as well as the code. v0.26.12 and earlier stay under
+  Apache 2.0.
+
 ### Fixed
 
 - **`convert --to dzi` cancels more promptly on SIGINT** (wsitools#25, partial).

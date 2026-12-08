@@ -1,7 +1,7 @@
 # wsitools
 
 [![CI](https://github.com/wsilabs/wsitools/actions/workflows/ci.yml/badge.svg)](https://github.com/wsilabs/wsitools/actions/workflows/ci.yml)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-orange.svg)](./LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/wsilabs/wsitools.svg)](https://pkg.go.dev/github.com/wsilabs/wsitools)
 
 A command-line toolkit for whole-slide imaging (WSI) files in digital
@@ -170,4 +170,12 @@ push and PR.
 
 ## License
 
-Apache 2.0. See [`LICENSE`](./LICENSE).
+Copyright 2026 Toby Cornish Consulting LLC. Source-available under the
+[PolyForm Noncommercial License 1.0.0](./LICENSE): free for any noncommercial use,
+including by universities, charities, public research and health organizations, and
+government, however they are funded. Commercial use needs a separate license. See
+[WSILabs licensing](https://github.com/WSILabs/.github/blob/main/LICENSING.md) for what counts as
+commercial and how to get a license.
+
+The license covers running the `wsitools` command line as well as its code. Versions
+up to v0.26.12 were released under the Apache License 2.0 and keep that license.
