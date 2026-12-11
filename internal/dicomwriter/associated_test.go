@@ -52,7 +52,7 @@ func TestWriteAssociated(t *testing.T) {
 			continue // non-JPEG associated image is skipped by writeAssociated
 		}
 		var buf bytes.Buffer
-		if err := writeAssociated(&buf, src, a, shared, 100+i); err != nil {
+		if err := writeAssociated(&buf, src, a, shared, 100+i, Identity{}); err != nil {
 			t.Fatalf("writeAssociated(%s): %v", a.Type(), err)
 		}
 		ds, err := dicom.Parse(bytes.NewReader(buf.Bytes()), int64(buf.Len()), nil)
@@ -160,7 +160,7 @@ func TestWriteAssociatedLZWLabelNative(t *testing.T) {
 		t.Skip("no non-tile-copyable label in fixture")
 	}
 	var buf bytes.Buffer
-	if err := writeAssociated(&buf, src, label, newSharedUIDs(), 5); err != nil {
+	if err := writeAssociated(&buf, src, label, newSharedUIDs(), 5, Identity{}); err != nil {
 		t.Fatalf("writeAssociated(label): %v", err)
 	}
 	ds, err := dicom.Parse(bytes.NewReader(buf.Bytes()), int64(buf.Len()), nil)

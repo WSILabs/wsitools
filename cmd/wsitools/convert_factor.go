@@ -966,6 +966,7 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 	}
 	defer src.Close()
 	md := src.Metadata()
+	identity := dicomIdentity(md, input)
 
 	// Resolve --target-mag against the source magnification, then validate.
 	srcMag := md.Magnification
@@ -1014,6 +1015,7 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 	if err := runDICOMEngine(ctx, slide, srcRegion, wsireader.Size{W: outW, H: outH}, codecName, quality, workers, src.Format(), md, assoc, dicomwriter.Options{
 		Associated:  !noAssociated,
 		L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "RESAMPLED"},
+		Identity:    identity,
 	}, output, force); err != nil {
 		return err
 	}

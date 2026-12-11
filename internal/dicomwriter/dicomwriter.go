@@ -23,6 +23,10 @@ import (
 type Options struct {
 	Associated  bool
 	L0ImageType []string
+	// Identity is the slide identification written into every instance
+	// (ResolveIdentity). Zero → a DICOM source's own identifiers, else
+	// placeholders.
+	Identity Identity
 }
 
 // errSkipAssociated marks an associated image that can't be tile-copied (e.g. an
@@ -43,6 +47,9 @@ type SharedUIDs struct {
 	// Pyramid is shared by every VOLUME instance in the pyramid (the Pyramid IOD
 	// linkage); associated images do not carry it.
 	Pyramid string
+	// Specimen is the SpecimenUID shared by every instance of the slide (one
+	// physical specimen). Empty → each instance gets a fresh one.
+	Specimen string
 }
 
 // newSharedUIDs generates a fresh set of series-level UIDs (one per Study /
@@ -54,6 +61,7 @@ func newSharedUIDs() SharedUIDs {
 		FrameOfReference: NewUID(),
 		DimensionOrg:     NewUID(),
 		Pyramid:          NewUID(),
+		Specimen:         NewUID(),
 	}
 }
 
@@ -98,7 +106,7 @@ func WritePyramid(src source.Source, opts Options, newWriter func(name string) (
 		// stray 0-byte file behind: only create the output writer once we have a
 		// complete instance to commit.
 		var buf bytes.Buffer
-		if err := writeAssociated(&buf, src, a, shared, instanceNumber); err != nil {
+		if err := writeAssociated(&buf, src, a, shared, instanceNumber, opts.Identity); err != nil {
 			if errors.Is(err, errSkipAssociated) {
 				slog.Warn("skipping associated image", "type", name, "reason", err)
 				continue
@@ -140,16 +148,17 @@ func associatedFlavor(t string) (imageType []string, specimenLabel string) {
 // and instance number — the surgical-edit entry point (no full-pyramid write).
 // It reuses writeAssociated, which encapsulates a tile-copyable codec verbatim or
 // stores a decoded image as native RGB, and sets the SlideLabel module for
-// label/overview.
+// label/overview. Its identity is the source's own (an edited DICOM series keeps
+// its Container Identifier and friends).
 func WriteAssociatedInstance(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int) error {
-	return writeAssociated(w, src, a, shared, instanceNumber)
+	return writeAssociated(w, src, a, shared, instanceNumber, Identity{})
 }
 
 // writeAssociated emits one associated image as a single-frame WSM instance.
 // A tile-copyable codec (JPEG / JPEG 2000) is stored verbatim-encapsulated; any
 // other codec (e.g. an LZW label — not a DICOM transfer syntax) is decoded via
 // opentile and stored as uncompressed native RGB (lossless).
-func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int) error {
+func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, id Identity) error {
 	md := src.Metadata()
 	icc := md.ICCProfile
 	if len(icc) == 0 {
@@ -166,6 +175,7 @@ func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, s
 		SpecimenLabelInImage: specimenLabel,
 		InstanceNumber:       instanceNumber,
 		Magnification:        md.Magnification,
+		Identity:             id,
 	}
 
 	var pd *dicom.Element
@@ -225,6 +235,7 @@ func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, s
 		Series:           shared.Series,
 		FrameOfReference: shared.FrameOfReference,
 		DimensionOrg:     shared.DimensionOrg,
+		Specimen:         shared.Specimen,
 	}
 	ds, err := assembleWSMDataset(src, uids, spec)
 	if err != nil {
@@ -313,6 +324,7 @@ func writeInstance(w io.Writer, src source.Source, level int, shared SharedUIDs,
 		ImagedVolumeH:        imgH,
 		Magnification:        md.Magnification,
 		ImageDescriptor:      desc,
+		Identity:             opts.Identity,
 	}
 
 	uids := UIDSet{
@@ -322,6 +334,7 @@ func writeInstance(w io.Writer, src source.Source, level int, shared SharedUIDs,
 		FrameOfReference: shared.FrameOfReference,
 		DimensionOrg:     shared.DimensionOrg,
 		Pyramid:          shared.Pyramid, // VOLUME instances share the PyramidUID
+		Specimen:         shared.Specimen,
 	}
 	ds, err := assembleWSMDataset(src, uids, spec)
 	if err != nil {

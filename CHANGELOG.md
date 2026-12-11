@@ -4,6 +4,28 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- **DICOM output carries a real slide identifier** (wsitools#47). Container
+  Identifier (0040,0512) and Specimen Identifier were the placeholder `WSITOOLS`
+  on every slide, so viewers showed every converted slide under the same name.
+  They are now, in order: the new `--container-id` flag (`convert`, `downsample`,
+  `crop`); a DICOM source's own Container Identifier; the input's file name
+  without extension (`CMU-1.svs` → `CMU-1`). The same name is written as Series
+  Description, a DICOM source's Accession Number is carried, and a
+  scanner-recorded barcode (Leica SCN, Philips TIFF) goes to Barcode Value
+  (2200,0005) on label/overview instances, not to the identifier. Non-ASCII
+  values are declared UTF-8 (`ISO_IR 192`). `--anonymous` writes `ANONYMOUS`
+  instead and omits the rest; it suppresses only these fields and does not
+  de-identify the slide. See [DICOM output](docs/commands.md#dicom-output).
+
+### Fixed
+
+- **DICOM: one SpecimenUID per slide.** Every instance (each pyramid level and
+  associated image) got its own SpecimenUID, so a slide's instances named
+  different specimens. They now share one; an in-place associated-image edit
+  reuses the series' existing SpecimenUID.
+
 ## [0.27.0] - 2026-12-11
 
 ### Changed

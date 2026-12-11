@@ -143,6 +143,9 @@ func ReadSharedUIDs(path string) (dicomwriter.SharedUIDs, error) {
 		// DimensionOrganizationSequence (0020,9221), so a nested lookup is required.
 		DimensionOrg: strNested(tag.DimensionOrganizationUID),
 		// Pyramid is intentionally left empty; it links VOLUME instances only.
+		// SpecimenUID (0040,0554) lives inside SpecimenDescriptionSequence; a new
+		// instance names the same specimen. Empty when the series has none.
+		Specimen: strNested(tag.SpecimenUID),
 	}
 
 	var missing []string
