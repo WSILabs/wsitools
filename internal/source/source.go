@@ -37,6 +37,8 @@ type Source interface {
 	// Errors are silenced — a missing or malformed tag yields "".
 	SourceImageDescription() string
 
+	// Close releases the source's file handles. Implementations must make it
+	// idempotent: in-place edits close the source before replacing its file.
 	Close() error
 }
 

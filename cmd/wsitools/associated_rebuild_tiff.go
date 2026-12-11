@@ -72,28 +72,9 @@ func finalizeRebuild(src source.Source, outPath, container, l0Desc string, omeSy
 		os.Remove(tmp)
 		return fmt.Errorf("finalize output: %w", err)
 	}
-	if fsync {
-		f, e := os.Open(tmp)
-		if e != nil {
-			os.Remove(tmp)
-			return fmt.Errorf("fsync open: %w", e)
-		}
-		syncErr := f.Sync()
-		closeErr := f.Close()
-		if syncErr != nil {
-			os.Remove(tmp)
-			return fmt.Errorf("fsync: %w", syncErr)
-		}
-		if closeErr != nil {
-			os.Remove(tmp)
-			return fmt.Errorf("fsync close: %w", closeErr)
-		}
-	}
-	if err := os.Rename(tmp, outPath); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("rename: %w", err)
-	}
-	return nil
+	// src is no longer read; close it so the rename can replace the input
+	// (--in-place) on Windows.
+	return commitTemp(tmp, outPath, fsync, src.Close)
 }
 
 // rebuildGenericTIFF re-finalizes src as a generic-TIFF at outPath with the

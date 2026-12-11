@@ -17,6 +17,18 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- **In-place associated-image edits work on Windows.** `label`/`macro`/`thumbnail`
+  `remove` and `replace` with `--in-place` failed there with "Access is denied":
+  - The output replaced the input while the input was still open. Windows can't
+    replace an open file, and Go opens files without `FILE_SHARE_DELETE`.
+    `edit.Splice` now closes its input first, and every in-place path closes the
+    source slide before the rename (`edit.SpliceParams.BeforeCommit`, a shared
+    `commitTemp`). `source.Source.Close` is now idempotent.
+  - With `--fsync`, the COG-WSI, OME-TIFF and generic-TIFF/SVS rebuilds
+    reopened the temp file read-only to sync it, which Windows refuses. They now
+    open it read-write, as `edit.Splice` already did (wsitools#38).
+  - The integration tests (`-tags integration`) couldn't run on Windows: the test
+    binary was built without `.exe`.
 - **`convert --to dzi` cancels more promptly on SIGINT** (wsitools#25, partial).
   The retile engine's strip loop now checks the context per strip (the encoder
   pool already did), so Ctrl-C during a DZI/SZI conversion stops within one strip

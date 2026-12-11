@@ -228,6 +228,10 @@ func runAssociatedRemoveFor(typ, input, outPath string, fl removeFlags) error {
 		Mode:      edit.SpliceRemove,
 		TargetIdx: idx,
 		Fsync:     fl.fsync,
+		// Close the slide before the output replaces the input (--in-place) on
+		// Windows. Not reached when Splice refuses the layout, so the rebuild
+		// fallback below still has src open.
+		BeforeCommit: src.Close,
 	}); err != nil {
 		// A wsitools-produced generic-TIFF has a streamwriter byte layout (L0
 		// directory past the associated data) that the tail-splice model can't
@@ -379,6 +383,10 @@ func runAssociatedReplaceFor(typ, input, outPath string, fl replaceFlags) error 
 		TargetIdx:   targetIdx,
 		Replacement: rep,
 		Fsync:       fl.fsync,
+		// Close the slide before the output replaces the input (--in-place) on
+		// Windows. Not reached when Splice refuses the layout, so the rebuild
+		// fallback below still has src open.
+		BeforeCommit: src.Close,
 	}); err != nil {
 		// SVS thumbnail sits at IFD 1, before the tiled pyramid; the splice can't
 		// relocate those levels, so it fails with ErrUnexpectedLayout. Report it
