@@ -5,7 +5,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/release*.yml
-      - .github/actions/build-static/**
+      - .github/actions/**
       - scripts/collect-licenses.sh
       - .github/vcpkg-triplets/**
       - vcpkg.json
@@ -16,7 +16,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/release*.yml
-      - .github/actions/build-static/**
+      - .github/actions/**
       - scripts/collect-licenses.sh
       - .github/vcpkg-triplets/**
       - vcpkg.json
@@ -45,3 +45,28 @@ jobs:
           vcpkg-triplet: x64-linux-static
           static-libc: "false"
           bin-name: wsitools
+
+  canary-windows:
+    # Same static build as the release's windows/amd64 job (winlibs GCC 15.3,
+    # x64-mingw-static overlay triplet, fully static exe), so a toolchain or
+    # vcpkg change that breaks Windows fails here instead of on a tag.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/setup-winlibs
+      - id: build
+        uses: ./.github/actions/build-static
+        with:
+          goos: windows
+          goarch: amd64
+          vcpkg-triplet: x64-mingw-static
+          static-libc: "true"
+          bin-name: wsitools.exe
+      - name: Upload the canary binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: wsitools-windows-amd64-canary
+          path: ${{ steps.build.outputs.artifact-path }}
