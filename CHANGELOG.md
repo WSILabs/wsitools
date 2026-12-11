@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-11
+
 ### Performance
 
 - **`convert --to cog-wsi` is ~7× faster on Windows** (wsitools#37). The COG-WSI
