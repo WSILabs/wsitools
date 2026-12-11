@@ -35,9 +35,9 @@ import (
 //     pixel-identical), lossy (re-encoded, PSNR >= rtMinPSNR), or reject
 //     (convert refuses); and, per associated image, same/lossy/missing.
 //
-// Pairs missing from rtExpected are observed, not enforced; the test logs a
-// ready-to-paste table line for each (run with -v). Fixtures that aren't present
-// skip.
+// A source or pair missing from these tables fails the test, which logs a
+// ready-to-paste table line for each: adding a fixture or target means recording
+// what it is expected to do. Fixtures that aren't present skip.
 
 var rtSources = []string{
 	"svs/CMU-1-Small-Region.svs",
@@ -106,6 +106,7 @@ func TestRoundTripMatrix(t *testing.T) {
 
 				if want, ok := rtSourcePixels[rel]; !ok {
 					note(&observedHashes, fmt.Sprintf("\t%q: %q,", rel, src.l0Hash))
+					t.Errorf("not in rtSourcePixels: L0 decode sha256 %s", src.l0Hash)
 				} else if src.l0Hash != want {
 					t.Errorf("source L0 decode changed: sha256 %s, pinned %s. The reader now decodes this fixture differently (wsireader or codec library change?); investigate before re-pinning rtSourcePixels",
 						src.l0Hash, want)
@@ -118,7 +119,7 @@ func TestRoundTripMatrix(t *testing.T) {
 						want, known := rtExpected[rtKey{rel, target}]
 						if !known {
 							note(&observed, fmt.Sprintf("\t{%q, %q}: {L0: %q, Assoc: %q},", rel, target, got.L0, got.Assoc))
-							t.Logf("observed (not enforced): L0=%s assoc=%q %s", got.L0, got.Assoc, got.detail)
+							t.Errorf("not in rtExpected: observed L0=%s assoc=%q %s", got.L0, got.Assoc, got.detail)
 							return
 						}
 						if got.L0 != want.L0 {
@@ -139,7 +140,7 @@ func TestRoundTripMatrix(t *testing.T) {
 	}
 	if len(observed) > 0 {
 		sort.Strings(observed)
-		t.Logf("rtExpected entries observed but not enforced (%d):\n%s", len(observed), strings.Join(observed, "\n"))
+		t.Logf("rtExpected entries to add (%d):\n%s", len(observed), strings.Join(observed, "\n"))
 	}
 }
 
