@@ -84,6 +84,7 @@ var rtSourcePixels = map[string]string{
 	"cog-wsi/CMU-1-Small-Region_cog-wsi.tiff": "0f88f63efc00700c336792997f8c49b0029795cf461d311343296682fac152bf",
 	"dicom/3DHISTECH-HTJ2K":                   "771efbafb475f062afb8c0488a4a7ae8abd058536f433d707cf3c9273e648813",
 	"dicom/3DHISTECH-JP2K":                    "3e09fbbc3c58a107d10727a0d088a4853f8553938a6f3133a5b06422f163668b",
+	"dicom/Leica-4":                           "a22248d53a1892f7b69312a7d255da3b20b1f4d7fb31a3a37ef813ea8ee06772",
 	"ome-tiff/CMU-1-Small-Region.ome.tiff":    "0f88f63efc00700c336792997f8c49b0029795cf461d311343296682fac152bf",
 	"svs/590_crop_jp2k_imagescope.svs":        "0ec92a1b9659a6f4f8433349b8e30a8336ff9dc120c9ed0c481a4c2d9269c48c",
 	"svs/590_crop_jpeg70_imagescope.svs":      "8d82702db6ae52246a2a1c6223fda2865a2713f6c9b2f9296bc43fb9ff864666",
@@ -153,6 +154,12 @@ var rtExpected = map[rtKey]rtExpect{
 	{"dicom/3DHISTECH-HTJ2K", "ome-tiff"}: {L0: rtReject},
 	{"dicom/3DHISTECH-HTJ2K", "cog-wsi"}:  {L0: rtCopy},
 	{"dicom/3DHISTECH-HTJ2K", "dicom"}:    {L0: rtCopy},
+
+	{"dicom/Leica-4", "svs"}:      {L0: rtCopy, Assoc: allSame},
+	{"dicom/Leica-4", "tiff"}:     {L0: rtCopy, Assoc: allSame},
+	{"dicom/Leica-4", "ome-tiff"}: {L0: rtCopy, Assoc: allSame},
+	{"dicom/Leica-4", "cog-wsi"}:  {L0: rtCopy, Assoc: allSame},
+	{"dicom/Leica-4", "dicom"}:    {L0: rtCopy, Assoc: allSame},
 }
 
 func TestRoundTripMatrix(t *testing.T) {

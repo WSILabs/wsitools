@@ -4,6 +4,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Tests
+
+- The round-trip matrix covers sparse DICOM: wsi-fixtures v9's Leica-4 (GT450
+  TILED_SPARSE, native label) tile-copies pixel-identically to every target. L0
+  is now compared in bands of at most 64 MB, so large slides fit in CI memory.
+
 ## [0.27.2] - 2026-12-11
 
 ### Fixed
