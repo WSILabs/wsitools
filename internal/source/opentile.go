@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"sync"
 
 	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/decoder"
@@ -72,11 +73,21 @@ type opentileSource struct {
 	t    *wsireader.Slide
 	path string
 	desc string
+
+	closeOnce sync.Once
+	closeErr  error
 }
 
 func (s *opentileSource) Format() string                 { return string(s.t.Format()) }
 func (s *opentileSource) SourceImageDescription() string { return s.desc }
-func (s *opentileSource) Close() error                   { return s.t.Close() }
+
+// Close closes the slide. It is idempotent: an edit closes its source before
+// renaming the output over the input (Windows can't replace an open file),
+// and the caller's deferred Close then does nothing.
+func (s *opentileSource) Close() error {
+	s.closeOnce.Do(func() { s.closeErr = s.t.Close() })
+	return s.closeErr
+}
 
 func (s *opentileSource) Levels() []Level {
 	out := make([]Level, 0, len(s.t.Levels()))

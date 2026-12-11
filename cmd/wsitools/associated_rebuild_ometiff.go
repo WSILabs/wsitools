@@ -83,28 +83,9 @@ func rebuildOMETIFF(src source.Source, outPath string, plan omeEditPlan, fsync b
 		os.Remove(tmp)
 		return fmt.Errorf("finalize output: %w", err)
 	}
-	if fsync {
-		f, e := os.Open(tmp)
-		if e != nil {
-			os.Remove(tmp)
-			return fmt.Errorf("fsync open: %w", e)
-		}
-		syncErr := f.Sync()
-		closeErr := f.Close()
-		if syncErr != nil {
-			os.Remove(tmp)
-			return fmt.Errorf("fsync: %w", syncErr)
-		}
-		if closeErr != nil {
-			os.Remove(tmp)
-			return fmt.Errorf("fsync close: %w", closeErr)
-		}
-	}
-	if err := os.Rename(tmp, outPath); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("rename: %w", err)
-	}
-	return nil
+	// src is no longer read; close it so the rename can replace the input
+	// (--in-place) on Windows.
+	return commitTemp(tmp, outPath, fsync, src.Close)
 }
 
 // runAssociatedRemoveForOMETIFF removes the typ associated image from an

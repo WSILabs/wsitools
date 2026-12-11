@@ -62,9 +62,8 @@ func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 	if err != nil {
 		return fmt.Errorf("open ife: %w", err)
 	}
-	defer slide.Close()
-
-	src := source.FromSlide(slide, input)
+	src := source.FromSlide(slide, input) // src.Close closes slide, once
+	defer src.Close()
 
 	// Verbatim eligibility: must be 256px JPEG/AVIF-tiled (always true for a
 	// wsitools-written IFE, but guard explicitly for safety).
@@ -125,7 +124,12 @@ func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 		return fmt.Errorf("finalize ife: %w", err)
 	}
 
-	// Atomic rename.
+	// Atomic rename. Close the slide first: for an in-place edit outPath is
+	// the input, which Windows can't replace while it is open.
+	if err := src.Close(); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("ife rebuild: close source: %w", err)
+	}
 	if err := os.Rename(tmpPath, outPath); err != nil {
 		os.Remove(tmpPath)
 		return fmt.Errorf("ife rebuild: rename temp to output: %w", err)

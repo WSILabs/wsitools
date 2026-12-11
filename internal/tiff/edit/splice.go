@@ -59,6 +59,11 @@ type SpliceParams struct {
 	TargetIdx       int // interpretation depends on Mode
 	Replacement     *ReplacementIFD
 	Fsync           bool
+	// BeforeCommit, if set, runs after the output is written and before it is
+	// renamed over OutPath. It must close the caller's handles on OutPath
+	// (for an in-place edit, the open source slide): Windows can't replace an
+	// open file. Splice closes its own input handle first.
+	BeforeCommit func() error
 }
 
 // Splice performs the prefix-copy + tail-re-emit operation and writes the
@@ -245,6 +250,16 @@ func doSplice(p SpliceParams) error {
 	}
 	if err := out.Close(); err != nil {
 		return fmt.Errorf("close output: %w", err)
+	}
+	// Close every handle on the input before the rename replaces it (in-place):
+	// Windows can't replace an open file. The deferred in.Close is then a no-op.
+	if err := in.Close(); err != nil {
+		return fmt.Errorf("close input: %w", err)
+	}
+	if p.BeforeCommit != nil {
+		if err := p.BeforeCommit(); err != nil {
+			return fmt.Errorf("before commit: %w", err)
+		}
 	}
 	if err := os.Rename(outTmp, p.OutPath); err != nil {
 		return fmt.Errorf("rename: %w", err)

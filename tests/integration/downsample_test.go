@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/wsilabs/wsireader"
@@ -28,6 +29,9 @@ func testdir(t *testing.T) string {
 func buildOnce(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(os.TempDir(), "wsitools-it")
+	if runtime.GOOS == "windows" {
+		bin += ".exe" // exec can't run a Windows binary without the extension
+	}
 	cmd := exec.Command("go", "build", "-o", bin, "./cmd/wsitools")
 	cmd.Dir = "../.."
 	if b, err := cmd.CombinedOutput(); err != nil {

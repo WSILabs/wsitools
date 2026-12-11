@@ -190,6 +190,12 @@ func runAssociatedReplaceForDICOM(typ, input, outDir string, fl replaceFlags) er
 		if err := dicomwriter.WriteAssociatedInstance(&buf, src, a, shared, instNum); err != nil {
 			return fmt.Errorf("build %s instance: %w", typ, err)
 		}
+		// src is done; close the series before commitDICOMEdit removes and
+		// replaces its folder (--in-place), which Windows refuses while its
+		// files are open.
+		if err := src.Close(); err != nil {
+			return fmt.Errorf("close source: %w", err)
+		}
 		return os.WriteFile(filepath.Join(dstDir, typ+".dcm"), buf.Bytes(), 0o644)
 	}
 	return commitDICOMEdit(seriesDir, outDir, fl.inPlace, addFn, skip)
