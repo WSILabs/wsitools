@@ -4,6 +4,21 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Associated images now survive conversion intact** (via wsireader v0.70.0;
+  wsitools#59, #60, #61). An OME-TIFF label with an LZW/Deflate predictor came
+  out garbled in TIFF-family outputs; SVS thumbnails, and COG-WSI overview and
+  thumbnail images, were dropped from DICOM output; an OME-TIFF overview and
+  thumbnail stored in several JPEG strips reached DICOM as strip 0 only.
+
+### Tests
+
+- **Write→read round-trip matrix** (wsitools#2): every fixture source × every
+  TIFF-family/DICOM target is converted, read back with wsireader and compared
+  by pixel hash/PSNR, level by level and per associated image. Expected outcomes
+  are pinned, so a new pair or a changed outcome fails the test.
+
 ## [0.27.1] - 2026-12-11
 
 ### Performance
