@@ -17,6 +17,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- **DICOM output has a correct Basic Offset Table** (wsitools#49). The writer filled
+  the table with zeros, one per frame, which PS3.5 §A.4 doesn't allow: readers that
+  trust the table return the first frame for every tile. It now holds each frame's
+  offset, or is left empty when the pixel data passes 4 GiB (32-bit entries). Files
+  written before stay as they are; wsireader with WSILabs/wsireader#22 reads them
+  correctly, and its `Validate` reports the table.
 - **`convert --to dzi` cancels more promptly on SIGINT** (wsitools#25, partial).
   The retile engine's strip loop now checks the context per strip (the encoder
   pool already did), so Ctrl-C during a DZI/SZI conversion stops within one strip
