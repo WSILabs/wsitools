@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-11
+
 ### Changed
 
 - **License: PolyForm Noncommercial 1.0.0**, from Toby C. Cornish, with
