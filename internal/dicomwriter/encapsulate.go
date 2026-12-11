@@ -2,6 +2,7 @@ package dicomwriter
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/WSILabs/dicom"
 	"github.com/WSILabs/dicom/pkg/frame"
@@ -61,12 +62,9 @@ func encapsulatePixelData(src source.Source, level int) (*dicom.Element, int64, 
 		}
 	}
 
-	// A zeroed Basic Offset Table (one entry per frame) is accepted.
-	offsets := make([]uint32, len(frames))
-
 	pdValue, err := dicom.NewValue(dicom.PixelDataInfo{
 		IsEncapsulated: true,
-		Offsets:        offsets,
+		Offsets:        basicOffsetTable(frameLengths(frames)),
 		Frames:         frames,
 	})
 	if err != nil {
@@ -80,4 +78,39 @@ func encapsulatePixelData(src source.Source, level int) (*dicom.Element, int64, 
 		Value:                  pdValue,
 	}
 	return elem, totalBytes, nil
+}
+
+// basicOffsetTable returns the Basic Offset Table for frames of the given
+// (even-padded) byte lengths, written one fragment each: entry i is the byte
+// offset of frame i's item tag, counted from the first item tag after the
+// table (PS3.5 §A.4). Each item is an
+// 8-byte tag + length followed by the (even-padded) frame bytes. Readers use
+// the table to find a frame without reading the ones before it.
+//
+// The entries are 32-bit, so when a frame starts 4 GiB or more into the
+// pixel data the table can't hold it; then it returns nil, which writes the
+// empty table the standard allows (readers walk the items instead). A
+// non-empty table must be correct: an all-zero one, which this writer used
+// to emit, makes readers that trust it return the first frame for every
+// tile (WSILabs/wsitools#49).
+func basicOffsetTable(lengths []int) []uint32 {
+	offsets := make([]uint32, len(lengths))
+	var off uint64
+	for i, n := range lengths {
+		if off > math.MaxUint32 {
+			return nil
+		}
+		offsets[i] = uint32(off)
+		off += 8 + uint64(n)
+	}
+	return offsets
+}
+
+// frameLengths returns each frame's encapsulated byte count.
+func frameLengths(frames []*frame.Frame) []int {
+	out := make([]int, len(frames))
+	for i, f := range frames {
+		out[i] = len(f.EncapsulatedData.Data)
+	}
+	return out
 }
