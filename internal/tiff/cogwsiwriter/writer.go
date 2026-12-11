@@ -350,6 +350,15 @@ func (w *Writer) Close() error {
 		}
 	}
 
+	// Tile and associated data go out through a SeqWriter. planLayout places them
+	// after the head block in exactly the order written below (levels smallest
+	// first, tiles in emission order, then associated images), each at the next
+	// tileAlign boundary, so the writes run forward with only alignment gaps and
+	// coalesce into buffered sequential I/O. One WriteAt syscall per tile cost
+	// ~9 s of a ~10 s CMU-2 tile-copy on Windows (wsitools#37). Byte-identical:
+	// the alignment gaps are written as the zeros WriteAt left as holes.
+	sw := tiff.NewSeqWriter(w.out, 1<<20, tileAlign)
+
 	// Stream level spools in reverse order (smallest first), in strategy order.
 	// Row-major emission reads spool entries in append order (rasterIdx==emitIdx),
 	// so the read-back can stream through a buffered sequential reader instead of a
@@ -387,7 +396,7 @@ func (w *Writer) Close() error {
 				w.abortInternal()
 				return fmt.Errorf("read L%d tile (%d,%d): %w", i, x, y, err)
 			}
-			if _, err := w.out.WriteAt(buf, off); err != nil {
+			if _, err := sw.WriteAt(buf, off); err != nil {
 				w.abortInternal()
 				return fmt.Errorf("write L%d tile (%d,%d): %w", i, x, y, err)
 			}
@@ -399,12 +408,16 @@ func (w *Writer) Close() error {
 	for i, a := range w.assoc {
 		cur := int64(plan.Associated[i].DataOffset)
 		for _, strip := range a.spec.Strips {
-			if _, err := w.out.WriteAt(strip, cur); err != nil {
+			if _, err := sw.WriteAt(strip, cur); err != nil {
 				w.abortInternal()
 				return fmt.Errorf("write assoc %d: %w", i, err)
 			}
 			cur += int64(len(strip))
 		}
+	}
+	if err := sw.Flush(); err != nil {
+		w.abortInternal()
+		return fmt.Errorf("write tile data: %w", err)
 	}
 
 	// Sync, close, cleanup.

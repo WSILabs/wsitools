@@ -4,6 +4,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Performance
+
+- **`convert --to cog-wsi` is ~7× faster on Windows** (wsitools#37). The COG-WSI
+  writer's finalize pass wrote each tile with its own positioned write, one
+  system call per tile, which is slow on Windows: a CMU-2 tile-copy spent ~10 s
+  of ~11 s there. Tile and associated-image data now go out through a buffered
+  sequential writer that writes the 16-byte alignment padding itself. CMU-2
+  (40k tiles, 400 MB) on Windows: 10–11 s → 1.3–1.7 s, on par with `--to tiff`.
+  Output is byte-identical.
+
 ### Changed
 
 - **DICOM output carries a real slide identifier** (wsitools#47). Container
