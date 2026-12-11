@@ -18,6 +18,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   TIFF-family/DICOM target is converted, read back with wsireader and compared
   by pixel hash/PSNR, level by level and per associated image. Expected outcomes
   are pinned, so a new pair or a changed outcome fails the test.
+- CI fixtures move to wsi-fixtures v9 (wsitools#57): the Grundium DICOM series
+  now comes from its own `dicom-grundium.tar`.
 
 ## [0.27.1] - 2026-12-11
 
