@@ -30,7 +30,7 @@ func TestResolveIdentity(t *testing.T) {
 		},
 		{
 			name:  "ome.tiff double extension",
-			input: `C:\slides\S12-3456 A1-2.ome.tiff`,
+			input: "/slides/S12-3456 A1-2.ome.tiff",
 			want:  Identity{ContainerID: "S12-3456 A1-2", SeriesDescription: "S12-3456 A1-2", PatientID: "WSITOOLS"},
 		},
 		{
