@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.27.2] - 2026-12-11
+
 ### Fixed
 
 - **Associated images now survive conversion intact** (via wsireader v0.70.0;
