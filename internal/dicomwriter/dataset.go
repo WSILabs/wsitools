@@ -54,6 +54,9 @@ type UIDSet struct {
 	// pyramid (DICOM Pyramid IOD). Empty on associated images, which are not
 	// pyramid levels and must not carry it.
 	Pyramid string
+	// Specimen is the SpecimenUID (0040,0554) of the slide's one specimen, the
+	// same in every instance of the slide. Empty → a fresh UID for this instance.
+	Specimen string
 }
 
 // ImageDescriptor carries the codec/colorspace attributes derived from a tile's
@@ -85,6 +88,10 @@ type instanceSpec struct {
 	Magnification                float64 // objective lens power (0 if unknown)
 
 	ImageDescriptor // embedded codec/color (promotes TransferSyntax/Photometric/…)
+
+	// Identity is the slide identification (wsitools#47). A zero value falls back
+	// to a DICOM source's own identifiers, else placeholders (withDefaults).
+	Identity Identity
 }
 
 // levelSpatial returns PixelSpacing (mm) and the constant ImagedVolume extent (mm)
@@ -108,6 +115,18 @@ func levelSpatial(l0, size image.Point, mppX, mppY float64) (psX, psY, imgW, img
 
 func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dicom.Dataset, error) {
 	md := src.Metadata()
+	id := spec.Identity.withDefaults(md)
+	specimenUID := uids.Specimen
+	if specimenUID == "" {
+		specimenUID = NewUID()
+	}
+	// strs is a single-valued string element value; empty → zero-length (Type 2).
+	strs := func(v string) []string {
+		if v == "" {
+			return []string{}
+		}
+		return []string{v}
+	}
 
 	now := time.Now().UTC()
 	acq := md.AcquisitionDateTime
@@ -186,6 +205,9 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.ImplementationClassUID, []string{NewUID()}),
 
 		// ---- General / SOP Common (group 0008) ----
+		// SpecificCharacterSet: UTF-8, only when an identity value isn't ASCII
+		// (filtered out below otherwise; the default repertoire then applies).
+		mk(tag.SpecificCharacterSet, []string{"ISO_IR 192"}),
 		mk(tag.ImageType, spec.ImageType),
 		mk(tag.SOPClassUID, []string{wsmSOPClassUID}),
 		mk(tag.SOPInstanceUID, []string{uids.SOP}),
@@ -199,16 +221,17 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.AcquisitionDateTime, []string{acqDT}),
 		mk(tag.StudyTime, []string{contentTM}),
 		mk(tag.ContentTime, []string{contentTM}),
-		mk(tag.AccessionNumber, []string{}),
+		mk(tag.AccessionNumber, strs(id.AccessionNumber)),
 		mk(tag.Modality, []string{"SM"}),
 		mk(tag.Manufacturer, []string{manufacturer}),
 		mk(tag.ReferringPhysicianName, []string{}),
+		mk(tag.SeriesDescription, strs(id.SeriesDescription)), // filtered when empty
 		mk(tag.ManufacturerModelName, []string{model}),
 		mk(tag.VolumetricProperties, []string{"VOLUME"}),
 
-		// ---- Patient (group 0010) — anonymous identity ----
+		// ---- Patient (group 0010) — no patient identity is carried ----
 		mk(tag.PatientName, []string{}),
-		mk(tag.PatientID, []string{"WSITOOLS"}),
+		mk(tag.PatientID, []string{id.PatientID}),
 		mk(tag.PatientBirthDate, []string{}),
 		mk(tag.PatientSex, []string{}),
 
@@ -248,7 +271,7 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.LossyImageCompressionMethod, []string{spec.LossyMethod}),
 
 		// ---- Specimen (group 0040) ----
-		mk(tag.ContainerIdentifier, []string{"WSITOOLS"}),
+		mk(tag.ContainerIdentifier, []string{id.ContainerID}),
 		mk(tag.IssuerOfTheContainerIdentifierSequence, [][]*dicom.Element{}),
 		mk(tag.ContainerTypeCodeSequence, [][]*dicom.Element{
 			codeItem("433466003", "SCT", "Microscope slide"),
@@ -256,8 +279,8 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.AcquisitionContextSequence, [][]*dicom.Element{}),
 		mk(tag.SpecimenDescriptionSequence, [][]*dicom.Element{
 			{
-				mk(tag.SpecimenIdentifier, []string{"WSITOOLS"}),
-				mk(tag.SpecimenUID, []string{NewUID()}),
+				mk(tag.SpecimenIdentifier, []string{id.ContainerID}),
+				mk(tag.SpecimenUID, []string{specimenUID}),
 				mk(tag.IssuerOfTheSpecimenIdentifierSequence, [][]*dicom.Element{}),
 				mk(tag.SpecimenPreparationSequence, [][]*dicom.Element{}),
 			},
@@ -286,10 +309,11 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 
 		// ---- Slide Label (group 2200) — required when the image contains the
 		// label (SpecimenLabelInImage == "YES", i.e. LABEL/OVERVIEW flavors). Both
-		// Type 2: present-but-empty (anonymous re-emission). Filtered out below for
+		// Type 2. BarcodeValue carries the scanner-recorded barcode when the source
+		// has one (Identity.Barcode), else is empty. Filtered out below for
 		// instances that do not contain the label.
 		mk(tag.LabelText, []string{}),
-		mk(tag.BarcodeValue, []string{}),
+		mk(tag.BarcodeValue, strs(id.Barcode)),
 
 		// ---- Shared Functional Groups (group 5200) ----
 		mk(tag.SharedFunctionalGroupsSequence, [][]*dicom.Element{
@@ -318,12 +342,20 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 	// when "01"); PlanarConfiguration is Type 1C (only when SamplesPerPixel > 1);
 	// the SlideLabel module (LabelText + BarcodeValue) is required only when the
 	// image contains the label (SpecimenLabelInImage == "YES").
+	// SpecificCharacterSet and SeriesDescription are written only when needed.
 	mono := spec.SamplesPerPixel == 1
 	hasLabel := spec.SpecimenLabelInImage == "YES"
 	noPyramid := uids.Pyramid == ""
-	if !spec.Lossy || mono || !hasLabel || noPyramid {
+	utf8Values := id.nonASCII()
+	{
 		kept := elems[:0]
 		for _, e := range elems {
+			if !utf8Values && e.Tag == tag.SpecificCharacterSet {
+				continue
+			}
+			if id.SeriesDescription == "" && e.Tag == tag.SeriesDescription {
+				continue
+			}
 			if !spec.Lossy && (e.Tag == tag.LossyImageCompressionRatio || e.Tag == tag.LossyImageCompressionMethod) {
 				continue
 			}

@@ -285,6 +285,35 @@ wsitools convert --to dicom --level 0 -o level0.dcm slide.svs
   honor the source's chroma subsampling; a lossless crop's L0 is a verbatim
   frame-copy.
 
+**Slide identity.** Every instance carries the slide's identifier in
+**Container Identifier** (0040,0512), the attribute viewers display to tell
+slides apart, and as the Specimen Identifier of its one specimen (one
+`SpecimenUID` across the slide). In DICOM this is the laboratory's slide ID,
+typically case–specimen–block–slide (e.g. `S12-3456 A1-2`). It is chosen in
+this order:
+
+1. `--container-id <text>` (on `convert`, `downsample` and `crop`);
+2. a DICOM source's own Container Identifier (a DICOM→DICOM transform is the
+   same slide);
+3. the input's file name without extension (`CMU-1.svs` → `CMU-1`).
+
+Values are limited to 64 characters (DICOM LO); a backslash becomes `_`. The
+same name is written as Series Description, and a DICOM source's Accession
+Number is carried. A scanner-recorded barcode (Leica SCN, Philips TIFF) goes to
+**Barcode Value** (2200,0005) on the label/overview instances, never to the
+Container Identifier, because barcodes are often internal numbers. Patient ID
+is the placeholder `WSITOOLS`.
+
+`--anonymous` writes `ANONYMOUS` as the container/specimen and patient
+identifiers and omits Series Description, Accession Number and Barcode Value
+(an explicit `--container-id` still wins). It only suppresses these fields:
+wsitools does not de-identify, and pixels, label images and other metadata
+are written unchanged.
+
+```sh
+wsitools convert --to dicom --container-id "S12-3456 A1-2" -o out_dir/ slide.svs
+```
+
 A DICOM **source** may be a single `.dcm` instance or a directory containing a
 WSM series. A named `.dcm` opens the series it belongs to (its `SeriesUID`
 siblings). If a directory holds more than one distinct series, wsitools refuses

@@ -84,7 +84,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		srcRegion := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: srcL0.Size}
 		return runDICOMEngine(cmd.Context(), slide, srcRegion, wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H},
 			codecName, quality, workers, src.Format(), md, assoc,
-			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}},
+			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}, Identity: dicomIdentity(md, input)},
 			cvOutput, cvForce)
 	}
 
@@ -107,10 +107,11 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		emit = derivedsource.TranscodeToJPEG(src, quality, workers, sourceJPEGSubsampling(slide))
 	}
 
+	identity := dicomIdentity(src.Metadata(), input)
 	if cmd.Flags().Changed("level") {
-		return writeDICOMSingle(emit, start)
+		return writeDICOMSingle(emit, identity, start)
 	}
-	return writeDICOMPyramid(emit, start)
+	return writeDICOMPyramid(emit, identity, start)
 }
 
 // dicomReencodeQuality parses the --quality flag (default 90) for the
@@ -129,12 +130,12 @@ func dicomReencodeQuality() (int, error) {
 }
 
 // writeDICOMSingle emits one WSM instance for cvDICOMLevel to the cvOutput file.
-func writeDICOMSingle(src source.Source, start time.Time) error {
+func writeDICOMSingle(src source.Source, identity dicomwriter.Identity, start time.Time) error {
 	f, err := os.Create(cvOutput)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", cvOutput, err)
 	}
-	if err := dicomwriter.WriteVolumeInstance(f, src, cvDICOMLevel, dicomwriter.Options{}); err != nil {
+	if err := dicomwriter.WriteVolumeInstance(f, src, cvDICOMLevel, dicomwriter.Options{Identity: identity}); err != nil {
 		f.Close()
 		_ = os.Remove(cvOutput)
 		return fmt.Errorf("write DICOM instance: %w", err)
@@ -185,8 +186,8 @@ func emitDICOM(src source.Source, opts dicomwriter.Options, outDir string, force
 // writeDICOMPyramid emits the full pyramid into cvOutput (a directory) as
 // level-<n>.dcm. It writes into a temp sibling dir and renames into place so a
 // failed run never leaves a partial pyramid.
-func writeDICOMPyramid(src source.Source, start time.Time) error {
-	if err := emitDICOM(src, dicomwriter.Options{Associated: !cvNoAssociated}, cvOutput, cvForce); err != nil {
+func writeDICOMPyramid(src source.Source, identity dicomwriter.Identity, start time.Time) error {
+	if err := emitDICOM(src, dicomwriter.Options{Associated: !cvNoAssociated, Identity: identity}, cvOutput, cvForce); err != nil {
 		return err
 	}
 	entries, _ := os.ReadDir(cvOutput)
