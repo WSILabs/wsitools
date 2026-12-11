@@ -298,6 +298,9 @@ jobs:
   checksums:
     name: SHA256SUMS
     needs: build
+    # always(): on a manual run the `release` job is skipped, and without this
+    # the skip propagates through `build` and SHA256SUMS never runs.
+    if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
