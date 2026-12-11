@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
-	_ "github.com/wsilabs/opentile-go/formats/all"
-	resample "github.com/wsilabs/opentile-go/resample"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
+	_ "github.com/wsilabs/wsireader/formats/all"
+	resample "github.com/wsilabs/wsireader/resample"
 
 	"github.com/wsilabs/wsitools/internal/codec"
 	pngcodec "github.com/wsilabs/wsitools/internal/codec/png"
@@ -69,7 +69,7 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 		return fmt.Errorf("convert --to ife: --tile-size %d not supported; IFE uses fixed 256px tiles (omit --tile-size or pass 256)", cvTileSize)
 	}
 
-	slide, err := opentile.OpenFile(input)
+	slide, err := wsireader.OpenFile(input)
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
@@ -77,7 +77,7 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 
 	// internal/source view over the same opentile slide — supplies associated
 	// images, ICC, and Raw metadata for the METADATA sub-blocks (engine reads
-	// pyramid tiles straight off the *opentile.Slide), and the verbatim
+	// pyramid tiles straight off the *wsireader.Slide), and the verbatim
 	// tile-copy fast path reads raw compressed tiles off it.
 	src := source.FromSlide(slide, input)
 
@@ -106,14 +106,14 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 			return err
 		}
 	}
-	srcRegion := opentile.Region{Origin: opentile.Point{X: rx, Y: ry}, Size: opentile.Size{W: rw, H: rh}}
+	srcRegion := wsireader.Region{Origin: wsireader.Point{X: rx, Y: ry}, Size: wsireader.Size{W: rw, H: rh}}
 
 	// Output L0 = the (cropped) region reduced by factor.
 	outW, outH, derr := reducedDims(rw, rh, factor)
 	if derr != nil {
 		return derr
 	}
-	outL0 := opentile.Size{W: outW, H: outH}
+	outL0 := wsireader.Size{W: outW, H: outH}
 
 	// IFE tiles are fixed at 256px (format constraint; guarded above).
 	levels := octaveLevelSpecsFor(outL0, 256)
@@ -221,7 +221,7 @@ func ifeVerbatimEligible(src source.Source, codecOverride string, factor, target
 // tiles byte-for-byte (the lossless fast path). The Encoding byte comes from the
 // source L0 codec; L0 extents are the source L0 size (no downsample/padding).
 // Metadata assembly (ICC/associated/attributes) is shared with the engine path.
-func runConvertIFEVerbatim(cmd *cobra.Command, src source.Source, slide *opentile.Slide, start time.Time) error {
+func runConvertIFEVerbatim(cmd *cobra.Command, src source.Source, slide *wsireader.Slide, start time.Time) error {
 	srcLevels := src.Levels()
 	// Encoding byte from the source L0 codec → wsitools codec name → IFE encoding.
 	var srcCodecName string
@@ -336,7 +336,7 @@ func assembleIFEMetadata(w *ife.Writer, src source.Source, plan ifeEditPlan) {
 // JPEG2000, etc.) is decoded and re-encoded to lossless PNG (encoding=1) so the
 // label stays lossless (crisp barcodes). A decode/encode failure logs a warning
 // and skips that one image (mirroring the DICOM writer), rather than failing the
-// whole conversion. PNG associated images round-trip through opentile-go ≥ v0.49.0
+// whole conversion. PNG associated images round-trip through wsireader ≥ v0.49.0
 // (#74); JPEG/AVIF associated images round-trip on any version.
 // plan optionally drops or replaces a single type; pass ifeEditPlan{} for
 // identical behavior to the original (no-op edit).

@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 )
 
@@ -49,11 +49,11 @@ func buildMinimalCodestream(transformType byte, layers, decompLevels int) []byte
 }
 
 func TestJP2KInspectorRegistered(t *testing.T) {
-	insp, ok := quality.For(opentile.CompressionJP2K)
+	insp, ok := quality.For(wsireader.CompressionJP2K)
 	if !ok {
 		t.Fatalf("JP2K inspector not registered")
 	}
-	if insp.Compression() != opentile.CompressionJP2K {
+	if insp.Compression() != wsireader.CompressionJP2K {
 		t.Errorf("Compression(): got %v, want JP2K", insp.Compression())
 	}
 }

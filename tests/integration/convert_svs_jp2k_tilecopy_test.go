@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // TestConvertSVSJP2KTileCopy verifies the svs/jp2k asymmetry fix: a JPEG 2000
@@ -40,11 +40,11 @@ func TestConvertSVSJP2KTileCopy(t *testing.T) {
 	}
 
 	// Output L0 must still be JPEG 2000 (codec preserved, not switched to jpeg).
-	tlr, err := opentile.OpenFile(out)
+	tlr, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open output: %v", err)
 	}
-	if c := tlr.Levels()[0].Compression; c != opentile.CompressionJP2K {
+	if c := tlr.Levels()[0].Compression; c != wsireader.CompressionJP2K {
 		t.Errorf("output L0 compression = %v, want JPEG2000 (verbatim tile-copy)", c)
 	}
 	tlr.Close()

@@ -5,8 +5,8 @@ package jp2k
 import (
 	"testing"
 
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
-	_ "github.com/wsilabs/opentile-go/decoder/all" // register the jpeg2000 decoder
+	otdecoder "github.com/wsilabs/wsireader/decoder"
+	_ "github.com/wsilabs/wsireader/decoder/all" // register the jpeg2000 decoder
 	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/tiff"
 )
@@ -43,7 +43,7 @@ func TestFactoryRegisteredAndTag(t *testing.T) {
 }
 
 // TestSubsampled422TagsYCbCrAndRoundTrips: a 4:2:2 subsampling knob makes the
-// encoder emit a YCbCr/SYCC codestream tagged 33003 (not 33005), and opentile-go
+// encoder emit a YCbCr/SYCC codestream tagged 33003 (not 33005), and wsireader
 // decodes it back at the correct dims + colors. Uses a horizontal-stripe pattern
 // (chroma constant along x) so 4:2:2 is near-lossless for the comparison. (#28)
 func TestSubsampled422TagsYCbCrAndRoundTrips(t *testing.T) {

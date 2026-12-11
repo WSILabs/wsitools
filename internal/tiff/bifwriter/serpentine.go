@@ -1,6 +1,6 @@
 // Package bifwriter writes Ventana/Roche BIF (Biolmagene Image File) pyramids.
 // Phase 0 (spike): verbatim-tile single-level + spec-shaped two-IFD output,
-// verified by opentile-go round-trip. Tile ordering mirrors opentile-go's
+// verified by wsireader round-trip. Tile ordering mirrors wsireader's
 // formats/bif/serpentine.go bit-for-bit (the read-side counterpart).
 package bifwriter
 

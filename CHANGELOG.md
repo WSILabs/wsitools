@@ -14,6 +14,21 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   license of each Go module (with opentile-go's `NOTICE`, and the licenses of code it
   derives from) and of each statically linked codec library, collected by
   `scripts/collect-licenses.sh`. Earlier archives had only wsitools' own `LICENSE`.
+- **Reader: opentile-go v0.61.0 → wsireader v0.68.0** (wsitools#48). opentile-go
+  was renamed wsireader (`github.com/wsilabs/wsireader`); v0.68.0 is opentile-go
+  v0.67.0 under the new name. Crossing v0.62–v0.67 brings, among others: `OpenFile`
+  falls back to pread when a file can't be memory-mapped (some network/FUSE mounts),
+  stitched BIF reduced-level `ReadRegion` no longer re-decodes the stored tile per
+  frame (a whole OS-1 L9 read went from 51 s to ~10 ms), no white seams on legacy-BIF coarse
+  levels, and a stricter DICOM folder scan (only WSM `.dcm` files with the DICM
+  preamble count). The reader's memory-budget variable is now
+  `WSIREADER_READ_MEMORY_BUDGET` (`OPENTILE_READ_MEMORY_BUDGET` is no longer read).
+- **Build: lcms2 is now a cgo dependency** (wsitools#45), linked by the reader's
+  `decoder/all` for ICC color management. Install `little-cms2` (Homebrew),
+  `liblcms2-dev` (Debian/Ubuntu), `lcms2-devel` (Fedora) or
+  `mingw-w64-x86_64-lcms2` (MSYS2), or build with `-tags nolcms2`; wsitools does not
+  use color management yet, so the tag costs nothing. CI and the static release
+  build (`vcpkg.json`: `lcms`, no default features, since its plugins are GPL) install it.
 
 ### Fixed
 
@@ -29,6 +44,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
     open it read-write, as `edit.Splice` already did (wsitools#38).
   - The integration tests (`-tags integration`) couldn't run on Windows: the test
     binary was built without `.exe`.
+- **DICOM output has a correct Basic Offset Table** (wsitools#49). The writer filled
+  the table with zeros, one per frame, which PS3.5 §A.4 doesn't allow: readers that
+  trust the table return the first frame for every tile. It now holds each frame's
+  offset, or is left empty when the pixel data passes 4 GiB (32-bit entries). Files
+  written before stay as they are; wsireader with WSILabs/wsireader#22 reads them
+  correctly, and its `Validate` reports the table.
 - **`convert --to dzi` cancels more promptly on SIGINT** (wsitools#25, partial).
   The retile engine's strip loop now checks the context per strip (the encoder
   pool already did), so Ctrl-C during a DZI/SZI conversion stops within one strip

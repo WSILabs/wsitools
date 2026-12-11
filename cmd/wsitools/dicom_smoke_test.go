@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 func TestDICOMReadSmoke(t *testing.T) {
@@ -57,7 +57,7 @@ func TestDICOMReadSmoke(t *testing.T) {
 			t.Fatalf("convert: %v\n%s", err, o)
 		}
 		// Output must re-open as a pyramid with at least one level.
-		s, err := opentile.OpenFile(out)
+		s, err := wsireader.OpenFile(out)
 		if err != nil {
 			t.Fatalf("open cog-wsi output: %v", err)
 		}

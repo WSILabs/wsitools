@@ -8,7 +8,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 )
 
@@ -29,7 +29,7 @@ type inspector struct{}
 // produced by libwebp consistently place QP near this offset.
 const qpOffsetForTest = 14
 
-func (*inspector) Compression() opentile.Compression { return opentile.CompressionWebP }
+func (*inspector) Compression() wsireader.Compression { return wsireader.CompressionWebP }
 
 func (*inspector) Inspect(tileBytes []byte) (quality.Info, error) {
 	// RIFF header: "RIFF"<size:le32>"WEBP"

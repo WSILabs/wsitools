@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // jpegSOFDims parses the image dimensions from a JPEG's first SOF marker.
@@ -51,7 +51,7 @@ func TestSVSEdgeTilesAreFullSize(t *testing.T) {
 		t.Fatalf("convert --factor 2 --to svs: %v\n%s", err, o)
 	}
 
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open output: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestDICOMEdgeFramesAreFullSize(t *testing.T) {
 	if o, err := runCLI(bin, "convert", "--to", "dicom", "--factor", "2", "-f", "-o", out, src); err != nil {
 		t.Fatalf("convert --to dicom --factor 2: %v\n%s", err, o)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open dicom output: %v", err)
 	}
@@ -200,7 +200,7 @@ func TestSVSSynthesizesThumbnailAtIFD1(t *testing.T) {
 	}
 
 	// opentile must also still read all 3 levels and see the thumbnail associated.
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open output: %v", err)
 	}

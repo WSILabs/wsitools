@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // cmuFixture returns the CMU-1-Small-Region.svs path, skipping if absent.
@@ -33,9 +33,9 @@ func TestTileSizeOverride(t *testing.T) {
 		t.Fatalf("convert --tile-size 512: %v\n%s", err, o)
 	}
 
-	tlr, err := opentile.OpenFile(out)
+	tlr, err := wsireader.OpenFile(out)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(out): %v", err)
+		t.Fatalf("wsireader.OpenFile(out): %v", err)
 	}
 	defer tlr.Close()
 	if got := tlr.Levels()[0].TileSize.W; got != 512 {
@@ -55,14 +55,14 @@ func TestTileSizeDefaultMatchesSource(t *testing.T) {
 		t.Fatalf("convert --factor 2 (no --tile-size): %v\n%s", err, o)
 	}
 
-	srcTlr, err := opentile.OpenFile(src)
+	srcTlr, err := wsireader.OpenFile(src)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(src): %v", err)
+		t.Fatalf("wsireader.OpenFile(src): %v", err)
 	}
 	defer srcTlr.Close()
-	outTlr, err := opentile.OpenFile(out)
+	outTlr, err := wsireader.OpenFile(out)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(out): %v", err)
+		t.Fatalf("wsireader.OpenFile(out): %v", err)
 	}
 	defer outTlr.Close()
 
@@ -78,9 +78,9 @@ func TestTileSizeSameAsSourceMatches(t *testing.T) {
 	src := cmuFixture(t)
 	bin := buildOnce(t)
 
-	srcTlr, err := opentile.OpenFile(src)
+	srcTlr, err := wsireader.OpenFile(src)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(src): %v", err)
+		t.Fatalf("wsireader.OpenFile(src): %v", err)
 	}
 	srcW := srcTlr.Levels()[0].TileSize.W
 	srcTlr.Close()
@@ -90,9 +90,9 @@ func TestTileSizeSameAsSourceMatches(t *testing.T) {
 		t.Fatalf("convert --to svs --tile-size %d: %v\n%s", srcW, err, o)
 	}
 
-	outTlr, err := opentile.OpenFile(out)
+	outTlr, err := wsireader.OpenFile(out)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(out): %v", err)
+		t.Fatalf("wsireader.OpenFile(out): %v", err)
 	}
 	defer outTlr.Close()
 	if got := outTlr.Levels()[0].TileSize.W; got != srcW {
@@ -143,9 +143,9 @@ func TestTileSizeDICOMRowsColumns(t *testing.T) {
 		t.Fatalf("convert --to dicom --tile-size 512: %v\n%s", err, o)
 	}
 
-	tlr, err := opentile.OpenFile(out)
+	tlr, err := wsireader.OpenFile(out)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(outdir): %v", err)
+		t.Fatalf("wsireader.OpenFile(outdir): %v", err)
 	}
 	defer tlr.Close()
 	if got := tlr.Levels()[0].TileSize.W; got != 512 {

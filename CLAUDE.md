@@ -13,7 +13,10 @@ editing (`label|macro|thumbnail|overview remove|replace`), and diagnostics
 
 ## Conventions
 
-- Reader = `github.com/wsilabs/opentile-go` (consumed as a Go module dep, not forked).
+- Reader = `github.com/wsilabs/wsireader` (formerly opentile-go; consumed as a Go
+  module dep, not forked). Its `decoder/all` links lcms2 via cgo: every cgo build
+  needs lcms2 (`little-cms2` / `liblcms2-dev` / msys2 `lcms2` / vcpkg `lcms`), or
+  `-tags nolcms2` (wsitools does not use color management yet).
 - TIFF core = `internal/tiff` (byte-emission primitives: types, tag IDs,
   EntryBuilder, WriteHeader, JPEGTables, BigTIFF auto-promote,
   PatchUint32/64; plus `tagnames.go` with TagName/TypeName/TypeSize/
@@ -84,18 +87,18 @@ editing (`label|macro|thumbnail|overview remove|replace`), and diagnostics
   `ome-tiff.tar`), verifies them against `.github/fixtures.sha256`, and runs both
   the unit suite and the `-tags integration` suite on every push and PR (see
   `.github/workflows/ci.yml`).
-- For local work, soft-link to opentile-go's fixture pool:
+- For local work, soft-link to wsireader's fixture pool:
 
   ```sh
-  ln -s "$HOME/GitHub/opentile-go/sample_files" sample_files
+  ln -s "$HOME/GitHub/wsireader/sample_files" sample_files
   ```
 
-- **Verifying an opentile-go version bump:** running wsitools' suite only
+- **Verifying a wsireader version bump:** running wsitools' suite only
   confirms *non-regression* of existing paths — it does NOT exercise new
-  opentile-go behavior wsitools doesn't yet call. To verify the *update-specific*
-  changes, run opentile-go's own suite in its repo, and set its fixture gate or
+  wsireader behavior wsitools doesn't yet call. To verify the *update-specific*
+  changes, run wsireader's own suite in its repo, and set its fixture gate or
   the integration tests silently skip:
-  `OPENTILE_TESTDIR=$(pwd)/sample_files go test ./decoder/... ./formats/...`
+  `WSIREADER_TESTDIR=$(pwd)/sample_files go test ./decoder/... ./formats/...`
   (run `-v` and confirm the relevant tests PASS, not SKIP).
 - Heavy `-race` suites (esp. `cmd/wsitools`) can exceed Go's default 600s test
   timeout under concurrent load → a false-FAIL that looks like a crash. Run heavy
@@ -104,8 +107,8 @@ editing (`label|macro|thumbnail|overview remove|replace`), and diagnostics
 ## No guessing
 
 When unsure about TIFF byte layout, Aperio ImageDescription, or any WSI
-quirk: read the opentile-go reader source first; it's canonical. The spec
-rule from opentile-go's CLAUDE.md applies here too — don't reason from
+quirk: read the wsireader reader source first; it's canonical. The spec
+rule from wsireader's CLAUDE.md applies here too — don't reason from
 first principles about WSI formats, read the reference implementation.
 
 ## Spec + plans

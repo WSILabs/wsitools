@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
@@ -77,17 +77,17 @@ func faithfulStrippedSpec(a source.AssociatedImage) (streamwriter.StrippedSpec, 
 }
 
 // faithfulCOGWSISpecOT is the opentile-direct equivalent of faithfulCOGWSISpec
-// for the *opentile.Slide paths (convert --factor cog-wsi). It re-emits a's
+// for the *wsireader.Slide paths (convert --factor cog-wsi). It re-emits a's
 // associated image byte-faithfully when opentile exposes its source form via
 // AssociatedSourceOf (verbatim strips + Predictor/JPEGTables), else decodes and
 // re-encodes as a self-contained LZW strip (no predictor).
-func faithfulCOGWSISpecOT(a opentile.AssociatedImage) (cogwsiwriter.AssociatedSpec, error) {
+func faithfulCOGWSISpecOT(a wsireader.AssociatedImage) (cogwsiwriter.AssociatedSpec, error) {
 	t := string(a.Type())
 	if src, ok := a.Encoding(); ok {
 		sz := a.Size()
 		return cogwsiwriter.AssociatedSpec{
 			Type: t, Width: uint32(sz.W), Height: uint32(sz.H),
-			Compression:     opentile.CompressionToTIFFTag(a.Compression()),
+			Compression:     wsireader.CompressionToTIFFTag(a.Compression()),
 			Photometric:     uint16(src.Photometric),
 			SamplesPerPixel: uint16(src.Samples),
 			Strips:          src.Strips,
@@ -109,17 +109,17 @@ func faithfulCOGWSISpecOT(a opentile.AssociatedImage) (cogwsiwriter.AssociatedSp
 }
 
 // faithfulStrippedSpecOT is the opentile-direct equivalent of
-// faithfulStrippedSpec for the *opentile.Slide paths (convert --factor
+// faithfulStrippedSpec for the *wsireader.Slide paths (convert --factor
 // svs|tiff|ome-tiff). It fills geometry + codec + strips faithfully; the
 // caller overlays flavor (NewSubfileType / WSIImageType / ExtraTags).
-func faithfulStrippedSpecOT(a opentile.AssociatedImage) (streamwriter.StrippedSpec, error) {
+func faithfulStrippedSpecOT(a wsireader.AssociatedImage) (streamwriter.StrippedSpec, error) {
 	t := string(a.Type())
 	if src, ok := a.Encoding(); ok {
 		sz := a.Size()
 		return streamwriter.StrippedSpec{
 			Width: uint32(sz.W), Height: uint32(sz.H),
 			RowsPerStrip: uint32(src.RowsPerStrip), SamplesPerPixel: uint16(src.Samples),
-			Photometric: uint16(src.Photometric), Compression: opentile.CompressionToTIFFTag(a.Compression()),
+			Photometric: uint16(src.Photometric), Compression: wsireader.CompressionToTIFFTag(a.Compression()),
 			Strips: src.Strips, Predictor: uint16(src.Predictor), JPEGTables: src.JPEGTables,
 			BitsPerSample: []uint16{8, 8, 8}, WSIImageType: t, NewSubfileType: 1,
 		}, nil

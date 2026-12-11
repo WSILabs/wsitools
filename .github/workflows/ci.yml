@@ -30,8 +30,9 @@ jobs:
         run: |
           brew update
           # v0.1: jpeg-turbo, openjpeg. v0.2 adds: jpeg-xl (libjxl), libavif,
-          # webp, openjph (OpenJPH for HTJ2K).
-          brew install jpeg-turbo openjpeg pkg-config libtiff jpeg-xl libavif webp openjph
+          # webp, openjph (OpenJPH for HTJ2K). little-cms2: lcms2, linked by the
+          # wsireader reader (decoder/all) since its v0.65.0.
+          brew install jpeg-turbo openjpeg pkg-config libtiff jpeg-xl libavif webp openjph little-cms2
 
       - name: Cache fixtures
         id: fixtures-cache
@@ -202,6 +203,7 @@ jobs:
             mingw-w64-x86_64-libjxl
             mingw-w64-x86_64-libavif
             mingw-w64-x86_64-libwebp
+            mingw-w64-x86_64-lcms2
             mingw-w64-x86_64-pkgconf
 
       - name: go build (Windows, htj2k disabled — openjph not packaged for msys2)

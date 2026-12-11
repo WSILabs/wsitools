@@ -7,8 +7,8 @@ import (
 	"io"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -23,8 +23,8 @@ func (skipAssoc) Bytes() ([]byte, error)          { return nil, errors.New("boom
 func (skipAssoc) Decode(decoder.DecodeOptions) (*decoder.Image, error) {
 	return nil, errors.New("not called")
 }
-func (skipAssoc) Source() (opentile.AssociatedEncoding, bool) {
-	return opentile.AssociatedEncoding{}, false
+func (skipAssoc) Source() (wsireader.AssociatedEncoding, bool) {
+	return wsireader.AssociatedEncoding{}, false
 }
 func (skipAssoc) IFDOffset() (int64, bool) { return 0, false }
 

@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
-	_ "github.com/wsilabs/opentile-go/decoder/all"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
+	_ "github.com/wsilabs/wsireader/decoder/all"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // TestCrop_CMU2ParityOracle crops CMU-2.svs to the same rect ImageScope used and
@@ -34,18 +34,18 @@ func TestCrop_CMU2ParityOracle(t *testing.T) {
 		t.Fatalf("crop: %v\n%s", err, b)
 	}
 
-	outTlr, err := opentile.OpenFile(out)
+	outTlr, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open crop output: %v", err)
 	}
 	defer outTlr.Close()
-	orTlr, err := opentile.OpenFile(oracle)
+	orTlr, err := wsireader.OpenFile(oracle)
 	if err != nil {
 		t.Fatalf("open oracle: %v", err)
 	}
 	defer orTlr.Close()
 
-	if outTlr.Format() != opentile.FormatSVS {
+	if outTlr.Format() != wsireader.FormatSVS {
 		t.Errorf("output format = %v, want svs", outTlr.Format())
 	}
 	outL0 := outTlr.Levels()[0]
@@ -60,12 +60,12 @@ func TestCrop_CMU2ParityOracle(t *testing.T) {
 	var thumbW, thumbH int
 	for _, a := range outTlr.AssociatedImages() {
 		switch a.Type() {
-		case opentile.AssociatedThumbnail:
+		case wsireader.AssociatedThumbnail:
 			haveThumb = true
 			thumbW, thumbH = a.Size().W, a.Size().H
-		case opentile.AssociatedLabel:
+		case wsireader.AssociatedLabel:
 			haveLabel = true
-		case opentile.AssociatedOverview:
+		case wsireader.AssociatedOverview:
 			haveOverview = true
 		}
 	}
@@ -80,10 +80,10 @@ func TestCrop_CMU2ParityOracle(t *testing.T) {
 		}
 	}
 
-	regions := []opentile.Region{
-		{Origin: opentile.Point{X: 256, Y: 256}, Size: opentile.Size{W: 256, H: 256}},
-		{Origin: opentile.Point{X: 1024, Y: 1024}, Size: opentile.Size{W: 256, H: 256}},
-		{Origin: opentile.Point{X: 4096, Y: 2048}, Size: opentile.Size{W: 512, H: 256}},
+	regions := []wsireader.Region{
+		{Origin: wsireader.Point{X: 256, Y: 256}, Size: wsireader.Size{W: 256, H: 256}},
+		{Origin: wsireader.Point{X: 1024, Y: 1024}, Size: wsireader.Size{W: 256, H: 256}},
+		{Origin: wsireader.Point{X: 4096, Y: 2048}, Size: wsireader.Size{W: 512, H: 256}},
 	}
 	for _, r := range regions {
 		oLv, err := outTlr.Pyramid(0).Level(0)
@@ -94,11 +94,11 @@ func TestCrop_CMU2ParityOracle(t *testing.T) {
 		if err != nil {
 			t.Fatalf("oracle level0: %v", err)
 		}
-		op, err := oLv.ReadRegion(r, opentile.WithFormat(decoder.PixelFormatRGB))
+		op, err := oLv.ReadRegion(r, wsireader.WithFormat(decoder.PixelFormatRGB))
 		if err != nil {
 			t.Fatalf("out ReadRegion %v: %v", r, err)
 		}
-		ap, err := aLv.ReadRegion(r, opentile.WithFormat(decoder.PixelFormatRGB))
+		ap, err := aLv.ReadRegion(r, wsireader.WithFormat(decoder.PixelFormatRGB))
 		if err != nil {
 			t.Fatalf("oracle ReadRegion %v: %v", r, err)
 		}
@@ -165,7 +165,7 @@ func TestCrop_SmallRegionTileAligned(t *testing.T) {
 	if b, err := exec.Command(bin, "crop", "--x", "256", "--y", "256", "--w", "512", "--h", "512", "-o", out, src).CombinedOutput(); err != nil {
 		t.Fatalf("crop: %v\n%s", err, b)
 	}
-	tlr, err := opentile.OpenFile(out)
+	tlr, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestCrop_SmallRegionTileAligned(t *testing.T) {
 // 256px and 512px tiles.
 func assertLosslessByteIdentityFmt(t *testing.T, bin, src string, x, y, w, h int, ext string) {
 	t.Helper()
-	srcTlr, err := opentile.OpenFile(src)
+	srcTlr, err := wsireader.OpenFile(src)
 	if err != nil {
 		t.Fatalf("open src: %v", err)
 	}
@@ -219,7 +219,7 @@ func assertLosslessByteIdentityFmt(t *testing.T, bin, src string, x, y, w, h int
 	snapW, snapH := endX-snapX, endY-snapY
 	stx0, sty0 := snapX/tileW, snapY/tileH
 
-	outTlr, err := opentile.OpenFile(out)
+	outTlr, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open out: %v", err)
 	}
@@ -286,7 +286,7 @@ func TestCropLossless_ByteIdentity(t *testing.T) {
 	}
 	bin := buildOnce(t)
 
-	srcTlr, err := opentile.OpenFile(src)
+	srcTlr, err := wsireader.OpenFile(src)
 	if err != nil {
 		t.Fatalf("open src: %v", err)
 	}
@@ -361,11 +361,11 @@ func TestCrop_FormatPreserving(t *testing.T) {
 	cases := []struct {
 		file, ext  string
 		x, y, w, h int
-		wantFormat opentile.Format
+		wantFormat wsireader.Format
 	}{
-		{"generic-tiff/CMU-1.tiff", "tiff", 500, 500, 2000, 2000, opentile.FormatGenericTIFF},
-		{"ome-tiff/Leica-1.ome.tiff", "ome.tiff", 500, 500, 2000, 2000, opentile.FormatOMETIFF},
-		{"cog-wsi/CMU-1_cog-wsi.tiff", "tiff", 500, 500, 2000, 2000, opentile.FormatCOGWSI},
+		{"generic-tiff/CMU-1.tiff", "tiff", 500, 500, 2000, 2000, wsireader.FormatGenericTIFF},
+		{"ome-tiff/Leica-1.ome.tiff", "ome.tiff", 500, 500, 2000, 2000, wsireader.FormatOMETIFF},
+		{"cog-wsi/CMU-1_cog-wsi.tiff", "tiff", 500, 500, 2000, 2000, wsireader.FormatCOGWSI},
 	}
 	for _, c := range cases {
 		c := c
@@ -374,7 +374,7 @@ func TestCrop_FormatPreserving(t *testing.T) {
 			if _, err := os.Stat(src); err != nil {
 				t.Skipf("fixture missing: %s", src)
 			}
-			srcTlr, err := opentile.OpenFile(src)
+			srcTlr, err := wsireader.OpenFile(src)
 			if err != nil {
 				t.Fatalf("open src: %v", err)
 			}
@@ -390,7 +390,7 @@ func TestCrop_FormatPreserving(t *testing.T) {
 			if b, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("crop: %v\n%s", err, b)
 			}
-			outTlr, err := opentile.OpenFile(out)
+			outTlr, err := wsireader.OpenFile(out)
 			if err != nil {
 				t.Fatalf("open out: %v", err)
 			}
@@ -423,13 +423,13 @@ func TestCrop_ThumbnailRegen(t *testing.T) {
 	if _, err := os.Stat(src); err != nil {
 		t.Skipf("fixture missing: %s", src)
 	}
-	srcTlr, err := opentile.OpenFile(src)
+	srcTlr, err := wsireader.OpenFile(src)
 	if err != nil {
 		t.Fatalf("open src: %v", err)
 	}
 	hasThumb := false
 	for _, a := range srcTlr.AssociatedImages() {
-		if a.Type() == opentile.AssociatedThumbnail {
+		if a.Type() == wsireader.AssociatedThumbnail {
 			hasThumb = true
 		}
 	}
@@ -442,15 +442,15 @@ func TestCrop_ThumbnailRegen(t *testing.T) {
 	if b, err := exec.Command(bin, "crop", "--rect", "500,500,2000,2000", "-o", out, src).CombinedOutput(); err != nil {
 		t.Fatalf("crop: %v\n%s", err, b)
 	}
-	outTlr, err := opentile.OpenFile(out)
+	outTlr, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open out: %v", err)
 	}
 	defer outTlr.Close()
 
-	var thumb opentile.AssociatedImage
+	var thumb wsireader.AssociatedImage
 	for _, a := range outTlr.AssociatedImages() {
-		if a.Type() == opentile.AssociatedThumbnail {
+		if a.Type() == wsireader.AssociatedThumbnail {
 			thumb = a
 		}
 	}
@@ -467,9 +467,9 @@ func TestCrop_ThumbnailRegen(t *testing.T) {
 	var haveLabel, haveOverview bool
 	for _, a := range outTlr.AssociatedImages() {
 		switch a.Type() {
-		case opentile.AssociatedLabel:
+		case wsireader.AssociatedLabel:
 			haveLabel = true
-		case opentile.AssociatedOverview:
+		case wsireader.AssociatedOverview:
 			haveOverview = true
 		}
 	}
@@ -501,7 +501,7 @@ func TestCrop_ReencodeVariants(t *testing.T) {
 			if _, err := os.Stat(src); err != nil {
 				t.Skipf("fixture missing: %s", src)
 			}
-			srcTlr, err := opentile.OpenFile(src)
+			srcTlr, err := wsireader.OpenFile(src)
 			if err != nil {
 				t.Fatalf("open src: %v", err)
 			}
@@ -514,12 +514,12 @@ func TestCrop_ReencodeVariants(t *testing.T) {
 			if b, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("crop (re-encode): %v\n%s", err, b)
 			}
-			outTlr, err := opentile.OpenFile(out)
+			outTlr, err := wsireader.OpenFile(out)
 			if err != nil {
 				t.Fatalf("open out: %v", err)
 			}
 			defer outTlr.Close()
-			if outTlr.Format() != opentile.FormatSVS {
+			if outTlr.Format() != wsireader.FormatSVS {
 				t.Errorf("format = %v, want svs", outTlr.Format())
 			}
 			outL0 := outTlr.Levels()[0]

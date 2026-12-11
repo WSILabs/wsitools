@@ -25,7 +25,7 @@ func strippedSample(t *testing.T, rel string) string {
 	t.Helper()
 	dir := os.Getenv("WSI_TOOLS_TESTDIR")
 	if dir == "" {
-		dir = filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files")
+		dir = filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files")
 	}
 	path := filepath.Join(dir, rel)
 	if _, err := os.Stat(path); err != nil {
@@ -137,7 +137,7 @@ func TestStrippedFormatsHashPixel(t *testing.T) {
 // format produces a non-empty COG-WSI file.
 //
 // Note: bit-exact tile-copy from NDPI / OME-OneFrame is NOT promised
-// (those sources don't have tile bytes; opentile-go synthesizes
+// (those sources don't have tile bytes; wsireader synthesizes
 // JPEG tiles). Test only checks that the COG-WSI output exists and
 // is non-empty.
 func TestStrippedFormatsConvert(t *testing.T) {

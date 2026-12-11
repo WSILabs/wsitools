@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strconv"
 
-	opentile "github.com/wsilabs/opentile-go"
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 	qualityjpeg "github.com/wsilabs/wsitools/cmd/wsitools/quality/jpeg"
 	"github.com/wsilabs/wsitools/internal/codec"
@@ -40,7 +40,7 @@ func assertRGB8Source(input string) error {
 // crop/downsample/--factor streamwriters emit a tag that agrees with the encoded
 // tiles, instead of leaving it absent (defaulting to 4:2:0) so readers must
 // auto-correct from the JPEG SOF and log a warning.
-func engineYCbCrSubSampling(fac codec.EncoderFactory, knobs map[string]string, slide *opentile.Slide) []uint16 {
+func engineYCbCrSubSampling(fac codec.EncoderFactory, knobs map[string]string, slide *wsireader.Slide) []uint16 {
 	if fac.Name() != "jpeg" {
 		return nil
 	}
@@ -53,7 +53,7 @@ func engineYCbCrSubSampling(fac codec.EncoderFactory, knobs map[string]string, s
 // sourceQualityEstimate returns the estimated quality (0–100) of the source L0's
 // tiles, or 0 if unknown (lossless source, no inspector, or unreadable). Used to
 // let a re-encode honor a source whose quality exceeds our default.
-func sourceQualityEstimate(slide *opentile.Slide) int {
+func sourceQualityEstimate(slide *wsireader.Slide) int {
 	lvls := slide.Pyramid(0).Levels
 	if len(lvls) == 0 {
 		return 0
@@ -77,7 +77,7 @@ func sourceQualityEstimate(slide *opentile.Slide) int {
 // sourceQualityEstimateFor opens input just to estimate its L0 quality (for the
 // downsample / --factor paths, which don't hold the slide when resolving knobs).
 func sourceQualityEstimateFor(input string) int {
-	sl, err := opentile.OpenFile(input)
+	sl, err := wsireader.OpenFile(input)
 	if err != nil {
 		return 0
 	}
@@ -89,7 +89,7 @@ func sourceQualityEstimateFor(input string) int {
 // own estimated quality is higher, raise "q" to it so re-encoding a high-quality
 // slide doesn't needlessly degrade it. Never lowers "q". Caller gates this on the
 // user NOT having set --quality explicitly.
-func withSourceQualityFloor(knobs map[string]string, slide *opentile.Slide) map[string]string {
+func withSourceQualityFloor(knobs map[string]string, slide *wsireader.Slide) map[string]string {
 	cur, err := strconv.Atoi(knobs["q"])
 	if err != nil {
 		return knobs
@@ -131,7 +131,7 @@ func preservedSourceCodec(input string) string {
 // "420") matching the source L0's JPEG tiles, or "" if the source isn't JPEG or
 // can't be sampled. Lets a JPEG re-encode honor the source subsampling instead
 // of forcing 4:2:0.
-func sourceJPEGSubsampling(slide *opentile.Slide) string {
+func sourceJPEGSubsampling(slide *wsireader.Slide) string {
 	lvls := slide.Pyramid(0).Levels
 	if len(lvls) == 0 {
 		return ""
@@ -160,11 +160,11 @@ func sourceJPEGSubsampling(slide *opentile.Slide) string {
 // sourceJP2KSubsampling returns the chroma-subsampling knob ("444"/"422"/"440"/
 // "420") matching the source L0's JPEG 2000 tiles, or "" if the source isn't
 // JPEG 2000 or can't be inspected. It reads the codestream's SIZ component
-// subsampling via opentile-go's CodestreamInspector — the same signal `info`
+// subsampling via wsireader's CodestreamInspector — the same signal `info`
 // reports — so a JP2K re-encode (e.g. a lossless crop's reduced levels) can match
 // the source's subsampling instead of defaulting to 4:4:4. 4:4:4 (or unknown)
 // returns "" so the default RGB+MCT path is used.
-func sourceJP2KSubsampling(slide *opentile.Slide) string {
+func sourceJP2KSubsampling(slide *wsireader.Slide) string {
 	lvls := slide.Pyramid(0).Levels
 	if len(lvls) == 0 {
 		return ""
@@ -200,7 +200,7 @@ func sourceJP2KSubsampling(slide *opentile.Slide) string {
 // from the source L0 when the output codec is JPEG and the user hasn't set it —
 // so a re-encode matches the source's chroma subsampling. A no-op for non-JPEG
 // output or a non-JPEG / unsampleable source.
-func withSourceSubsampling(knobs map[string]string, facName string, slide *opentile.Slide) map[string]string {
+func withSourceSubsampling(knobs map[string]string, facName string, slide *wsireader.Slide) map[string]string {
 	if facName != "jpeg" || knobs["subsampling"] != "" {
 		return knobs
 	}
@@ -258,7 +258,7 @@ func acceptedOrdersForFormat(format string) []string {
 }
 
 // nativelyTiled returns true if the source format is natively tile-based
-// (not strip-synthesized). Stripped formats: NDPI, OME-OneFrame. opentile-go's
+// (not strip-synthesized). Stripped formats: NDPI, OME-OneFrame. wsireader's
 // readers synthesize tile geometry for stripped sources; tile-copy still
 // works on synthesized tiles (the bytes are reproducible standalone
 // JPEGs), but our "bit-exact" guarantee applies only to natively-tiled

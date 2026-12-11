@@ -7,7 +7,7 @@ import (
 )
 
 // TestDecodedTile_LZWSource guards F1: source.Level.DecodedTile must decode a
-// tiled-LZW source (Aperio ImageScope export) via opentile-go's level-decode,
+// tiled-LZW source (Aperio ImageScope export) via wsireader's level-decode,
 // which carries the TIFF tile-dims + predictor context that standalone codec
 // decode lacks. Before this, only JPEG/JP2K decoded in the transcode/hash paths.
 func TestDecodedTile_LZWSource(t *testing.T) {

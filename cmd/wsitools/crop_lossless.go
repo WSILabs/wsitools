@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
@@ -15,7 +15,7 @@ import (
 // must use the RAW tag-347 payload here. NOTE: Level.TilePrefix() is NOT this —
 // it returns a derived splice prefix (tables reshaped for in-place JPEG
 // splicing, e.g. with APP14), which would mismatch the source's tag 347.
-func levelJPEGTables(l *opentile.Level) []byte {
+func levelJPEGTables(l *wsireader.Level) []byte {
 	if tags, ok := l.TIFFTags(); ok {
 		if t, ok := tags.Tag(347); ok {
 			return t.Raw
@@ -29,7 +29,7 @@ func levelJPEGTables(l *opentile.Level) []byte {
 // (e.g. 2=RGB or 6=YCbCr). A re-encode path can hardcode RGB, but a byte-copy
 // must not relabel the data. Defaults to 2 (RGB, the Aperio convention) when the
 // tag is unavailable.
-func levelPhotometric(l *opentile.Level) uint16 {
+func levelPhotometric(l *wsireader.Level) uint16 {
 	if tags, ok := l.TIFFTags(); ok {
 		if t, ok := tags.Tag(262); ok {
 			if vals, ok := t.Uints(); ok && len(vals) > 0 {
@@ -54,13 +54,13 @@ func levelPhotometric(l *opentile.Level) uint16 {
 // It mirrors encodeAndWriteLevel's concurrent NextReady drain (so non-row-major
 // --tile-order still works and the reorder buffer never deadlocks on large
 // grids), but the per-tile work is a raw byte copy instead of an encode.
-func writeLosslessL0(w *streamwriter.Writer, srcL0 *opentile.Level, stx0, sty0, outTilesX, outTilesY, outW, outH int) error {
+func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, stx0, sty0, outTilesX, outTilesY, outW, outH int) error {
 	lh, err := w.AddLevel(streamwriter.LevelSpec{
 		ImageWidth:      uint32(outW),
 		ImageHeight:     uint32(outH),
 		TileWidth:       uint32(srcL0.TileSize.W),
 		TileHeight:      uint32(srcL0.TileSize.H),
-		Compression:     opentile.CompressionToTIFFTag(srcL0.Compression),
+		Compression:     wsireader.CompressionToTIFFTag(srcL0.Compression),
 		Photometric:     levelPhotometric(srcL0), // match source (verbatim copy must not relabel)
 		SamplesPerPixel: 3,                       // SVS L0 is always 3×8-bit
 		BitsPerSample:   []uint16{8, 8, 8},
@@ -129,13 +129,13 @@ func writeLosslessL0(w *streamwriter.Writer, srcL0 *opentile.Level, stx0, sty0, 
 // TileBodyInto + raw tag-347 tables + source photometric — same recipe as
 // writeLosslessL0). cogwsiwriter.WriteTile is strict row-major; no concurrent
 // drain (mirrors encodeAndWriteLevelCOGWSI).
-func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *opentile.Level, stx0, sty0, outTilesX, outTilesY, outW, outH int) error {
+func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stx0, sty0, outTilesX, outTilesY, outW, outH int) error {
 	h, err := w.AddLevel(cogwsiwriter.LevelSpec{
 		ImageWidth:      uint32(outW),
 		ImageHeight:     uint32(outH),
 		TileWidth:       uint32(srcL0.TileSize.W),
 		TileHeight:      uint32(srcL0.TileSize.H),
-		Compression:     opentile.CompressionToTIFFTag(srcL0.Compression),
+		Compression:     wsireader.CompressionToTIFFTag(srcL0.Compression),
 		Photometric:     levelPhotometric(srcL0),
 		SamplesPerPixel: 3,
 		BitsPerSample:   []uint16{8, 8, 8},

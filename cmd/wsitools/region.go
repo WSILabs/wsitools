@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 )
 
 // Package-level flag globals (cobra binds Var/IntVar/StringVar into
@@ -77,7 +77,7 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	}
 
 	// Open slide.
-	slide, err := opentile.OpenFile(slidePath)
+	slide, err := wsireader.OpenFile(slidePath)
 	if err != nil {
 		return fmt.Errorf("opening slide %q: %w", slidePath, err)
 	}
@@ -94,12 +94,12 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	}
 
 	// Decode options.
-	var opts []opentile.DecodeOption
+	var opts []wsireader.DecodeOption
 	switch regionFormat {
 	case "rgb":
-		opts = append(opts, opentile.WithFormat(decoder.PixelFormatRGB))
+		opts = append(opts, wsireader.WithFormat(decoder.PixelFormatRGB))
 	case "rgba":
-		opts = append(opts, opentile.WithFormat(decoder.PixelFormatRGBA))
+		opts = append(opts, wsireader.WithFormat(decoder.PixelFormatRGBA))
 	default:
 		return fmt.Errorf("--format: expected \"rgb\" or \"rgba\", got %q", regionFormat)
 	}
@@ -109,7 +109,7 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("level (%d,%d): %w", regionImage, regionLevel, err)
 	}
-	img, err := lv.ReadRegion(opentile.Region{Origin: opentile.Point{X: x, Y: y}, Size: opentile.Size{W: w, H: h}}, opts...)
+	img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: x, Y: y}, Size: wsireader.Size{W: w, H: h}}, opts...)
 	if err != nil {
 		return fmt.Errorf("reading region: %w", err)
 	}

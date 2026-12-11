@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // P1 coverage gaps surfaced by the codec×container audit: capability-conformant
@@ -36,7 +36,7 @@ func TestConvertJP2KOutputCodecSVSAndOMETIFF(t *testing.T) {
 			if o, err := runCLI(bin, "convert", "--to", c.target, "--codec", "jpeg2000", "-o", out, src); err != nil {
 				t.Fatalf("convert --to %s --codec jpeg2000: %v\n%s", c.target, err, o)
 			}
-			tlr, err := opentile.OpenFile(out)
+			tlr, err := wsireader.OpenFile(out)
 			if err != nil {
 				t.Fatalf("open %s: %v", out, err)
 			}
@@ -46,7 +46,7 @@ func TestConvertJP2KOutputCodecSVSAndOMETIFF(t *testing.T) {
 				t.Fatalf("no levels")
 			}
 			for i, l := range lv {
-				if l.Compression != opentile.CompressionJP2K {
+				if l.Compression != wsireader.CompressionJP2K {
 					t.Errorf("%s level %d compression = %v, want JP2K (--codec jpeg2000 honored)", c.target, i, l.Compression)
 				}
 			}
@@ -66,7 +66,7 @@ func TestConvertIFEAVIFOutputCodec(t *testing.T) {
 	if o, err := runCLI(bin, "convert", "--to", "ife", "--codec", "avif", "-o", out, src); err != nil {
 		t.Fatalf("convert --to ife --codec avif: %v\n%s", err, o)
 	}
-	tlr, err := opentile.OpenFile(out)
+	tlr, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open %s: %v", out, err)
 	}
@@ -75,7 +75,7 @@ func TestConvertIFEAVIFOutputCodec(t *testing.T) {
 	if len(lv) == 0 {
 		t.Fatalf("no levels")
 	}
-	if got := lv[0].Compression; got != opentile.CompressionAVIF {
+	if got := lv[0].Compression; got != wsireader.CompressionAVIF {
 		t.Errorf("ife L0 compression = %v, want AVIF (--codec avif honored, not jpeg)", got)
 	}
 }

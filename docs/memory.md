@@ -43,6 +43,6 @@ Precedence: `--max-memory` > `GOMEMLIMIT` > 75% default. `wsitools doctor`
 reports the active limit and its source.
 
 The reader's own decode-cache budget is separately tunable via the
-`OPENTILE_READ_MEMORY_BUDGET` environment variable (bytes; default 1 GiB). On a
+`WSIREADER_READ_MEMORY_BUDGET` environment variable (bytes; default 1 GiB). On a
 memory-constrained host, combining a low `--max-memory` with a small read budget
 gives the smallest peak, at a modest cost in speed.

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
 	"github.com/wsilabs/wsitools/internal/source"
 )
@@ -291,16 +291,16 @@ func TestSVSToDICOMPixelRoundTrip(t *testing.T) {
 	// Pixel round-trip: decode region (0,0,w,h) from both files and compare.
 	const w, h = 240, 240 // CMU L0 tile size; a single-tile region exercises frame 0
 	decodeRGB := func(path string) *decoder.Image {
-		s, err := opentile.OpenFile(path)
+		s, err := wsireader.OpenFile(path)
 		if err != nil {
-			t.Fatalf("opentile.OpenFile(%s): %v", path, err)
+			t.Fatalf("wsireader.OpenFile(%s): %v", path, err)
 		}
 		defer s.Close()
 		lv, err := s.Pyramid(0).Level(0)
 		if err != nil {
 			t.Fatalf("Level(0,0) %s: %v", path, err)
 		}
-		img, err := lv.ReadRegion(opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: opentile.Size{W: w, H: h}}, opentile.WithFormat(decoder.PixelFormatRGB))
+		img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: w, H: h}}, wsireader.WithFormat(decoder.PixelFormatRGB))
 		if err != nil {
 			t.Fatalf("ReadRegion(%s): %v", path, err)
 		}
@@ -366,16 +366,16 @@ func TestJP2KToDICOMPixelRoundTrip(t *testing.T) {
 
 	const w, h = 256, 256 // JP2K-33003-1 L0 tile size
 	decodeRGB := func(path string) *decoder.Image {
-		s, err := opentile.OpenFile(path)
+		s, err := wsireader.OpenFile(path)
 		if err != nil {
-			t.Fatalf("opentile.OpenFile(%s): %v", path, err)
+			t.Fatalf("wsireader.OpenFile(%s): %v", path, err)
 		}
 		defer s.Close()
 		lv, err := s.Pyramid(0).Level(0)
 		if err != nil {
 			t.Fatalf("Level(0,0) %s: %v", path, err)
 		}
-		img, err := lv.ReadRegion(opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: opentile.Size{W: w, H: h}}, opentile.WithFormat(decoder.PixelFormatRGB))
+		img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: w, H: h}}, wsireader.WithFormat(decoder.PixelFormatRGB))
 		if err != nil {
 			t.Fatalf("ReadRegion(%s): %v", path, err)
 		}
@@ -552,16 +552,16 @@ func TestHTJ2KToDICOMPixelRoundTrip(t *testing.T) {
 
 	const w, h = 512, 512 // within L0 1792×1888 and the first 1024² tile
 	decodeRGB := func(path string) *decoder.Image {
-		s, err := opentile.OpenFile(path)
+		s, err := wsireader.OpenFile(path)
 		if err != nil {
-			t.Fatalf("opentile.OpenFile(%s): %v", path, err)
+			t.Fatalf("wsireader.OpenFile(%s): %v", path, err)
 		}
 		defer s.Close()
 		lv, err := s.Pyramid(0).Level(0)
 		if err != nil {
 			t.Fatalf("Level(0,0) %s: %v", path, err)
 		}
-		img, err := lv.ReadRegion(opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: opentile.Size{W: w, H: h}}, opentile.WithFormat(decoder.PixelFormatRGB))
+		img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: w, H: h}}, wsireader.WithFormat(decoder.PixelFormatRGB))
 		if err != nil {
 			t.Fatalf("ReadRegion(%s): %v", path, err)
 		}

@@ -95,7 +95,7 @@ var doctorCmd = &cobra.Command{
 		fmt.Fprintln(out, "  ✓ jpeg      (libjpeg-turbo via internal/decoder)")
 		fmt.Fprintln(out, "  ✓ jpeg2000  (openjpeg via internal/decoder)")
 		fmt.Fprintln(out)
-		fmt.Fprintln(out, "Reader: opentile-go (see go.mod for version)")
+		fmt.Fprintln(out, "Reader: wsireader (see go.mod for version)")
 		fmt.Fprintln(out)
 		fmt.Fprintln(out, "Memory:")
 		if memLimitResult.RAMBytes > 0 {

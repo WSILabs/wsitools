@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 func TestConvertToIFE_RoundTrip(t *testing.T) {
@@ -26,7 +26,7 @@ func TestConvertToIFE_RoundTrip(t *testing.T) {
 	if b, err := exec.Command(bin, "convert", "--to", "ife", "-o", out, src).CombinedOutput(); err != nil {
 		t.Fatalf("convert --to ife: %v\n%s", err, b)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
@@ -37,7 +37,7 @@ func TestConvertToIFE_RoundTrip(t *testing.T) {
 	if len(sl.Levels()) == 0 {
 		t.Fatal("no levels")
 	}
-	// L0 reports the TRUE content extent (= source dims). opentile-go ≥ v0.53.0
+	// L0 reports the TRUE content extent (= source dims). wsireader ≥ v0.53.0
 	// reads IFE Level.Size from TILE_TABLE.x_extent/y_extent (which the writer sets
 	// to the native pixel dims), not the 256-padded tile-grid extent.
 	// CMU-1-Small-Region is 2220x2967.
@@ -83,12 +83,12 @@ func TestConvertToIFE_VerbatimByteIdentical(t *testing.T) {
 	// 3. open both via opentile; assert pyramid tile bytes byte-identical for a
 	// sample of (level,col,row). opentile *Level.Tile(tx,ty) returns the raw
 	// compressed tile bytes (it backs source.Level.TileInto).
-	srcSlide, err := opentile.OpenFile(tiff256)
+	srcSlide, err := wsireader.OpenFile(tiff256)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer srcSlide.Close()
-	ifeSlide, err := opentile.OpenFile(out)
+	ifeSlide, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestConvertToIFE_VerbatimByteIdentical(t *testing.T) {
 
 // TestConvertToIFE_PNGLabelDecodesBack guards opentile-go#74 (fixed in v0.49.0).
 // CMU-1's LZW label is re-encoded to lossless PNG (encoding=1) in the IFE; before
-// v0.49.0 opentile-go mapped PNG associated images to CompressionUnknown and could
+// v0.49.0 wsireader mapped PNG associated images to CompressionUnknown and could
 // not decode them, so `extract --type label` failed on our own output. v0.49.0
 // adds PNG associated decode, so it must now succeed.
 func TestConvertToIFE_PNGLabelDecodesBack(t *testing.T) {
@@ -162,7 +162,7 @@ func TestConvertToIFE_RectCrop(t *testing.T) {
 	if b, err := runCLI(bin, "convert", "--to", "ife", "--rect", "0,0,1024,1024", "-o", out, src); err != nil {
 		t.Fatalf("convert --to ife --rect: %v\n%s", err, b)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
@@ -185,7 +185,7 @@ func TestConvertToIFE_FactorScalesMetadata(t *testing.T) {
 		t.Skipf("fixture missing: %v", err)
 	}
 	bin := buildOnce(t)
-	srcSlide, err := opentile.OpenFile(src)
+	srcSlide, err := wsireader.OpenFile(src)
 	if err != nil {
 		t.Fatalf("open src: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestConvertToIFE_FactorScalesMetadata(t *testing.T) {
 	if b, err := runCLI(bin, "convert", "--to", "ife", "--factor", "2", "-o", out, src); err != nil {
 		t.Fatalf("convert --to ife --factor 2: %v\n%s", err, b)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}

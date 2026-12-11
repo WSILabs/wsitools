@@ -9,9 +9,9 @@ import (
 	"runtime"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
-	svsfmt "github.com/wsilabs/opentile-go/formats/svs"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
+	svsfmt "github.com/wsilabs/wsireader/formats/svs"
 )
 
 func testdir(t *testing.T) string {
@@ -54,14 +54,14 @@ func TestDownsample_CMU1SmallRegion(t *testing.T) {
 		t.Fatalf("downsample: %v\n%s", err, outBytes)
 	}
 
-	srcTlr, err := opentile.OpenFile(src)
+	srcTlr, err := wsireader.OpenFile(src)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(src): %v", err)
+		t.Fatalf("wsireader.OpenFile(src): %v", err)
 	}
 	defer srcTlr.Close()
-	outTlr, err := opentile.OpenFile(out)
+	outTlr, err := wsireader.OpenFile(out)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(out): %v", err)
+		t.Fatalf("wsireader.OpenFile(out): %v", err)
 	}
 	defer outTlr.Close()
 
@@ -101,7 +101,7 @@ func TestDownsample_CMU1SmallRegion(t *testing.T) {
 	}
 
 	// Associated images pass-through: count matches and each image has non-zero bytes.
-	// Note: JPEG-compressed associated images are reconstructed by opentile-go from
+	// Note: JPEG-compressed associated images are reconstructed by wsireader from
 	// TIFF strips on re-read (DRI/restart-interval is recomputed from strip geometry),
 	// so raw byte equality does not hold for JPEG kinds. LZW (label) bytes are
 	// passthrough verbatim and do compare equal, but we don't test byte equality here
@@ -143,7 +143,7 @@ func TestDownsample_SVSFixtures(t *testing.T) {
 			if b, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("downsample: %v\n%s", err, b)
 			}
-			tlr, err := opentile.OpenFile(out)
+			tlr, err := wsireader.OpenFile(out)
 			if err != nil {
 				t.Fatalf("re-open: %v", err)
 			}
@@ -182,14 +182,14 @@ func TestDownsample_AssociatedKindRoundTrip(t *testing.T) {
 		t.Fatalf("downsample: %v\n%s", err, b)
 	}
 
-	srcTlr, err := opentile.OpenFile(src)
+	srcTlr, err := wsireader.OpenFile(src)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(src): %v", err)
+		t.Fatalf("wsireader.OpenFile(src): %v", err)
 	}
 	defer srcTlr.Close()
-	outTlr, err := opentile.OpenFile(out)
+	outTlr, err := wsireader.OpenFile(out)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(out): %v", err)
+		t.Fatalf("wsireader.OpenFile(out): %v", err)
 	}
 	defer outTlr.Close()
 

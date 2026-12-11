@@ -25,7 +25,7 @@ func TestScanPropsAllFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := buf.String()
-	// Root MUST be <image> (the real Sakura/PathoZoom format + what opentile-go's
+	// Root MUST be <image> (the real Sakura/PathoZoom format + what wsireader's
 	// reader expects), NOT the old <scan-properties> — that mismatch made every
 	// szi output unreadable (wsitools#26).
 	if !strings.Contains(s, "<image ") || strings.Contains(s, "<scan-properties") {

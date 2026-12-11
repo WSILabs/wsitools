@@ -10,29 +10,29 @@ import (
 	"strings"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 func TestReportFails(t *testing.T) {
-	mk := func(sev opentile.Severity) *opentile.Report {
-		return &opentile.Report{Findings: []opentile.Finding{
+	mk := func(sev wsireader.Severity) *wsireader.Report {
+		return &wsireader.Report{Findings: []wsireader.Finding{
 			{Severity: sev, Code: "x", Message: "m", Pyramid: -1, Level: -1, Count: 1},
 		}}
 	}
 	cases := []struct {
 		name   string
-		report *opentile.Report
+		report *wsireader.Report
 		strict bool
 		want   bool
 	}{
-		{"clean", &opentile.Report{}, false, false},
-		{"clean-strict", &opentile.Report{}, true, false},
-		{"info-only", mk(opentile.Info), false, false},
-		{"info-only-strict", mk(opentile.Info), true, false},
-		{"warning-lenient", mk(opentile.Warning), false, false},
-		{"warning-strict", mk(opentile.Warning), true, true},
-		{"error-lenient", mk(opentile.Error), false, true},
-		{"error-strict", mk(opentile.Error), true, true},
+		{"clean", &wsireader.Report{}, false, false},
+		{"clean-strict", &wsireader.Report{}, true, false},
+		{"info-only", mk(wsireader.Info), false, false},
+		{"info-only-strict", mk(wsireader.Info), true, false},
+		{"warning-lenient", mk(wsireader.Warning), false, false},
+		{"warning-strict", mk(wsireader.Warning), true, true},
+		{"error-lenient", mk(wsireader.Error), false, true},
+		{"error-strict", mk(wsireader.Error), true, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -56,10 +56,10 @@ func TestLocusPtr(t *testing.T) {
 }
 
 func TestFormatName(t *testing.T) {
-	if got := formatName(opentile.FormatUnknown); got != "unknown" {
+	if got := formatName(wsireader.FormatUnknown); got != "unknown" {
 		t.Errorf("formatName(unknown) = %q, want %q", got, "unknown")
 	}
-	if got := formatName(opentile.Format("svs")); got != "svs" {
+	if got := formatName(wsireader.Format("svs")); got != "svs" {
 		t.Errorf("formatName(svs) = %q, want %q", got, "svs")
 	}
 }
@@ -89,11 +89,11 @@ func TestFormatLocus(t *testing.T) {
 }
 
 func TestBuildValidateResult(t *testing.T) {
-	report := &opentile.Report{
-		Format: opentile.Format("svs"),
-		Findings: []opentile.Finding{
-			{Severity: opentile.Error, Code: "tile-grid-mismatch", Message: "grid", Pyramid: 0, Level: 3, Count: 200},
-			{Severity: opentile.Warning, Code: "missing-metadata", Message: "no mpp", Pyramid: -1, Level: -1, Count: 1},
+	report := &wsireader.Report{
+		Format: wsireader.Format("svs"),
+		Findings: []wsireader.Finding{
+			{Severity: wsireader.Error, Code: "tile-grid-mismatch", Message: "grid", Pyramid: 0, Level: 3, Count: 200},
+			{Severity: wsireader.Warning, Code: "missing-metadata", Message: "no mpp", Pyramid: -1, Level: -1, Count: 1},
 		},
 	}
 	res := buildValidateResult("a.svs", report)
@@ -137,7 +137,7 @@ func TestBuildValidateResult(t *testing.T) {
 }
 
 func TestBuildValidateResultCleanIsEmptyArray(t *testing.T) {
-	res := buildValidateResult("clean.svs", &opentile.Report{Format: opentile.Format("svs")})
+	res := buildValidateResult("clean.svs", &wsireader.Report{Format: wsireader.Format("svs")})
 	if !res.OK {
 		t.Errorf("clean report OK = false, want true")
 	}
@@ -153,7 +153,7 @@ func TestBuildValidateResultCleanIsEmptyArray(t *testing.T) {
 }
 
 func TestRenderValidateTextClean(t *testing.T) {
-	res := buildValidateResult("good.svs", &opentile.Report{Format: opentile.Format("svs")})
+	res := buildValidateResult("good.svs", &wsireader.Report{Format: wsireader.Format("svs")})
 	var b bytes.Buffer
 	if err := renderValidateText(&b, &res, false); err != nil {
 		t.Fatal(err)
@@ -165,11 +165,11 @@ func TestRenderValidateTextClean(t *testing.T) {
 }
 
 func TestRenderValidateTextFindings(t *testing.T) {
-	report := &opentile.Report{
-		Format: opentile.Format("svs"),
-		Findings: []opentile.Finding{
-			{Severity: opentile.Error, Code: "tile-grid-mismatch", Message: "grid 4x4 != 5x4", Pyramid: 0, Level: 3, Count: 200},
-			{Severity: opentile.Warning, Code: "missing-metadata", Message: "no mpp", Pyramid: -1, Level: -1, Count: 1},
+	report := &wsireader.Report{
+		Format: wsireader.Format("svs"),
+		Findings: []wsireader.Finding{
+			{Severity: wsireader.Error, Code: "tile-grid-mismatch", Message: "grid 4x4 != 5x4", Pyramid: 0, Level: 3, Count: 200},
+			{Severity: wsireader.Warning, Code: "missing-metadata", Message: "no mpp", Pyramid: -1, Level: -1, Count: 1},
 		},
 	}
 	res := buildValidateResult("bad.svs", report)
@@ -186,10 +186,10 @@ func TestRenderValidateTextFindings(t *testing.T) {
 }
 
 func TestRenderValidateTextWarningPassedGate(t *testing.T) {
-	report := &opentile.Report{
-		Format: opentile.Format("svs"),
-		Findings: []opentile.Finding{
-			{Severity: opentile.Warning, Code: "missing-metadata", Message: "no mpp", Pyramid: 0, Level: 0, Count: 1},
+	report := &wsireader.Report{
+		Format: wsireader.Format("svs"),
+		Findings: []wsireader.Finding{
+			{Severity: wsireader.Warning, Code: "missing-metadata", Message: "no mpp", Pyramid: 0, Level: 0, Count: 1},
 		},
 	}
 	res := buildValidateResult("warn.svs", report)

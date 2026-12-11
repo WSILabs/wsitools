@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"math"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 )
 
@@ -48,7 +48,7 @@ func init() {
 
 type inspector struct{}
 
-func (*inspector) Compression() opentile.Compression { return opentile.CompressionJPEG }
+func (*inspector) Compression() wsireader.Compression { return wsireader.CompressionJPEG }
 
 func (*inspector) Inspect(tileBytes []byte) (quality.Info, error) {
 	if len(tileBytes) < 4 || tileBytes[0] != 0xFF || tileBytes[1] != 0xD8 {

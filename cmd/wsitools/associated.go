@@ -18,8 +18,8 @@ import (
 
 	xtiff "golang.org/x/image/tiff"
 
-	"github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff/edit"
@@ -68,7 +68,7 @@ type replaceFlags struct {
 // for the given source format string.
 func assocFormatSupported(format string) bool {
 	switch format {
-	case string(opentile.FormatSVS), string(opentile.FormatGenericTIFF), string(opentile.FormatCOGWSI), string(opentile.FormatOMETIFF), string(opentile.FormatDICOM), string(opentile.FormatIFE):
+	case string(wsireader.FormatSVS), string(wsireader.FormatGenericTIFF), string(wsireader.FormatCOGWSI), string(wsireader.FormatOMETIFF), string(wsireader.FormatDICOM), string(wsireader.FormatIFE):
 		return true
 	default:
 		return false
@@ -183,26 +183,26 @@ func runAssociatedRemoveFor(typ, input, outPath string, fl removeFlags) error {
 	// COG-WSI can't be Slice-1-spliced (it would break COG ghost-area/alignment
 	// invariants); re-finalize through cogwsiwriter instead. Close our handle
 	// first — the cog-wsi engine opens its own.
-	if src.Format() == string(opentile.FormatCOGWSI) {
+	if src.Format() == string(wsireader.FormatCOGWSI) {
 		src.Close()
 		return runAssociatedRemoveForCOGWSI(typ, input, outPath, fl)
 	}
 	// OME-TIFF can't be Slice-1-spliced; rebuild through the ome-tiff streamwriter
 	// (lossy — regenerates a minimal OME-XML). Close our handle first.
-	if src.Format() == string(opentile.FormatOMETIFF) {
+	if src.Format() == string(wsireader.FormatOMETIFF) {
 		src.Close()
 		return runAssociatedRemoveForOMETIFF(typ, input, outPath, fl)
 	}
 	// DICOM is directory-shaped; edit by copying instances minus the target.
 	// Close our opentile handle first — commitDICOMEdit works at the file level.
-	if src.Format() == string(opentile.FormatDICOM) {
+	if src.Format() == string(wsireader.FormatDICOM) {
 		src.Close()
 		return runAssociatedRemoveForDICOM(typ, input, outPath, fl)
 	}
 	// IFE is a single-file format rebuilt verbatim (pyramid tiles copied
 	// byte-for-byte; only the associated set in the METADATA block changes).
 	// Close our handle first — rebuildIFEWithPlan opens its own.
-	if src.Format() == string(opentile.FormatIFE) {
+	if src.Format() == string(wsireader.FormatIFE) {
 		src.Close()
 		return runAssociatedRemoveForIFE(typ, input, outPath, fl)
 	}
@@ -241,7 +241,7 @@ func runAssociatedRemoveFor(typ, input, outPath string, fl removeFlags) error {
 		if errors.Is(err, edit.ErrUnexpectedLayout) {
 			var rerr error
 			switch src.Format() {
-			case string(opentile.FormatGenericTIFF):
+			case string(wsireader.FormatGenericTIFF):
 				rerr = rebuildGenericTIFF(src, outPath, omeEditPlan{remove: typ}, fl.fsync)
 			case "svs":
 				rerr = rebuildSVS(src, outPath, omeEditPlan{remove: typ}, fl.fsync)
@@ -278,27 +278,27 @@ func runAssociatedReplaceFor(typ, input, outPath string, fl replaceFlags) error 
 
 	// COG-WSI can't be Slice-1-spliced; re-finalize through cogwsiwriter instead.
 	// Close our handle first — the cog-wsi engine opens its own.
-	if src.Format() == string(opentile.FormatCOGWSI) {
+	if src.Format() == string(wsireader.FormatCOGWSI) {
 		src.Close()
 		return runAssociatedReplaceForCOGWSI(typ, input, outPath, fl)
 	}
 	// OME-TIFF can't be Slice-1-spliced; rebuild through the ome-tiff streamwriter
 	// (lossy — regenerates a minimal OME-XML). Close our handle first.
-	if src.Format() == string(opentile.FormatOMETIFF) {
+	if src.Format() == string(wsireader.FormatOMETIFF) {
 		src.Close()
 		return runAssociatedReplaceForOMETIFF(typ, input, outPath, fl)
 	}
 	// DICOM is directory-shaped; replace by dropping the old associated instance
 	// and writing a new native-RGB one with the series' shared UIDs.
 	// Close our opentile handle first — runAssociatedReplaceForDICOM opens its own.
-	if src.Format() == string(opentile.FormatDICOM) {
+	if src.Format() == string(wsireader.FormatDICOM) {
 		src.Close()
 		return runAssociatedReplaceForDICOM(typ, input, outPath, fl)
 	}
 	// IFE is a single-file format rebuilt verbatim (pyramid tiles copied
 	// byte-for-byte; only the associated set in the METADATA block changes).
 	// Close our handle first — rebuildIFEWithPlan opens its own.
-	if src.Format() == string(opentile.FormatIFE) {
+	if src.Format() == string(wsireader.FormatIFE) {
 		src.Close()
 		return runAssociatedReplaceForIFE(typ, input, outPath, fl)
 	}
@@ -400,7 +400,7 @@ func runAssociatedReplaceFor(typ, input, outPath string, fl replaceFlags) error 
 		// needs a streamwriter StrippedSpec, rebuilt here from the same decoded
 		// image + resolved dims.
 		if errors.Is(err, edit.ErrUnexpectedLayout) &&
-			(src.Format() == string(opentile.FormatGenericTIFF) || src.Format() == "svs") {
+			(src.Format() == string(wsireader.FormatGenericTIFF) || src.Format() == "svs") {
 			spec, serr := buildReplacementStrippedSpec(img, replaceOpts{
 				typ:         typ,
 				format:      src.Format(),

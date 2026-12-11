@@ -7,7 +7,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 )
 
@@ -17,7 +17,7 @@ func init() {
 
 type inspector struct{}
 
-func (*inspector) Compression() opentile.Compression { return opentile.CompressionJP2K }
+func (*inspector) Compression() wsireader.Compression { return wsireader.CompressionJP2K }
 
 func (*inspector) Inspect(tileBytes []byte) (quality.Info, error) {
 	if len(tileBytes) < 2 {

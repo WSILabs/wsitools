@@ -15,7 +15,11 @@
       ]
     },
     "libwebp",
-    "openjph"
+    "openjph",
+    {
+      "name": "lcms",
+      "default-features": false
+    }
   ],
   "builtin-baseline": "e287d598bce5311742c23b421820cc78396142e5"
 }

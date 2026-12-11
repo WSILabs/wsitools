@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader/decoder"
 )
 
 // tightRGB returns a packed Width*Height*3 RGB buffer from im (stride padding
@@ -22,7 +22,7 @@ func tightRGB(im *decoder.Image) []byte {
 }
 
 // TestStitchedDeOverlapsBIF verifies the de-overlapped display surface
-// (opentile-go ≥ v0.50.0): for a stitched Ventana BIF, StitchedGrid is the
+// (wsireader ≥ v0.50.0): for a stitched Ventana BIF, StitchedGrid is the
 // canonical ceil(Size/TileSize) partition, and — the point of the surface —
 // StitchedTile composites away the per-tile overlap so its pixels differ from the
 // raw DecodedTile for at least one tile. (The tile COUNT can match the raw Grid;

@@ -52,7 +52,7 @@ func TestConvertToSVSReencode(t *testing.T) {
 	bin := findBinary(t)
 	dir := os.Getenv("WSI_TOOLS_TESTDIR")
 	if dir == "" {
-		dir = filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files")
+		dir = filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files")
 	}
 	in := filepath.Join(dir, "svs", "CMU-1-Small-Region.svs")
 	if _, err := os.Stat(in); err != nil {
@@ -73,7 +73,7 @@ func TestConvertToSVSReencode(t *testing.T) {
 func TestConvertToSVSTileCopy(t *testing.T) {
 	dir := os.Getenv("WSI_TOOLS_TESTDIR")
 	if dir == "" {
-		dir = filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files")
+		dir = filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files")
 	}
 	in := filepath.Join(dir, "svs", "CMU-1-Small-Region.svs")
 	if _, err := os.Stat(in); err != nil {
@@ -177,7 +177,7 @@ func TestConvertToSZI(t *testing.T) {
 func TestConvertNDPIToDZI(t *testing.T) {
 	dir := os.Getenv("WSI_TOOLS_TESTDIR")
 	if dir == "" {
-		dir = filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files")
+		dir = filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files")
 	}
 	in := filepath.Join(dir, "ndpi", "CMU-1.ndpi")
 	if _, err := os.Stat(in); err != nil {
@@ -197,7 +197,7 @@ func TestConvertNDPIToDZI(t *testing.T) {
 func TestConvertNDPIToSZI(t *testing.T) {
 	dir := os.Getenv("WSI_TOOLS_TESTDIR")
 	if dir == "" {
-		dir = filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files")
+		dir = filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files")
 	}
 	in := filepath.Join(dir, "ndpi", "CMU-1.ndpi")
 	if _, err := os.Stat(in); err != nil {
@@ -227,7 +227,7 @@ func TestConvertNDPIToSZI(t *testing.T) {
 func TestConvertNDPIToCOGWSIReencode(t *testing.T) {
 	dir := os.Getenv("WSI_TOOLS_TESTDIR")
 	if dir == "" {
-		dir = filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files")
+		dir = filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files")
 	}
 	in := filepath.Join(dir, "ndpi", "CMU-1.ndpi")
 	if _, err := os.Stat(in); err != nil {
@@ -247,7 +247,7 @@ func TestConvertNDPIToCOGWSIReencode(t *testing.T) {
 func TestConvertToTIFFTileCopy(t *testing.T) {
 	dir := os.Getenv("WSI_TOOLS_TESTDIR")
 	if dir == "" {
-		dir = filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files")
+		dir = filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files")
 	}
 	in := filepath.Join(dir, "svs", "CMU-1-Small-Region.svs")
 	if _, err := os.Stat(in); err != nil {
@@ -267,7 +267,7 @@ func TestConvertToTIFFTileCopy(t *testing.T) {
 func TestConvertToOMETIFFReencode(t *testing.T) {
 	dir := os.Getenv("WSI_TOOLS_TESTDIR")
 	if dir == "" {
-		dir = filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files")
+		dir = filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files")
 	}
 	in := filepath.Join(dir, "svs", "CMU-1-Small-Region.svs")
 	if _, err := os.Stat(in); err != nil {
@@ -304,7 +304,7 @@ func TestConvertHelpListsRequiredFlags(t *testing.T) {
 func TestConvertDZICtxCancel(t *testing.T) {
 	dir := os.Getenv("WSI_TOOLS_TESTDIR")
 	if dir == "" {
-		dir = filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files")
+		dir = filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files")
 	}
 	in := filepath.Join(dir, "ndpi", "CMU-1.ndpi")
 	if _, err := os.Stat(in); err != nil {

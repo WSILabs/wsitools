@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 
 	"github.com/wsilabs/wsitools/internal/derivedsource"
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
@@ -81,8 +81,8 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		if cvNoAssociated {
 			assoc = nil
 		}
-		srcRegion := opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: srcL0.Size}
-		return runDICOMEngine(cmd.Context(), slide, srcRegion, opentile.Size{W: srcL0.Size.W, H: srcL0.Size.H},
+		srcRegion := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: srcL0.Size}
+		return runDICOMEngine(cmd.Context(), slide, srcRegion, wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H},
 			codecName, quality, workers, src.Format(), md, assoc,
 			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}},
 			cvOutput, cvForce)

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/derivedsource"
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
@@ -26,11 +26,11 @@ import (
 // it preserves the SOURCE pyramid's inter-level ratios + count (select-octave)
 // when the source is octave-aligned, falling back to a full octave pyramid
 // otherwise.
-func engineLevelsForCrop(slide *opentile.Slide, outW, outH, tile int) []retile.LevelSpec {
+func engineLevelsForCrop(slide *wsireader.Slide, outW, outH, tile int) []retile.LevelSpec {
 	if levels, ok := selectOctaveLevelsFor(srcLevelDimsFromSlide(slide), outW, outH, tile); ok {
 		return levels
 	}
-	return octaveLevelSpecsFor(opentile.Size{W: outW, H: outH}, tile)
+	return octaveLevelSpecsFor(wsireader.Size{W: outW, H: outH}, tile)
 }
 
 // scaleMPPMag scales resolution metadata for a downsample by `factor`: MPP grows,
@@ -50,7 +50,7 @@ func outDimsForFactor(w, h, factor int) (int, int) {
 // cropSourceScale returns the source MPP (X,Y) and magnification, preferring the
 // Aperio ImageDescription, else opentile metadata. Crop preserves resolution, so
 // these are emitted unchanged (no factor scaling).
-func cropSourceScale(input string, src *opentile.Slide) (mppX, mppY, mag float64) {
+func cropSourceScale(input string, src *wsireader.Slide) (mppX, mppY, mag float64) {
 	rawDesc, _ := source.ReadSourceImageDescription(input)
 	if desc, err := ParseImageDescription(rawDesc); err == nil {
 		return desc.MPP, desc.MPP, desc.AppMag
@@ -89,8 +89,8 @@ func reportWrote(output string, start time.Time) {
 // only on the lossless path; re-encode ignores them.
 type cropEmitParams struct {
 	ctx          context.Context
-	src          *opentile.Slide
-	srcL0        *opentile.Level
+	src          *wsireader.Slide
+	srcL0        *wsireader.Level
 	input        string
 	output       string
 	l0           []byte
@@ -188,7 +188,7 @@ func cropToTIFF(p cropEmitParams) error {
 			}
 		}
 	} else {
-		rect := opentile.Region{Origin: opentile.Point{X: p.ex, Y: p.ey}, Size: opentile.Size{W: p.l0W, H: p.l0H}}
+		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
 		var postL0Hook func() error
 		if !p.noAssociated {
 			postL0Hook = func() error {
@@ -199,13 +199,13 @@ func cropToTIFF(p cropEmitParams) error {
 				return addCropThumbnailStripped(w, jpegBytes, tw, th)
 			}
 		}
-		if err := buildEnginePyramid(p.ctx, p.src, w, rect, opentile.Size{W: p.outW, H: p.outH}, engineLevelsForCrop(p.src, p.outW, p.outH, p.outTile), p.outTile, p.fac, p.knobs, p.workers, postL0Hook); err != nil {
+		if err := buildEnginePyramid(p.ctx, p.src, w, rect, wsireader.Size{W: p.outW, H: p.outH}, engineLevelsForCrop(p.src, p.outW, p.outH, p.outTile), p.outTile, p.fac, p.knobs, p.workers, postL0Hook); err != nil {
 			return fmt.Errorf("build pyramid: %w", err)
 		}
 	}
 	if !p.noAssociated {
 		for _, a := range p.src.AssociatedImages() {
-			if a.Type() == opentile.AssociatedThumbnail {
+			if a.Type() == wsireader.AssociatedThumbnail {
 				// Lossy already emitted the thumbnail via the post-L0 hook; only
 				// the lossless (raster) path regenerates it here.
 				if p.lossless {
@@ -236,7 +236,7 @@ func cropToTIFF(p cropEmitParams) error {
 func cropToSVS(p cropEmitParams) error {
 	rawDesc, _ := source.ReadSourceImageDescription(p.input)
 	desc, derr := ParseImageDescription(rawDesc)
-	svsSource := p.src.Format() == opentile.FormatSVS && derr == nil
+	svsSource := p.src.Format() == wsireader.FormatSVS && derr == nil
 	baseW, baseH := p.src.Levels()[0].Size.W, p.src.Levels()[0].Size.H
 
 	var cropDesc string
@@ -294,7 +294,7 @@ func cropToSVS(p cropEmitParams) error {
 
 	// SVS positional layout: pre-collect label and macro/overview so they can
 	// be written after the pyramid (Aperio positional convention).
-	var label, macro opentile.AssociatedImage
+	var label, macro wsireader.AssociatedImage
 	if !p.noAssociated {
 		for _, a := range p.src.AssociatedImages() {
 			switch a.Type() {
@@ -328,7 +328,7 @@ func cropToSVS(p cropEmitParams) error {
 			}
 		}
 	} else {
-		rect := opentile.Region{Origin: opentile.Point{X: p.ex, Y: p.ey}, Size: opentile.Size{W: p.l0W, H: p.l0H}}
+		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
 		var postL0Hook func() error
 		if !p.noAssociated {
 			postL0Hook = func() error {
@@ -339,7 +339,7 @@ func cropToSVS(p cropEmitParams) error {
 				return addCropThumbnailStripped(wtr, jpegBytes, tw, th)
 			}
 		}
-		if err := buildEnginePyramid(p.ctx, p.src, wtr, rect, opentile.Size{W: p.outW, H: p.outH}, engineLevelsForCrop(p.src, p.outW, p.outH, p.outTile), p.outTile, p.fac, p.knobs, p.workers, postL0Hook); err != nil {
+		if err := buildEnginePyramid(p.ctx, p.src, wtr, rect, wsireader.Size{W: p.outW, H: p.outH}, engineLevelsForCrop(p.src, p.outW, p.outH, p.outTile), p.outTile, p.fac, p.knobs, p.workers, postL0Hook); err != nil {
 			return fmt.Errorf("build pyramid: %w", err)
 		}
 	}
@@ -377,13 +377,13 @@ func cropToOMETIFF(p cropEmitParams) error {
 				continue
 			}
 			aw, ah := uint32(a.Size().W), uint32(a.Size().H)
-			if a.Type() == opentile.AssociatedThumbnail {
+			if a.Type() == wsireader.AssociatedThumbnail {
 				aw, ah = uint32(ttw), uint32(tth) // regenerated dims must match the written IFD
 			}
 			omeAssocs = append(omeAssocs, OMEAssoc{Name: name, W: aw, H: ah})
 		}
 	}
-	omeMD := p.src.Metadata() // opentile.Metadata (Scanner* field names)
+	omeMD := p.src.Metadata() // wsireader.Metadata (Scanner* field names)
 	omeXML := SyntheticOMEDescriptionWithMag(uint32(p.outW), uint32(p.outH), mppX, mppY, mag, "Image", string(p.src.Format()),
 		OMEIdentity{Make: omeMD.ScannerManufacturer, Model: omeMD.ScannerModel, SerialNumber: omeMD.ScannerSerial, Acquired: omeMD.AcquisitionDateTime}, omeAssocs)
 
@@ -426,7 +426,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 			}
 		}
 	} else {
-		rect := opentile.Region{Origin: opentile.Point{X: p.ex, Y: p.ey}, Size: opentile.Size{W: p.l0W, H: p.l0H}}
+		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
 		var postL0Hook func() error
 		if !p.noAssociated {
 			postL0Hook = func() error {
@@ -437,7 +437,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 				return addCropThumbnailStripped(w, jpegBytes, tw, th)
 			}
 		}
-		if err := buildEnginePyramid(p.ctx, p.src, w, rect, opentile.Size{W: p.outW, H: p.outH}, engineLevelsForCrop(p.src, p.outW, p.outH, p.outTile), p.outTile, p.fac, p.knobs, p.workers, postL0Hook); err != nil {
+		if err := buildEnginePyramid(p.ctx, p.src, w, rect, wsireader.Size{W: p.outW, H: p.outH}, engineLevelsForCrop(p.src, p.outW, p.outH, p.outTile), p.outTile, p.fac, p.knobs, p.workers, postL0Hook); err != nil {
 			return fmt.Errorf("build pyramid: %w", err)
 		}
 	}
@@ -446,7 +446,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 			if omeAssocName(string(a.Type())) == "" {
 				continue
 			}
-			if a.Type() == opentile.AssociatedThumbnail {
+			if a.Type() == wsireader.AssociatedThumbnail {
 				// Lossy already emitted the thumbnail via the post-L0 hook; only
 				// the lossless (raster) path regenerates it here.
 				if p.lossless {
@@ -525,15 +525,15 @@ func cropToCOGWSI(p cropEmitParams) error {
 			}
 		}
 	} else {
-		rect := opentile.Region{Origin: opentile.Point{X: p.ex, Y: p.ey}, Size: opentile.Size{W: p.l0W, H: p.l0H}}
-		if err := buildEnginePyramidCOGWSI(p.ctx, p.src, w, rect, opentile.Size{W: p.outW, H: p.outH}, engineLevelsForCrop(p.src, p.outW, p.outH, p.outTile), p.outTile, p.fac, p.knobs, p.workers); err != nil {
+		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
+		if err := buildEnginePyramidCOGWSI(p.ctx, p.src, w, rect, wsireader.Size{W: p.outW, H: p.outH}, engineLevelsForCrop(p.src, p.outW, p.outH, p.outTile), p.outTile, p.fac, p.knobs, p.workers); err != nil {
 			aborted = true
 			return fmt.Errorf("build pyramid: %w", err)
 		}
 	}
 	if !p.noAssociated {
 		for _, a := range p.src.AssociatedImages() {
-			if a.Type() == opentile.AssociatedThumbnail {
+			if a.Type() == wsireader.AssociatedThumbnail {
 				if p.lossless {
 					// Lossless holds the decoded crop raster; downscale it.
 					if err := regenCropThumbnailCOGWSI(w, p.l0, p.l0W, p.l0H, p.quality); err != nil {
@@ -542,7 +542,7 @@ func cropToCOGWSI(p cropEmitParams) error {
 					}
 				} else {
 					// Lossy: read+downscale the crop rect from the source (no raster).
-					rect := opentile.Region{Origin: opentile.Point{X: p.ex, Y: p.ey}, Size: opentile.Size{W: p.l0W, H: p.l0H}}
+					rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
 					jpegBytes, tw, th, terr := streamCropThumbnail(p.src, rect, p.l0W, p.l0H, p.quality)
 					if terr != nil {
 						aborted = true
@@ -640,7 +640,7 @@ func cropToDICOM(p cropEmitParams) error {
 
 	// Lossy: stream the crop rect through the retile engine into a spool, then
 	// emit DICOM. No cropped raster is materialized (p.l0 is nil here).
-	rect := opentile.Region{Origin: opentile.Point{X: p.ex, Y: p.ey}, Size: opentile.Size{W: p.l0W, H: p.l0H}}
+	rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
 	// Scale metadata for the lossy path only; lossless uses the unscaled md above.
 	lossyMD := md
 	lossyMD.MPPX, lossyMD.MPPY, lossyMD.Magnification = scaleMPPMag(md.MPPX, md.MPPY, md.Magnification, p.factor)
@@ -655,7 +655,7 @@ func cropToDICOM(p cropEmitParams) error {
 		}
 		assoc = replaceThumbnailAssoc(assoc, jpegBytes, tw, th)
 	}
-	return runDICOMEngine(p.ctx, p.src, rect, opentile.Size{W: p.outW, H: p.outH}, p.codecName, p.quality, p.workers, src.Format(), lossyMD, assoc, dicomwriter.Options{
+	return runDICOMEngine(p.ctx, p.src, rect, wsireader.Size{W: p.outW, H: p.outH}, p.codecName, p.quality, p.workers, src.Format(), lossyMD, assoc, dicomwriter.Options{
 		Associated:  !p.noAssociated,
 		L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 	}, p.output, p.force)

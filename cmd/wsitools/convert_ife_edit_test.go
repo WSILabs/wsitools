@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader/decoder"
 )
 
 func TestEncodeAssocPNG(t *testing.T) {

@@ -6,16 +6,16 @@ import (
 	"runtime"
 	"sync"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
-	"github.com/wsilabs/opentile-go/resample"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
+	"github.com/wsilabs/wsireader/resample"
 )
 
 // Spec configures one streaming retile pass.
 type Spec struct {
-	Slide     *opentile.Slide
-	SrcRegion opentile.Region // L0-coord source rect (full slide, or a crop)
-	OutL0     opentile.Size   // output L0 dims (= Levels[0] dims)
+	Slide     *wsireader.Slide
+	SrcRegion wsireader.Region // L0-coord source rect (full slide, or a crop)
+	OutL0     wsireader.Size   // output L0 dims (= Levels[0] dims)
 	Levels    []LevelSpec     // output pyramid, finest first (Levels[0] = OutL0 resolution)
 	Kernel    resample.Kernel // strip resample kernel (caller picks Nearest at identity, Box on downscale)
 	Encoder   TileEncoder
@@ -86,10 +86,10 @@ func Run(ctx context.Context, spec Spec) error {
 	}()
 
 	// workers is always > 0 here (normalized to NumCPU above).
-	stripOpts := []opentile.StripOption{
-		opentile.WithStripContext(ctx),
-		opentile.WithStripKernel(spec.Kernel),
-		opentile.WithStripWorkers(workers),
+	stripOpts := []wsireader.StripOption{
+		wsireader.WithStripContext(ctx),
+		wsireader.WithStripKernel(spec.Kernel),
+		wsireader.WithStripWorkers(workers),
 	}
 	it := spec.Slide.Pyramid(0).ScaledStrips(spec.SrcRegion, spec.OutL0, spec.Levels[0].TileH, stripOpts...)
 	defer it.Close()

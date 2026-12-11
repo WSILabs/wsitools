@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 
 	"github.com/wsilabs/wsitools/internal/ife"
 	"github.com/wsilabs/wsitools/internal/source"
@@ -58,7 +58,7 @@ func runAssociatedReplaceForIFE(typ, input, outPath string, fl replaceFlags) err
 // overlapping). Output is written atomically: tiles go to a temp file in the same
 // directory, then renamed over outPath.
 func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
-	slide, err := opentile.OpenFile(input)
+	slide, err := wsireader.OpenFile(input)
 	if err != nil {
 		return fmt.Errorf("open ife: %w", err)
 	}

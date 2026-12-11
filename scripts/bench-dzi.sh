@@ -7,7 +7,7 @@
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WSI="$ROOT/bin/wsitools"
-SAMPLES="${WSI_TOOLS_TESTDIR:-$HOME/GitHub/opentile-go/sample_files}"
+SAMPLES="${WSI_TOOLS_TESTDIR:-$HOME/GitHub/wsireader/sample_files}"
 TMP=$(mktemp -d)
 trap "rm -rf $TMP" EXIT
 
@@ -60,4 +60,4 @@ done
 echo
 echo "t-rat / m-rat = wsitools ÷ vips (lower is better for wsitools)."
 echo "Memory = peak RSS (maximum resident set size). Set"
-echo "OPENTILE_READ_MEMORY_BUDGET=<bytes> to tune wsitools' read-cache budget."
+echo "WSIREADER_READ_MEMORY_BUDGET=<bytes> to tune wsitools' read-cache budget."

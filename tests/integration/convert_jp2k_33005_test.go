@@ -27,7 +27,7 @@ func l0Compression259(t *testing.T, path string) uint16 {
 // JPEG 2000 but tagged it 33003 (Aperio YCbCr), so Aperio/OpenSlide readers
 // mis-applied a YCbCr→RGB conversion. The encoder now emits 33005 (Aperio RGB),
 // and a verbatim tile-copy preserves the source's raw J2K tag rather than
-// collapsing it to 33003. Requires opentile-go ≥ v0.61.0 (reads 33005).
+// collapsing it to 33003. Requires wsireader ≥ v0.61.0 (reads 33005).
 func TestConvertSVSJP2KTaggedRGB33005(t *testing.T) {
 	src := filepath.Join(testdir(t), "svs", "CMU-1-Small-Region.svs")
 	if _, err := os.Stat(src); err != nil {

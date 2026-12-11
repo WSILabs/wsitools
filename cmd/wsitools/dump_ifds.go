@@ -193,8 +193,8 @@ func buildIFDClassifier(src source.Source) func(source.IFDRecord) (string, *int)
 }
 
 // tiffCompressionName maps the TIFF compression tag (259) value to a
-// human-readable name matching opentile-go's Compression.String() output
-// for the codes opentile-go knows about; falls back to "tag-N" otherwise.
+// human-readable name matching wsireader's Compression.String() output
+// for the codes wsireader knows about; falls back to "tag-N" otherwise.
 func tiffCompressionName(tag uint64) string {
 	switch tag {
 	case 1:

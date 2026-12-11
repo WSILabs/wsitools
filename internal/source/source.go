@@ -1,6 +1,6 @@
-// Package source is a thin adapter between the wsitools CLI and opentile-go.
-// It exposes a unified streaming-friendly tile API over opentile-go's
-// synthesized tile geometry. Whatever opentile-go's various format-specific
+// Package source is a thin adapter between the wsitools CLI and wsireader.
+// It exposes a unified streaming-friendly tile API over wsireader's
+// synthesized tile geometry. Whatever wsireader's various format-specific
 // quirks are, the CLI consumes them through the Source interface uniformly.
 package source
 
@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
-	dicom "github.com/wsilabs/opentile-go/formats/dicom"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
+	dicom "github.com/wsilabs/wsireader/formats/dicom"
 )
 
-// Source is what the transcode CLI consumes. Wraps an opentile-go Tiler.
+// Source is what the transcode CLI consumes. Wraps an wsireader Tiler.
 type Source interface {
-	// Format returns one of the opentile.Format* string values.
+	// Format returns one of the wsireader.Format* string values.
 	Format() string
 
 	// Levels returns the pyramid levels in order, L0 first.
@@ -26,7 +26,7 @@ type Source interface {
 
 	// Associated returns the source's associated images (label, macro,
 	// thumbnail, overview, probability, map) — the union of what
-	// opentile-go's various format-specific readers expose.
+	// wsireader's various format-specific readers expose.
 	Associated() []AssociatedImage
 
 	// Metadata returns cross-format scanner / acquisition facts.
@@ -51,7 +51,7 @@ type Level interface {
 	// Overlapping reports whether this level's stored tiles overlap (a stitched
 	// BIF level): Grid then does NOT tile Size, and per-tile accessors return the
 	// raw overlapping tiles — consumers must read via the region API
-	// (ScaledStrips) and must not verbatim tile-copy. opentile-go #71 / v0.48.0.
+	// (ScaledStrips) and must not verbatim tile-copy. wsireader #71 / v0.48.0.
 	Overlapping() bool
 	Compression() Compression
 
@@ -66,7 +66,7 @@ type Level interface {
 	// transcode/downsample decoder pipeline.
 	TileInto(x, y int, dst []byte) (int, error)
 
-	// DecodedTile decodes the tile at (x, y) to RGB pixels via opentile-go's
+	// DecodedTile decodes the tile at (x, y) to RGB pixels via wsireader's
 	// level-decode, which handles EVERY source compression (JPEG / JPEG 2000 /
 	// LZW / uncompressed / Deflate / …) with the TIFF tile-dims + predictor
 	// context that standalone codec-of-bytes decode lacks. Use this for the
@@ -78,28 +78,28 @@ type Level interface {
 // probability / map / associated.
 type AssociatedImage interface {
 	// Type returns the associated-image type (label/macro/thumbnail/...),
-	// mirroring opentile-go's AssociatedImage.Type().
+	// mirroring wsireader's AssociatedImage.Type().
 	Type() string
 	Size() image.Point
 	Compression() Compression
 	Bytes() ([]byte, error) // self-contained encoded blob
 
-	// Decode returns the faithfully-decoded pixels (delegates to opentile-go,
+	// Decode returns the faithfully-decoded pixels (delegates to wsireader,
 	// which owns all codec / LZW-predictor / TIFF-strip handling).
 	Decode(opts decoder.DecodeOptions) (*decoder.Image, error)
 
 	// Source returns the faithful on-disk source form (verbatim strips + TIFF
 	// tags) for byte-identical re-emission into a new standalone TIFF; ok=false
 	// for synthesized / tiled / non-TIFF associated images. Delegates to
-	// opentile-go's AssociatedImage.Encoding() (GH opentile-go#22).
-	Source() (opentile.AssociatedEncoding, bool)
+	// wsireader's AssociatedImage.Encoding() (GH opentile-go#22).
+	Source() (wsireader.AssociatedEncoding, bool)
 
 	// IFDOffset returns the byte offset of the backing TIFF IFD for
 	// TIFF-family slides; ok=false otherwise.
 	IFDOffset() (int64, bool)
 }
 
-// Compression mirrors opentile-go's Compression enum.
+// Compression mirrors wsireader's Compression enum.
 type Compression int
 
 const (
@@ -188,7 +188,7 @@ func (e *AmbiguousSeriesError) Error() string {
 
 var (
 	// ErrUnsupportedFormat is returned by Open for source formats whose
-	// opentile-go reader reports zero tile geometry on level 0. Call sites
+	// wsireader reader reports zero tile geometry on level 0. Call sites
 	// wrap this sentinel with a format-specific diagnostic via fmt.Errorf.
 	ErrUnsupportedFormat = errors.New("source: format unsupported")
 
