@@ -49,6 +49,7 @@ var rtSources = []string{
 	"cog-wsi/CMU-1-Small-Region_cog-wsi.tiff",
 	"dicom/3DHISTECH-JP2K",
 	"dicom/3DHISTECH-HTJ2K",
+	"dicom/Leica-4", // GT450 TILED_SPARSE; native (uncompressed) label
 }
 
 var rtTargets = []string{"svs", "tiff", "ome-tiff", "cog-wsi", "dicom"}
@@ -83,6 +84,7 @@ var rtSourcePixels = map[string]string{
 	"cog-wsi/CMU-1-Small-Region_cog-wsi.tiff": "0f88f63efc00700c336792997f8c49b0029795cf461d311343296682fac152bf",
 	"dicom/3DHISTECH-HTJ2K":                   "771efbafb475f062afb8c0488a4a7ae8abd058536f433d707cf3c9273e648813",
 	"dicom/3DHISTECH-JP2K":                    "3e09fbbc3c58a107d10727a0d088a4853f8553938a6f3133a5b06422f163668b",
+	"dicom/Leica-4":                           "a22248d53a1892f7b69312a7d255da3b20b1f4d7fb31a3a37ef813ea8ee06772",
 	"ome-tiff/CMU-1-Small-Region.ome.tiff":    "0f88f63efc00700c336792997f8c49b0029795cf461d311343296682fac152bf",
 	"svs/590_crop_jp2k_imagescope.svs":        "0ec92a1b9659a6f4f8433349b8e30a8336ff9dc120c9ed0c481a4c2d9269c48c",
 	"svs/590_crop_jpeg70_imagescope.svs":      "8d82702db6ae52246a2a1c6223fda2865a2713f6c9b2f9296bc43fb9ff864666",
@@ -152,6 +154,12 @@ var rtExpected = map[rtKey]rtExpect{
 	{"dicom/3DHISTECH-HTJ2K", "ome-tiff"}: {L0: rtReject},
 	{"dicom/3DHISTECH-HTJ2K", "cog-wsi"}:  {L0: rtCopy},
 	{"dicom/3DHISTECH-HTJ2K", "dicom"}:    {L0: rtCopy},
+
+	{"dicom/Leica-4", "svs"}:      {L0: rtCopy, Assoc: allSame},
+	{"dicom/Leica-4", "tiff"}:     {L0: rtCopy, Assoc: allSame},
+	{"dicom/Leica-4", "ome-tiff"}: {L0: rtCopy, Assoc: allSame},
+	{"dicom/Leica-4", "cog-wsi"}:  {L0: rtCopy, Assoc: allSame},
+	{"dicom/Leica-4", "dicom"}:    {L0: rtCopy, Assoc: allSame},
 }
 
 func TestRoundTripMatrix(t *testing.T) {
@@ -235,13 +243,43 @@ type rtImage struct {
 	pix  []byte
 }
 
+// rtSlide is a decoded slide. L0 is not held in memory: a GT450 L0 is ~1.5 GB
+// of RGB, so it is hashed here and compared band by band (rtCompareL0).
 type rtSlide struct {
-	l0     rtImage
-	l0Hash string
+	path   string
+	l0     wsireader.Size
+	l0Hash string             // SHA-256 of L0's tight RGB rows, top to bottom
 	assoc  map[string]rtImage // by associated type
 }
 
-// rtDecodeSlide opens path and decodes L0 and every associated image to RGB.
+// rtBandBytes bounds one decoded L0 band; small fixtures decode in one band.
+const rtBandBytes = 64 << 20
+
+// rtBands calls fn for each horizontal band of L0 (tight RGB rows, in order).
+func rtBands(s *wsireader.Slide, fn func(y int, band []byte) error) error {
+	l0 := s.Levels()[0]
+	rows := rtBandBytes / (l0.Size.W * 3)
+	if th := l0.TileSize.H; th > 0 && rows > th {
+		rows -= rows % th // whole tile rows per band
+	}
+	if rows < 1 {
+		rows = 1
+	}
+	for y := 0; y < l0.Size.H; y += rows {
+		h := min(rows, l0.Size.H-y)
+		img, err := l0.ReadRegion(wsireader.Region{Origin: wsireader.Point{Y: y}, Size: wsireader.Size{W: l0.Size.W, H: h}},
+			wsireader.WithFormat(decoder.PixelFormatRGB))
+		if err != nil {
+			return fmt.Errorf("decode L0 rows %d..%d: %w", y, y+h, err)
+		}
+		if err := fn(y, rtTight(img).pix); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// rtDecodeSlide opens path, hashes L0 and decodes every associated image to RGB.
 func rtDecodeSlide(t *testing.T, path string, report func(string, ...any)) rtSlide {
 	t.Helper()
 	s, err := wsireader.OpenFile(path)
@@ -249,14 +287,12 @@ func rtDecodeSlide(t *testing.T, path string, report func(string, ...any)) rtSli
 		t.Fatalf("open %s: %v", path, err)
 	}
 	defer s.Close()
-	l0 := s.Levels()[0]
-	img, err := l0.ReadRegion(wsireader.Region{Size: l0.Size}, wsireader.WithFormat(decoder.PixelFormatRGB))
-	if err != nil {
-		t.Fatalf("decode L0 of %s: %v", path, err)
+	out := rtSlide{path: path, l0: s.Levels()[0].Size, assoc: map[string]rtImage{}}
+	h := sha256.New()
+	if err := rtBands(s, func(_ int, band []byte) error { h.Write(band); return nil }); err != nil {
+		t.Fatalf("%s: %v", path, err)
 	}
-	out := rtSlide{l0: rtTight(img), assoc: map[string]rtImage{}}
-	sum := sha256.Sum256(out.l0.pix)
-	out.l0Hash = hex.EncodeToString(sum[:])
+	out.l0Hash = hex.EncodeToString(h.Sum(nil))
 	for _, a := range s.AssociatedImages() {
 		ai, err := s.DecodeAssociated(a, wsireader.WithFormat(decoder.PixelFormatRGB))
 		if err != nil {
@@ -266,6 +302,40 @@ func rtDecodeSlide(t *testing.T, path string, report func(string, ...any)) rtSli
 		out.assoc[string(a.Type())] = rtTight(ai)
 	}
 	return out
+}
+
+// rtCompareL0 decodes L0 of both slides band by band and returns whether they
+// are pixel-identical and, if not, the PSNR over the whole level.
+func rtCompareL0(t *testing.T, srcPath, dstPath string) (same bool, psnr float64) {
+	t.Helper()
+	src, err := wsireader.OpenFile(srcPath)
+	if err != nil {
+		t.Fatalf("open %s: %v", srcPath, err)
+	}
+	defer src.Close()
+	dst, err := wsireader.OpenFile(dstPath)
+	if err != nil {
+		t.Fatalf("open %s: %v", dstPath, err)
+	}
+	defer dst.Close()
+	dl0 := dst.Levels()[0]
+	var se float64
+	var n int64
+	err = rtBands(src, func(y int, a []byte) error {
+		h := len(a) / (dl0.Size.W * 3)
+		img, err := dl0.ReadRegion(wsireader.Region{Origin: wsireader.Point{Y: y}, Size: wsireader.Size{W: dl0.Size.W, H: h}},
+			wsireader.WithFormat(decoder.PixelFormatRGB))
+		if err != nil {
+			return fmt.Errorf("output: decode L0 rows %d..%d: %w", y, y+h, err)
+		}
+		se += rtSqErr(a, rtTight(img).pix)
+		n += int64(len(a))
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	return se == 0, rtPSNRFrom(se, n)
 }
 
 func rtTight(img *decoder.Image) rtImage {
@@ -298,13 +368,13 @@ func rtConvertAndCompare(t *testing.T, bin, srcPath, target string, src rtSlide,
 	dst := rtDecodeSlide(t, out, report)
 
 	res := rtOutcome{}
-	if dst.l0.w != src.l0.w || dst.l0.h != src.l0.h {
-		t.Errorf("L0 size %dx%d, source %dx%d", dst.l0.w, dst.l0.h, src.l0.w, src.l0.h)
+	if dst.l0 != src.l0 {
+		t.Errorf("L0 size %v, source %v", dst.l0, src.l0)
 		res.L0, res.detail = rtLossy, "size changed"
-	} else if string(dst.l0.pix) == string(src.l0.pix) {
+	} else if dst.l0Hash == src.l0Hash {
 		res.L0 = rtCopy
 	} else {
-		p := rtPSNR(src.l0.pix, dst.l0.pix)
+		_, p := rtCompareL0(t, srcPath, out)
 		res.L0, res.detail = rtLossy, fmt.Sprintf("L0 PSNR %.1f dB", p)
 		if p < rtMinPSNR {
 			report("L0 PSNR %.1f dB < %.0f dB: output pixels are not a faithful re-encode", p, rtMinPSNR)
@@ -334,16 +404,23 @@ func rtConvertAndCompare(t *testing.T, bin, srcPath, target string, src rtSlide,
 	return res
 }
 
-// rtPSNR is the PSNR in dB between two equal-length 8-bit buffers.
-func rtPSNR(a, b []byte) float64 {
+// rtSqErr is the summed squared error between two equal-length 8-bit buffers.
+func rtSqErr(a, b []byte) float64 {
 	var se float64
 	for i := range a {
 		d := float64(a[i]) - float64(b[i])
 		se += d * d
 	}
+	return se
+}
+
+// rtPSNRFrom is the PSNR in dB for summed squared error se over n samples.
+func rtPSNRFrom(se float64, n int64) float64 {
 	if se == 0 {
 		return math.Inf(1)
 	}
-	mse := se / float64(len(a))
-	return 10 * math.Log10(255*255/mse)
+	return 10 * math.Log10(255*255/(se/float64(n)))
 }
+
+// rtPSNR is the PSNR in dB between two equal-length 8-bit buffers.
+func rtPSNR(a, b []byte) float64 { return rtPSNRFrom(rtSqErr(a, b), int64(len(a))) }
