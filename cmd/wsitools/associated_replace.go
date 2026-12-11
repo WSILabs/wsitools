@@ -22,7 +22,7 @@ import (
 const rowsPerStrip = 2
 
 // tagWSIImageType is the wsitools/COG-WSI private tag (65080) carrying the
-// associated-image type. opentile-go's generic-TIFF classifier treats it as
+// associated-image type. wsireader's generic-TIFF classifier treats it as
 // authoritative (formats/generictiff/classifier.go).
 const tagWSIImageType = 65080
 
@@ -94,7 +94,7 @@ func buildReplacementIFD(img image.Image, o replaceOpts) (*edit.ReplacementIFD, 
 // classify an associated image by type, so a replaced/added image is read back
 // as the intended type rather than misclassified.
 //
-//   - SVS classification is purely structural (opentile-go formats/svs/series.go):
+//   - SVS classification is purely structural (wsireader formats/svs/series.go):
 //     a trailing non-tiled page is Macro iff NewSubfileType==9, else Label. The
 //     codec builders default NewSubfileType=1 (correct for label/thumbnail); the
 //     macro/overview image MUST be 9, or it is misread as a second label and the
@@ -223,7 +223,7 @@ func encodeJPEGWhole(img image.Image) ([]byte, error) {
 // encodeLZWWhole returns a single whole-image LZW stream (no predictor).
 //
 // The COG-WSI associated-image IFD written by cogwsiwriter.populateAssocIFD does
-// NOT emit a Predictor (317) tag, and the opentile-go reader does not apply
+// NOT emit a Predictor (317) tag, and the wsireader reader does not apply
 // horizontal differencing on read-back — so the bytes must be LZW-compressed RGB
 // WITHOUT predictor, matching how convert --to cog-wsi writes LZW associated
 // images. (This differs from the SVS Slice-1 path, where the IFD does carry
@@ -306,7 +306,7 @@ func buildReplacementStrippedSpec(img image.Image, o replaceOpts) (*streamwriter
 	// Default codec: label → LZW (lossless, barcode/PHI-safe), other types → JPEG,
 	// matching buildReplacementIFD (the splice path) so a label replace has the
 	// same fidelity whether it splices or falls back to this rebuild. OME-TIFF is
-	// the exception: opentile-go's OME-TIFF associated reader decodes only
+	// the exception: wsireader's OME-TIFF associated reader decodes only
 	// Compression 7 (JPEG) and 1 (none) — LZW/Deflate read back as
 	// CompressionUnknown (formats/ometiff/tiled.go tiffCompressionToOpentile) — so
 	// the OME caller (format == "ome-tiff") forces JPEG for every type. The

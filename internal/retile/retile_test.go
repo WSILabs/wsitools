@@ -11,10 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/decoder/all"
-	_ "github.com/wsilabs/opentile-go/formats/all"
-	"github.com/wsilabs/opentile-go/resample"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/decoder/all"
+	_ "github.com/wsilabs/wsireader/formats/all"
+	"github.com/wsilabs/wsireader/resample"
 )
 
 func testdir() string {
@@ -48,7 +48,7 @@ func TestRunEmitsFullOctavePyramid(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Skipf("fixture missing: %v", err)
 	}
-	slide, err := opentile.OpenFile(path)
+	slide, err := wsireader.OpenFile(path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -57,13 +57,13 @@ func TestRunEmitsFullOctavePyramid(t *testing.T) {
 	l0 := slide.Pyramids()[0].Levels[0]
 	srcW, srcH := l0.Size.W, l0.Size.H
 	const ts = 256
-	levels := ComputeLevels(opentile.Size{W: srcW, H: srcH}, ts, ts, 1 /*overlap*/, 2 /*ratio*/, octaveCount(srcW, srcH))
+	levels := ComputeLevels(wsireader.Size{W: srcW, H: srcH}, ts, ts, 1 /*overlap*/, 2 /*ratio*/, octaveCount(srcW, srcH))
 
 	sink := &countingSink{perLevel: map[int]int{}, t: t}
 	err = Run(context.Background(), Spec{
 		Slide:     slide,
-		SrcRegion: opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: opentile.Size{W: srcW, H: srcH}},
-		OutL0:     opentile.Size{W: srcW, H: srcH},
+		SrcRegion: wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: srcW, H: srcH}},
+		OutL0:     wsireader.Size{W: srcW, H: srcH},
 		Levels:    levels,
 		Kernel:    resample.Nearest, // identity scale (out == src)
 		Encoder:   stubJPEG{},
@@ -93,7 +93,7 @@ func TestRunSurfacesEncodeErrorNotCancel(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Skipf("fixture missing: %v", err)
 	}
-	slide, err := opentile.OpenFile(path)
+	slide, err := wsireader.OpenFile(path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -102,13 +102,13 @@ func TestRunSurfacesEncodeErrorNotCancel(t *testing.T) {
 	l0 := slide.Pyramids()[0].Levels[0]
 	srcW, srcH := l0.Size.W, l0.Size.H
 	const ts = 256
-	levels := ComputeLevels(opentile.Size{W: srcW, H: srcH}, ts, ts, 1 /*overlap*/, 2 /*ratio*/, octaveCount(srcW, srcH))
+	levels := ComputeLevels(wsireader.Size{W: srcW, H: srcH}, ts, ts, 1 /*overlap*/, 2 /*ratio*/, octaveCount(srcW, srcH))
 
 	sink := &captureSink{} // accepts everything, so the failure path is the encoder
 	err = Run(context.Background(), Spec{
 		Slide:     slide,
-		SrcRegion: opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: opentile.Size{W: srcW, H: srcH}},
-		OutL0:     opentile.Size{W: srcW, H: srcH},
+		SrcRegion: wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: srcW, H: srcH}},
+		OutL0:     wsireader.Size{W: srcW, H: srcH},
 		Levels:    levels,
 		Kernel:    resample.Nearest,
 		Encoder:   &nthErrorEncoder{n: 3}, // fail on the 3rd encoded tile

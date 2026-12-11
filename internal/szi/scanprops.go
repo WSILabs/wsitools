@@ -14,7 +14,7 @@ import (
 
 // The SZI scan-properties.xml document is rooted at <image> (NOT <scan-properties>)
 // with a <properties> list of <property><name>/<value> children, matching the real
-// Sakura/PathoZoom format (see sample_files/szi/CMU-1.szi) and opentile-go's reader.
+// Sakura/PathoZoom format (see sample_files/szi/CMU-1.szi) and wsireader's reader.
 // Property NAMES must match the reader's mapping (VendorName / ScannerName /
 // ObjectiveMagnification / MicronsPerPixel{X,Y} / ScannerSerialNo / TimeStart /
 // SoftwareName) or the values won't round-trip.

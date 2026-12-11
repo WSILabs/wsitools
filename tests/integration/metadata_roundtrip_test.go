@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // TestConvertDICOMPreservesMagnification guards wsitools#30: the DICOM writer
@@ -24,7 +24,7 @@ func TestConvertDICOMPreservesMagnification(t *testing.T) {
 	if o, err := runCLI(bin, "convert", "--to", "dicom", "-f", "-o", out, src); err != nil {
 		t.Fatalf("convert --to dicom: %v\n%s", err, o)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestConvertTIFFPreservesDateTime(t *testing.T) {
 		t.Skipf("fixture missing: %v", err)
 	}
 	bin := buildOnce(t)
-	ssl, err := opentile.OpenFile(src)
+	ssl, err := wsireader.OpenFile(src)
 	if err != nil {
 		t.Fatalf("open src: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestConvertTIFFPreservesDateTime(t *testing.T) {
 	if o, err := runCLI(bin, "convert", "--to", "tiff", "--codec", "jpeg", "-f", "-o", out, src); err != nil {
 		t.Fatalf("convert --to tiff: %v\n%s", err, o)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

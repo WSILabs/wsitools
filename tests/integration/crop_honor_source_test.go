@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
-	_ "github.com/wsilabs/opentile-go/decoder/all" // register the jpeg2000 codestream inspector
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
+	_ "github.com/wsilabs/wsireader/decoder/all" // register the jpeg2000 codestream inspector
+	_ "github.com/wsilabs/wsireader/formats/all"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 	qualityjpeg "github.com/wsilabs/wsitools/cmd/wsitools/quality/jpeg"
 )
@@ -28,12 +28,12 @@ func TestCropPreservesSourceCodec(t *testing.T) {
 	if o, err := runCLI(bin, "crop", "--rect", "1000,1000,4000,4000", "-f", "-o", out, src); err != nil {
 		t.Fatalf("crop: %v\n%s", err, o)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	defer sl.Close()
-	if c := sl.Levels()[0].Compression; c != opentile.CompressionJP2K {
+	if c := sl.Levels()[0].Compression; c != wsireader.CompressionJP2K {
 		t.Errorf("crop L0 compression = %v, want JP2K (source codec preserved)", c)
 	}
 }
@@ -50,7 +50,7 @@ func TestCropPreservesSourceLevelRatios(t *testing.T) {
 	if o, err := runCLI(bin, "crop", "--rect", "4000,4000,16000,16000", "-f", "-o", out, src); err != nil {
 		t.Fatalf("crop: %v\n%s", err, o)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestCropLosslessUniformCodec(t *testing.T) {
 	if o, err := runCLI(bin, "crop", "--lossless", "--x", "1000", "--y", "1000", "--w", "4096", "--h", "4096", "-f", "-o", out, src); err != nil {
 		t.Fatalf("lossless crop: %v\n%s", err, o)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -96,7 +96,7 @@ func TestCropLosslessUniformCodec(t *testing.T) {
 		t.Fatalf("expected a multi-level pyramid, got %d", len(lv))
 	}
 	for i, l := range lv {
-		if l.Compression != opentile.CompressionJP2K {
+		if l.Compression != wsireader.CompressionJP2K {
 			t.Errorf("level %d codec = %v, want JP2K (uniform with the verbatim L0, not a mixed pyramid)", i, l.Compression)
 		}
 	}
@@ -130,7 +130,7 @@ func TestCropLosslessUniformChromaJP2K(t *testing.T) {
 		return insp
 	}()
 	chromaOf := func(path string) []string {
-		sl, err := opentile.OpenFile(path)
+		sl, err := wsireader.OpenFile(path)
 		if err != nil {
 			t.Fatalf("open %s: %v", path, err)
 		}
@@ -175,7 +175,7 @@ func TestCropLosslessUniformChromaJP2K(t *testing.T) {
 // estimator `info` uses.
 func tileQuality(t *testing.T, path string) int {
 	t.Helper()
-	sl, err := opentile.OpenFile(path)
+	sl, err := wsireader.OpenFile(path)
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
@@ -233,7 +233,7 @@ func TestCropLosslessSubsamplingConsistent(t *testing.T) {
 	if o, err := runCLI(bin, "crop", "--lossless", "--x", "10000", "--y", "5000", "--w", "8192", "--h", "8192", "-f", "-o", out, src); err != nil {
 		t.Fatalf("lossless crop: %v\n%s", err, o)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

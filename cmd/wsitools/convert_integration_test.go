@@ -95,7 +95,7 @@ func runConvertBitExactTest(t *testing.T, formatSubdir string) {
 			t.Cleanup(func() { rootCmd.SetArgs(nil) })
 			if err := rootCmd.Execute(); err != nil {
 				// Expected failures: unsupported compression or format that
-				// opentile-go refuses to open.  These are correct behavior, not
+				// wsireader refuses to open.  These are correct behavior, not
 				// bugs — skip rather than FAIL.
 				errStr := err.Error()
 				if strings.Contains(errStr, "source compression") ||
@@ -116,14 +116,14 @@ func runConvertBitExactTest(t *testing.T, formatSubdir string) {
 
 			out2, err := source.Open(out)
 			if err != nil {
-				// opentile-go may not recognise the COG-WSI output for some
+				// wsireader may not recognise the COG-WSI output for some
 				// source formats (e.g. IFE → generic TIFF not detected as IFE).
 				// Log and skip the per-tile comparison rather than a hard fail.
-				t.Logf("reopen output skipped (opentile-go limitation): %v", err)
+				t.Logf("reopen output skipped (wsireader limitation): %v", err)
 			} else {
 				defer out2.Close()
 
-				// opentile-go's generic-tiff reader may detect fewer pyramid
+				// wsireader's generic-tiff reader may detect fewer pyramid
 				// levels than the source (e.g. SVS interleaves thumbnails between
 				// IFDs; the output COG has them all at the tail). Compare only
 				// the levels that both readers report, matching by size to guard
@@ -137,7 +137,7 @@ func runConvertBitExactTest(t *testing.T, formatSubdir string) {
 
 				// Build a size → srcLevel map so we can pair by geometry even
 				// when the output reader's level numbering diverges from the
-				// source's (opentile-go skips some IFDs for certain formats).
+				// source's (wsireader skips some IFDs for certain formats).
 				type lvlKey struct{ w, h int }
 				srcBySize := map[lvlKey]source.Level{}
 				for _, sl := range srcLevels {
@@ -151,7 +151,7 @@ func runConvertBitExactTest(t *testing.T, formatSubdir string) {
 						// No matching src level for this output level.  The
 						// output may have been re-read with a level index shift;
 						// skip rather than false-fail.
-						t.Logf("output level %vx%v has no matching src level (opentile-go limitation)",
+						t.Logf("output level %vx%v has no matching src level (wsireader limitation)",
 							outLvl.Size().X, outLvl.Size().Y)
 						continue
 					}

@@ -12,7 +12,7 @@ import (
 
 	_ "github.com/wsilabs/wsitools/internal/codec/all"
 	"github.com/wsilabs/wsitools/internal/memlimit"
-	_ "github.com/wsilabs/opentile-go/decoder/all"
+	_ "github.com/wsilabs/wsireader/decoder/all"
 	"github.com/spf13/cobra"
 )
 

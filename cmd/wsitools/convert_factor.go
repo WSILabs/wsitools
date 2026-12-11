@@ -33,8 +33,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 
 	codec "github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
@@ -50,16 +50,16 @@ import (
 // matching downsample target string. Returns ("", false) for formats that have
 // no writable target (ndpi, philips-tiff, bif, ife, leica-scn, dicom, szi, …).
 func downsampleTargetForFormat(format string) (string, bool) {
-	switch opentile.Format(format) {
-	case opentile.FormatSVS:
+	switch wsireader.Format(format) {
+	case wsireader.FormatSVS:
 		return "svs", true
-	case opentile.FormatOMETIFF:
+	case wsireader.FormatOMETIFF:
 		return "ome-tiff", true
-	case opentile.FormatGenericTIFF:
+	case wsireader.FormatGenericTIFF:
 		return "tiff", true
-	case opentile.FormatCOGWSI:
+	case wsireader.FormatCOGWSI:
 		return "cog-wsi", true
-	case opentile.FormatDICOM:
+	case wsireader.FormatDICOM:
 		return "dicom", true
 	default:
 		return "", false
@@ -195,7 +195,7 @@ func downsampleToSVS(
 		return rerr
 	}
 
-	src, err := opentile.OpenFile(input)
+	src, err := wsireader.OpenFile(input)
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
@@ -210,7 +210,7 @@ func downsampleToSVS(
 	var srcMPP, srcMag float64
 	rawDesc, _ := source.ReadSourceImageDescription(input)
 	desc, descErr := ParseImageDescription(rawDesc)
-	svsSource := src.Format() == opentile.FormatSVS && descErr == nil
+	svsSource := src.Format() == wsireader.FormatSVS && descErr == nil
 	if svsSource {
 		srcMPP = desc.MPP
 		srcMag = desc.AppMag
@@ -325,7 +325,7 @@ func downsampleToSVS(
 
 	// Segregate associated images: thumbnail between L0 and L1; label then
 	// macro/overview at the end — mirrors runDownsample exactly.
-	var thumbnail, label, macro opentile.AssociatedImage
+	var thumbnail, label, macro wsireader.AssociatedImage
 	if !noAssociated {
 		for _, a := range src.AssociatedImages() {
 			switch a.Type() {
@@ -411,7 +411,7 @@ func downsampleToTIFF(
 		return fmt.Errorf("input and output paths are the same")
 	}
 
-	src, err := opentile.OpenFile(input)
+	src, err := wsireader.OpenFile(input)
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
@@ -491,7 +491,7 @@ func downsampleToTIFF(
 	}
 
 	// Build a wsi-tools provenance ImageDescription so the generictiff reader
-	// can recover Magnification and MPP on re-open (opentile-go's generictiff
+	// can recover Magnification and MPP on re-open (wsireader's generictiff
 	// format reads both fields from the "wsi-tools/<v> … mag=…x mpp=…" string).
 	imageDesc := fmt.Sprintf("wsi-tools/%s transcode source=%s codec=%s mpp=%v mag=%vx",
 		Version, src.Format(), resolvedCodec, mppX, mag)
@@ -587,7 +587,7 @@ func downsampleToCOGWSI(
 		return fmt.Errorf("input and output paths are the same")
 	}
 
-	src, err := opentile.OpenFile(input)
+	src, err := wsireader.OpenFile(input)
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
@@ -764,7 +764,7 @@ func downsampleToOMETIFF(
 		return fmt.Errorf("input and output paths are the same")
 	}
 
-	src, err := opentile.OpenFile(input)
+	src, err := wsireader.OpenFile(input)
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
@@ -857,8 +857,8 @@ func downsampleToOMETIFF(
 	}
 
 	// Build OME-XML with reduced L0 dimensions, scaled MPP, and scaled
-	// magnification so opentile-go's OME reader populates md.Magnification.
-	omeMD := src.Metadata() // opentile.Metadata (Scanner* field names)
+	// magnification so wsireader's OME reader populates md.Magnification.
+	omeMD := src.Metadata() // wsireader.Metadata (Scanner* field names)
 	omeXML := SyntheticOMEDescriptionWithMag(
 		uint32(outW), uint32(outH),
 		mppX, mppY, mag,
@@ -1010,8 +1010,8 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 		assoc = nil
 	}
 
-	srcRegion := opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: srcL0.Size}
-	if err := runDICOMEngine(ctx, slide, srcRegion, opentile.Size{W: outW, H: outH}, codecName, quality, workers, src.Format(), md, assoc, dicomwriter.Options{
+	srcRegion := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: srcL0.Size}
+	if err := runDICOMEngine(ctx, slide, srcRegion, wsireader.Size{W: outW, H: outH}, codecName, quality, workers, src.Format(), md, assoc, dicomwriter.Options{
 		Associated:  !noAssociated,
 		L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "RESAMPLED"},
 	}, output, force); err != nil {
@@ -1028,10 +1028,10 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 //
 // fac+knobs select the tile encoder; pass jpegcodec.Factory{}+{"q":strconv.Itoa(quality)}
 // for the default JPEG path.
-func buildPyramidCOGWSI(ctx context.Context, src *opentile.Slide, w *cogwsiwriter.Writer, factor int, fac codec.EncoderFactory, knobs map[string]string, workers int) error {
+func buildPyramidCOGWSI(ctx context.Context, src *wsireader.Slide, w *cogwsiwriter.Writer, factor int, fac codec.EncoderFactory, knobs map[string]string, workers int) error {
 	srcL0 := src.Levels()[0]
-	srcSize := opentile.Size{W: srcL0.Size.W, H: srcL0.Size.H}
-	outL0 := opentile.Size{W: srcSize.W / factor, H: srcSize.H / factor}
+	srcSize := wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H}
+	outL0 := wsireader.Size{W: srcSize.W / factor, H: srcSize.H / factor}
 	if outL0.W <= 0 || outL0.H <= 0 {
 		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outL0.W, outL0.H, factor)
 	}
@@ -1041,7 +1041,7 @@ func buildPyramidCOGWSI(ctx context.Context, src *opentile.Slide, w *cogwsiwrite
 	if dl, ok := downsampleSelectOctaveLevels(srcLevelDimsFromSlide(src), outL0.W, outL0.H, outTile, factor); ok {
 		levels = dl
 	}
-	return buildEnginePyramidCOGWSI(ctx, src, w, opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: srcSize}, outL0, levels, outTile, fac, knobs, workers)
+	return buildEnginePyramidCOGWSI(ctx, src, w, wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: srcSize}, outL0, levels, outTile, fac, knobs, workers)
 }
 
 // buildEnginePyramidCOGWSI streams srcRegion through the retile engine into a
@@ -1051,7 +1051,7 @@ func buildPyramidCOGWSI(ctx context.Context, src *opentile.Slide, w *cogwsiwrite
 // Shared by downsample (full-L0 region) and crop (rect region, identity).
 // `levels` is the full engine chain (may contain Intermediate octaves for a
 // select-octave pyramid); only non-intermediate levels become output IFDs.
-func buildEnginePyramidCOGWSI(ctx context.Context, slide *opentile.Slide, w *cogwsiwriter.Writer, srcRegion opentile.Region, outL0 opentile.Size, levels []retile.LevelSpec, outTile int, fac codec.EncoderFactory, knobs map[string]string, workers int) error {
+func buildEnginePyramidCOGWSI(ctx context.Context, slide *wsireader.Slide, w *cogwsiwriter.Writer, srcRegion wsireader.Region, outL0 wsireader.Size, levels []retile.LevelSpec, outTile int, fac codec.EncoderFactory, knobs map[string]string, workers int) error {
 	knobs = withSourceSubsampling(knobs, fac.Name(), slide) // honor source chroma subsampling
 	enc, err := fac.NewEncoder(codec.LevelGeometry{
 		TileWidth: outTile, TileHeight: outTile, PixelFormat: codec.PixelFormatRGB8,

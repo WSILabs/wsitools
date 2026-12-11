@@ -3,12 +3,12 @@ package dicomwriter
 import (
 	"fmt"
 
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
 // codecinspect.go maps a source codestream's codec-domain metadata — obtained
-// from opentile-go's header-only decoder.CodestreamInspector (GH opentile-go#41)
+// from wsireader's header-only decoder.CodestreamInspector (GH opentile-go#41)
 // — onto the DICOM codec/colour attributes for a verbatim frame-copy. It
 // replaces wsitools' former hand-rolled jpegmeta/jp2kmeta marker parsers: the
 // upstream inspector already parses the JPEG SOF / J2K SIZ+COD / HTJ2K / JXL

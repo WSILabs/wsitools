@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
-	_ "github.com/wsilabs/opentile-go/decoder/all"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
+	_ "github.com/wsilabs/wsireader/decoder/all"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // TestCropReadableWriterlessSource guards wsitools#32: crop / convert --rect must
@@ -43,10 +43,10 @@ func TestCropReadableWriterlessSource(t *testing.T) {
 	// Both outputs must open, be the requested format + crop size, and decode to
 	// IDENTICAL pixels (same region from the same source → same pixels regardless
 	// of container).
-	region := opentile.Region{Origin: opentile.Point{X: 512, Y: 512}, Size: opentile.Size{W: 512, H: 512}}
+	region := wsireader.Region{Origin: wsireader.Point{X: 512, Y: 512}, Size: wsireader.Size{W: 512, H: 512}}
 	var refPix []byte
 	for _, target := range []string{"svs", "tiff"} {
-		tlr, err := opentile.OpenFile(outs[target])
+		tlr, err := wsireader.OpenFile(outs[target])
 		if err != nil {
 			t.Fatalf("open %s crop: %v", target, err)
 		}
@@ -58,7 +58,7 @@ func TestCropReadableWriterlessSource(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s level0: %v", target, err)
 		}
-		p, err := lv.ReadRegion(region, opentile.WithFormat(decoder.PixelFormatRGB))
+		p, err := lv.ReadRegion(region, wsireader.WithFormat(decoder.PixelFormatRGB))
 		if err != nil {
 			t.Fatalf("%s ReadRegion: %v", target, err)
 		}

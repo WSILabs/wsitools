@@ -1,5 +1,5 @@
 // Package dicomedit provides DICOM-series file-level utilities that sit BELOW
-// opentile-go's decoded abstraction: it classifies the .dcm instances in a WSM
+// wsireader's decoded abstraction: it classifies the .dcm instances in a WSM
 // series directory by role and reads series-shared UIDs, so a surgical
 // associated-image edit can touch a single instance without re-emitting the
 // pyramid.

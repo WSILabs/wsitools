@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 

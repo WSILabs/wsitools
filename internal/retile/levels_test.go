@@ -3,12 +3,12 @@ package retile
 import (
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 func TestComputeLevelsOctaveDownToOnePx(t *testing.T) {
 	// 512×512, tile 256, overlap 1, ratio 2, 10 levels → finest=512, coarsest=1×1.
-	got := ComputeLevels(opentile.Size{W: 512, H: 512}, 256, 256, 1, 2, 10)
+	got := ComputeLevels(wsireader.Size{W: 512, H: 512}, 256, 256, 1, 2, 10)
 	if len(got) != 10 {
 		t.Fatalf("levels = %d, want 10", len(got))
 	}
@@ -29,7 +29,7 @@ func TestComputeLevelsOctaveDownToOnePx(t *testing.T) {
 
 func TestComputeLevelsCeilHalvingMatchesDZI(t *testing.T) {
 	// Odd dims exercise the ceil-halving identity ceil(ceil(n/2)/2)==ceil(n/4).
-	got := ComputeLevels(opentile.Size{W: 300, H: 200}, 256, 256, 1, 2, 4)
+	got := ComputeLevels(wsireader.Size{W: 300, H: 200}, 256, 256, 1, 2, 4)
 	want := [][2]int{{300, 200}, {150, 100}, {75, 50}, {38, 25}}
 	for i, w := range want {
 		if got[i].Width != w[0] || got[i].Height != w[1] {
@@ -40,7 +40,7 @@ func TestComputeLevelsCeilHalvingMatchesDZI(t *testing.T) {
 
 func TestComputeLevelsStopsAtDegenerateDim(t *testing.T) {
 	// Asking for more levels than the image supports stops at 1×1.
-	got := ComputeLevels(opentile.Size{W: 4, H: 4}, 256, 256, 0, 2, 10)
+	got := ComputeLevels(wsireader.Size{W: 4, H: 4}, 256, 256, 0, 2, 10)
 	if len(got) != 3 {
 		t.Fatalf("levels = %d, want 3 (4→2→1)", len(got))
 	}
@@ -50,7 +50,7 @@ func TestComputeLevelsStopsAtDegenerateDim(t *testing.T) {
 }
 
 func TestComputeLevelsArbitraryTileSizeAndOverlap(t *testing.T) {
-	got := ComputeLevels(opentile.Size{W: 1024, H: 768}, 512, 384, 0, 2, 2)
+	got := ComputeLevels(wsireader.Size{W: 1024, H: 768}, 512, 384, 0, 2, 2)
 	if got[0].Cols != 2 || got[0].Rows != 2 {
 		t.Errorf("finest grid = %d×%d, want 2×2 (ceil(1024/512)×ceil(768/384))", got[0].Cols, got[0].Rows)
 	}

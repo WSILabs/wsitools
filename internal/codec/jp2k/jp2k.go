@@ -1,7 +1,7 @@
 //go:build !nojp2k
 
 // Package jp2k provides an OpenJPEG-backed JPEG 2000 encoder (raw J2K
-// codestream). It is the re-encode counterpart to opentile-go's JP2K decoder,
+// codestream). It is the re-encode counterpart to wsireader's JP2K decoder,
 // closing the "JP2K is decode/tile-copy only" gap (survey B1): JPEG 2000 can now
 // be a `--codec` re-encode target (lossy 9/7 or, with reversible=true, lossless
 // 5/3).
@@ -93,7 +93,7 @@ func (e *Encoder) subsampled() bool { return e.subX > 1 || e.subY > 1 }
 // (YCbCr) when chroma is subsampled (the encoder emits YCbCr/SYCC, which
 // Aperio-family readers must YCbCr→RGB-convert). Mis-tagging 33003 for RGB output
 // — or 33005 for YCbCr — makes those readers apply the wrong conversion.
-// (wsitools#44/#28; requires opentile-go ≥ v0.61.0, which reads 33005.)
+// (wsitools#44/#28; requires wsireader ≥ v0.61.0, which reads 33005.)
 func (e *Encoder) TIFFCompressionTag() uint16 {
 	if e.subsampled() {
 		return tiff.CompressionJPEG2000 // 33003 (YCbCr convention)

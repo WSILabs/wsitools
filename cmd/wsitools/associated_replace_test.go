@@ -50,7 +50,7 @@ func asciiTag(rep *edit.ReplacementIFD, tag uint16) (string, bool) {
 }
 
 // SVS classifies a trailing non-tiled page as Macro iff NewSubfileType==9, else
-// Label (opentile-go formats/svs/series.go). The macro/overview replacement MUST
+// Label (wsireader formats/svs/series.go). The macro/overview replacement MUST
 // carry 9 or it is misread as a second label, clobbering the real label.
 func TestApplyAssocMarkers_SVSOverviewSubfile9(t *testing.T) {
 	img := solidImage(1280, 430, color.RGBA{1, 2, 3, 255})
@@ -78,7 +78,7 @@ func TestApplyAssocMarkers_SVSLabelSubfile1(t *testing.T) {
 }
 
 // generic-TIFF classification treats the WSIImageType private tag as
-// authoritative (opentile-go formats/generictiff/classifier.go), so a
+// authoritative (wsireader formats/generictiff/classifier.go), so a
 // JPEG-encoded label isn't guessed as a thumbnail/overview.
 func TestApplyAssocMarkers_GenericWSIImageType(t *testing.T) {
 	img := solidImage(200, 300, color.RGBA{1, 2, 3, 255})

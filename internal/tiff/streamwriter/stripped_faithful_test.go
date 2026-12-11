@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
+	_ "github.com/wsilabs/wsireader/formats/all"
 
 	"github.com/wsilabs/wsitools/internal/codec"
 	jpegcodec "github.com/wsilabs/wsitools/internal/codec/jpeg"
@@ -33,7 +33,7 @@ func TestStrippedMultiStripPredictorJPEGTables(t *testing.T) {
 		t.Skip("no CMU fixture")
 	}
 
-	ss, err := opentile.OpenFile(svs)
+	ss, err := wsireader.OpenFile(svs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestStrippedMultiStripPredictorJPEGTables(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	gs, err := opentile.OpenFile(out)
+	gs, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}

@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 
 	qualityjpeg "github.com/wsilabs/wsitools/cmd/wsitools/quality/jpeg"
 	codec "github.com/wsilabs/wsitools/internal/codec"
@@ -171,7 +171,7 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 	srcSoft := strings.TrimSpace(md.Make + " " + md.Model)
 	switch container {
 	case "svs":
-		if src.Format() == string(opentile.FormatSVS) {
+		if src.Format() == string(wsireader.FormatSVS) {
 			srcImageDesc = src.SourceImageDescription()
 		} else {
 			srcImageDesc = SyntheticAperioDescription(
@@ -184,7 +184,7 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 			).Encode()
 		}
 	case "ome-tiff":
-		if src.Format() == string(opentile.FormatOMETIFF) {
+		if src.Format() == string(wsireader.FormatOMETIFF) {
 			srcImageDesc = src.SourceImageDescription()
 		} else {
 			srcImageDesc = SyntheticOMEDescriptionWithMag(
@@ -227,14 +227,14 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 		return fmt.Errorf("create output: %w", err)
 	}
 
-	omeSynthetic := container == "ome-tiff" && src.Format() != string(opentile.FormatOMETIFF)
+	omeSynthetic := container == "ome-tiff" && src.Format() != string(wsireader.FormatOMETIFF)
 	// For SVS output, emitSVSThumbnailAtL0 synthesizes a thumbnail at IFD 1 when
 	// the source carries none (ScaledStrips over L0); it needs the opentile slide.
 	// Non-SVS containers don't classify IFD 1 positionally, so a nil slide there
 	// is harmless (synthesis is gated on container=="svs").
-	var slide *opentile.Slide
+	var slide *wsireader.Slide
 	if container == "svs" {
-		s, oerr := opentile.OpenFile(input)
+		s, oerr := wsireader.OpenFile(input)
 		if oerr != nil {
 			w.Abort()
 			return fmt.Errorf("open slide for thumbnail synthesis: %w", oerr)
@@ -360,7 +360,7 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 	srcSoft := strings.TrimSpace(md.Make + " " + md.Model)
 	switch resolvedContainer {
 	case "svs":
-		if src.Format() == string(opentile.FormatSVS) {
+		if src.Format() == string(wsireader.FormatSVS) {
 			srcImageDesc = src.SourceImageDescription()
 		} else {
 			srcImageDesc = SyntheticAperioDescription(
@@ -373,7 +373,7 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 			).Encode()
 		}
 	case "ome-tiff":
-		if src.Format() == string(opentile.FormatOMETIFF) {
+		if src.Format() == string(wsireader.FormatOMETIFF) {
 			srcImageDesc = src.SourceImageDescription()
 		} else {
 			srcImageDesc = SyntheticOMEDescriptionWithMag(
@@ -406,7 +406,7 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 		return fmt.Errorf("create output: %w", err)
 	}
 
-	omeSynthetic := resolvedContainer == "ome-tiff" && src.Format() != string(opentile.FormatOMETIFF)
+	omeSynthetic := resolvedContainer == "ome-tiff" && src.Format() != string(wsireader.FormatOMETIFF)
 
 	// Lossless transcode must preserve every source level byte-exactly, which the
 	// engine's ScaledStrips read cannot guarantee — route it to the per-level
@@ -472,7 +472,7 @@ func resolveContainer(srcFormat, codecName, override string) string {
 	if override != "" {
 		return override
 	}
-	if srcFormat == string(opentile.FormatSVS) && codecName == "jpeg" {
+	if srcFormat == string(wsireader.FormatSVS) && codecName == "jpeg" {
 		return "svs"
 	}
 	return "tiff"
@@ -530,7 +530,7 @@ func parseQualityKnobs(quality string) (map[string]string, error) {
 	return knobs, nil
 }
 
-func transcodePyramid(ctx context.Context, src source.Source, w *streamwriter.Writer, fac codec.EncoderFactory, knobs map[string]string, workers int, container, srcImageDesc string, plan omeEditPlan, omeSynthetic bool, slide *opentile.Slide) error {
+func transcodePyramid(ctx context.Context, src source.Source, w *streamwriter.Writer, fac codec.EncoderFactory, knobs map[string]string, workers int, container, srcImageDesc string, plan omeEditPlan, omeSynthetic bool, slide *wsireader.Slide) error {
 	var totalTiles int64
 	for _, lvl := range src.Levels() {
 		g := lvl.Grid()
@@ -621,7 +621,7 @@ func transcodeLevel(ctx context.Context, lvl source.Level, w *streamwriter.Write
 	pipeErr := pipeline.Run(ctx, pipeline.Config{
 		Workers: workers,
 		// Coordinate-only producer: the Process stage decodes each tile by
-		// (x,y) via lvl.DecodedTile, which routes through opentile-go's
+		// (x,y) via lvl.DecodedTile, which routes through wsireader's
 		// level-decode — handling every source compression (LZW / uncompressed
 		// / Deflate / JPEG / JP2K / …), not just the JPEG/JP2K a standalone
 		// codec-of-bytes decode covers. DecodedTile is safe for concurrent use
@@ -816,7 +816,7 @@ func tileCopyLevelCompression(c source.Compression, srcRawJP2K uint16) uint16 {
 	return compressionTagFor(c)
 }
 
-func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *opentile.Slide) error {
+func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide) error {
 	levels := src.Levels()
 	// A verbatim-copied JPEG tile must be tagged with the photometric matching
 	// its own framing (JFIF/Adobe-YCbCr → YCbCr(6); bare/Aperio → RGB(2)).
@@ -1050,7 +1050,7 @@ func emitOneAssociated(src source.Source, w *streamwriter.Writer, a source.Assoc
 // container=="svs" && lvlIndex==0. Honors the plan via emitOneAssociated
 // (dropAll/remove emit nothing; replace emits plan.spec). Handles the upsert
 // (replace a thumbnail the source lacks). Returns whether an IFD was emitted.
-func emitSVSThumbnailAtL0(src source.Source, w *streamwriter.Writer, lvlIndex int, container string, omeSynthetic bool, plan omeEditPlan, slide *opentile.Slide) (bool, error) {
+func emitSVSThumbnailAtL0(src source.Source, w *streamwriter.Writer, lvlIndex int, container string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide) (bool, error) {
 	if container != "svs" || lvlIndex != 0 || plan.dropAll {
 		return false, nil
 	}
@@ -1074,7 +1074,7 @@ func emitSVSThumbnailAtL0(src source.Source, w *streamwriter.Writer, lvlIndex in
 	// render one from L0 to match (longest edge thumbLongSide, baseline JPEG).
 	if slide != nil {
 		l0 := slide.Pyramid(0).Levels[0]
-		rect := opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: l0.Size}
+		rect := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: l0.Size}
 		jpegBytes, tw, th, terr := streamCropThumbnail(slide, rect, l0.Size.W, l0.Size.H, synthThumbnailQuality)
 		if terr != nil {
 			return false, fmt.Errorf("synthesize SVS thumbnail: %w", terr)
@@ -1142,7 +1142,7 @@ func mapCompressionForOutput(c source.Compression) uint16 {
 // The Aperio convention is the same for SVS-shaped output.
 func newSubfileTypeForLevel(idx int, container string) uint32 {
 	// Aperio SVS convention: all pyramid IFDs use NewSubfileType=0.
-	// Setting the reduced-res bit on L1+ would make opentile-go's SVS
+	// Setting the reduced-res bit on L1+ would make wsireader's SVS
 	// reader (which follows tifffile's _series_svs algorithm) terminate
 	// the baseline walk at L1 and misclassify subsequent pyramid pages
 	// as Label/Macro.
@@ -1182,7 +1182,7 @@ func buildProvenanceDesc(src source.Source, codecName string, md source.Metadata
 		// Full RFC3339 timestamp (not date-only) so the acquisition TIME survives
 		// the round-trip. The standard 306 DateTime tag already carries the full
 		// "YYYY:MM:DD HH:MM:SS"; emitting a date-only provenance date here made
-		// opentile-go override it with a midnight time (wsitools#31).
+		// wsireader override it with a midnight time (wsitools#31).
 		fmt.Fprintf(&b, " date=%s", md.AcquisitionDateTime.UTC().Format(time.RFC3339))
 	}
 	return b.String()

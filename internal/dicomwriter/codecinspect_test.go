@@ -3,7 +3,7 @@ package dicomwriter
 import (
 	"testing"
 
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 

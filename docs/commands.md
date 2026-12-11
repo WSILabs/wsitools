@@ -137,7 +137,7 @@ to skip the aspect guard.
 - **OME-TIFF editing is lossy:** the rebuild regenerates a minimal OME-XML, so
   instrument/acquisition/channel/vendor metadata is discarded (pyramid pixels,
   geometry, MPP, magnification, ICC, and the other associated images are kept).
-  An always-on warning fires. Associated replacements are JPEG-only (opentile-go
+  An always-on warning fires. Associated replacements are JPEG-only (wsireader
   OME-TIFF reader limitation). See [ome-tiff-limitations.md](ome-tiff-limitations.md).
 - **DICOM-WSI editing is surgical:** only the target `<type>.dcm` instance is
   dropped or regenerated; pyramid instances are copied byte-for-byte. Output is
@@ -162,7 +162,7 @@ swaps the label's width and height.
 Lossless encoding is preserved per format: SVS/generic-TIFF/COG-WSI store the
 rotated label as **LZW + Predictor 2**; DICOM stores it as **native RGB**
 (uncompressed); IFE stores it as **PNG**. **OME-TIFF is an exception**: because
-the opentile-go OME-TIFF reader returns the label already JPEG-decoded, the
+the wsireader OME-TIFF reader returns the label already JPEG-decoded, the
 rotated label is re-encoded to **JPEG** (same lossy caveat as OME-TIFF replace).
 All other formats produce a lossless result.
 

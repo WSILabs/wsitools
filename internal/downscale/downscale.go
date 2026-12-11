@@ -6,9 +6,9 @@ package downscale
 import (
 	"errors"
 
-	opentile "github.com/wsilabs/opentile-go"
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
-	otresample "github.com/wsilabs/opentile-go/resample"
+	"github.com/wsilabs/wsireader"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
+	otresample "github.com/wsilabs/wsireader/resample"
 )
 
 // PasteIntoRaster copies the top-left validW×validH region of the decoded RGB
@@ -24,13 +24,13 @@ func PasteIntoRaster(dst []byte, dstW, dstH, dx, dy int, src []byte, srcStrideW,
 // (ErrUnsupportedScale). Returns tightly packed RGB (stride = w*3) and its
 // actual dims.
 //
-// Decode routes through opentile-go's level-decode (srcL0.DecodedTile) rather
+// Decode routes through wsireader's level-decode (srcL0.DecodedTile) rather
 // than a standalone codec-of-bytes decode, so it handles EVERY source
 // compression — LZW / uncompressed / Deflate (which need explicit tile-dims +
 // predictor context) as well as the self-describing JPEG / JP2K / HTJ2K. Pass
 // factor=1 for an unscaled full-tile decode (the crop path).
-func DecodeReducedTile(srcL0 *opentile.Level, tx, ty, srcTileW, srcTileH, factor int) (pix []byte, w, h int, err error) {
-	img, derr := srcL0.DecodedTile(tx, ty, opentile.WithScale(factor), opentile.WithFormat(otdecoder.PixelFormatRGB))
+func DecodeReducedTile(srcL0 *wsireader.Level, tx, ty, srcTileW, srcTileH, factor int) (pix []byte, w, h int, err error) {
+	img, derr := srcL0.DecodedTile(tx, ty, wsireader.WithScale(factor), wsireader.WithFormat(otdecoder.PixelFormatRGB))
 	if derr == nil {
 		return tightTilePix(img), img.Width, img.Height, nil
 	}
@@ -38,7 +38,7 @@ func DecodeReducedTile(srcL0 *opentile.Level, tx, ty, srcTileW, srcTileH, factor
 		return nil, 0, 0, derr
 	}
 	// Codec can't scale-decode at this factor: full decode + box-halve.
-	full, ferr := srcL0.DecodedTile(tx, ty, opentile.WithFormat(otdecoder.PixelFormatRGB))
+	full, ferr := srcL0.DecodedTile(tx, ty, wsireader.WithFormat(otdecoder.PixelFormatRGB))
 	if ferr != nil {
 		return nil, 0, 0, ferr
 	}

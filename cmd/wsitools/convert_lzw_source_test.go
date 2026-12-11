@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 // F1: the convert re-encode and downsample materialize paths must decode
-// LZW / uncompressed / Deflate source tiles via opentile-go's level-decode.
+// LZW / uncompressed / Deflate source tiles via wsireader's level-decode.
 // Before F1 they picked a standalone codec by compression and errored
 // "no decoder for source compression lzw" on these sources (standalone
 // codec-of-bytes decode covers only JPEG / JP2K).
@@ -37,7 +37,7 @@ func TestConvertReencodeDecodesLZWAndUncompressedSource(t *testing.T) {
 			if outW != srcW {
 				t.Errorf("%s re-encode: L0 width = %d, want %d (geometry preserved)", fx.name, outW, srcW)
 			}
-			if outCodec != opentile.CompressionJPEG {
+			if outCodec != wsireader.CompressionJPEG {
 				t.Errorf("%s re-encode: L0 codec = %v, want JPEG", fx.name, outCodec)
 			}
 			// And the re-encoded output must decode end-to-end (pixel-hashable).

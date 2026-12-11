@@ -25,7 +25,7 @@ func infoBinary(t *testing.T) string {
 
 func sampleSlide(t *testing.T) string {
 	t.Helper()
-	candidate := filepath.Join(os.Getenv("HOME"), "GitHub/opentile-go/sample_files/svs/CMU-1-Small-Region.svs")
+	candidate := filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files/svs/CMU-1-Small-Region.svs")
 	if _, err := os.Stat(candidate); err != nil {
 		t.Skip("sample slide not available")
 	}

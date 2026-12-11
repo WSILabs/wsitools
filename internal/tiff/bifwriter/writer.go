@@ -59,7 +59,7 @@ func WriteSingleLevel(w io.WriterAt, src TileSource, meta IScanMeta) error {
 			// against Ventana-1.bif's own <Frame> nodes: Frame[k] = (k%cols,
 			// k/cols)). The whitepaper's "serpentine" prose does NOT match the
 			// actual storage; bio-formats/QuPath assume row-major and render it
-			// correctly. (opentile-go hardcodes a serpentine remap — an upstream
+			// correctly. (wsireader hardcodes a serpentine remap — an upstream
 			// bug that scrambles real DP 200 files; tracked separately.)
 			idx := row*cols + col
 			b := make([]byte, nb)
@@ -181,7 +181,7 @@ func WriteSpecShaped(w io.WriterAt, src TileSource, meta IScanMeta) error {
 			// against Ventana-1.bif's own <Frame> nodes: Frame[k] = (k%cols,
 			// k/cols)). The whitepaper's "serpentine" prose does NOT match the
 			// actual storage; bio-formats/QuPath assume row-major and render it
-			// correctly. (opentile-go hardcodes a serpentine remap — an upstream
+			// correctly. (wsireader hardcodes a serpentine remap — an upstream
 			// bug that scrambles real DP 200 files; tracked separately.)
 			idx := row*cols + col
 			b := make([]byte, nb)

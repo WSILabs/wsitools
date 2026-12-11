@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
@@ -138,7 +138,7 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 // structure (select-octave) for a plain non-overlapping octave-aligned source —
 // mirroring the svs/tiff/ome-tiff re-encode; an overlapping (BIF) or non-octave-
 // aligned source takes the full-octave engine path (convertStitchedCOGWSI).
-func reencodeCOGWSI(ctx context.Context, slide *opentile.Slide, src source.Source, w *cogwsiwriter.Writer, plan assocEditPlan, srcCodec source.Compression, overlapping bool) error {
+func reencodeCOGWSI(ctx context.Context, slide *wsireader.Slide, src source.Source, w *cogwsiwriter.Writer, plan assocEditPlan, srcCodec source.Compression, overlapping bool) error {
 	codecName, err := reencodeCodecFor(srcCodec, cvCodec)
 	if err != nil {
 		return err

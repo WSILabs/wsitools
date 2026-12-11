@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // TestConvertOMETIFFPreservesMagnification guards wsitools#27: the ome-tiff
@@ -36,7 +36,7 @@ func TestConvertOMETIFFPreservesMagnification(t *testing.T) {
 			if o, err := runCLI(bin, args...); err != nil {
 				t.Fatalf("convert: %v\n%s", err, o)
 			}
-			sl, err := opentile.OpenFile(out)
+			sl, err := wsireader.OpenFile(out)
 			if err != nil {
 				t.Fatalf("open: %v", err)
 			}
@@ -58,7 +58,7 @@ func TestConvertOMETIFFIdentityFields(t *testing.T) {
 		t.Skipf("fixture missing: %v", err)
 	}
 	bin := buildOnce(t)
-	ssl, err := opentile.OpenFile(src)
+	ssl, err := wsireader.OpenFile(src)
 	if err != nil {
 		t.Fatalf("open src: %v", err)
 	}
@@ -70,7 +70,7 @@ func TestConvertOMETIFFIdentityFields(t *testing.T) {
 		t.Fatalf("convert: %v\n%s", err, o)
 	}
 	// AcquisitionDate round-trips through opentile (full time, not midnight).
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

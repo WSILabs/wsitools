@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/resample"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/resample"
 
 	"github.com/wsilabs/wsitools/internal/retile"
 )
@@ -30,7 +30,7 @@ func sumLevelTiles(levels []retile.LevelSpec) int64 {
 // kernel is Nearest at identity scale (crop / factor-1) and Box on a real
 // downscale (downsample). It shows a progress bar (via the engine's per-tile
 // hook) and ALWAYS finishes the sink (joining drains), preferring the Run error.
-func runEngineRetile(ctx context.Context, slide *opentile.Slide, srcRegion opentile.Region, outL0 opentile.Size, levels []retile.LevelSpec, enc retile.TileEncoder, sink retileSink, workers int) error {
+func runEngineRetile(ctx context.Context, slide *wsireader.Slide, srcRegion wsireader.Region, outL0 wsireader.Size, levels []retile.LevelSpec, enc retile.TileEncoder, sink retileSink, workers int) error {
 	kernel := resample.Box
 	if outL0 == srcRegion.Size {
 		kernel = resample.Nearest // identity read (crop): no resampling

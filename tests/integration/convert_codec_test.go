@@ -8,29 +8,29 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
-// novelCodecs are the codecs that produce generic-TIFF output opentile-go can
+// novelCodecs are the codecs that produce generic-TIFF output wsireader can
 // parse (compression-tag recognition) but does not decode.
 var novelCodecs = []struct {
 	name string
-	want opentile.Compression
+	want wsireader.Compression
 	// allowNonconformant marks codecs the conformance gate rejects for the TIFF
-	// container (writable bytes opentile-go can't read back) — they need
+	// container (writable bytes wsireader can't read back) — they need
 	// --allow-nonconformant. Per containerCapabilities("tiff"), jpegxl is the
 	// lone non-conformant novel codec; avif/webp/htj2k are conformant.
 	allowNonconformant bool
 }{
-	{"jpegxl", opentile.CompressionJPEGXL, true},
-	{"avif", opentile.CompressionAVIF, false},
-	{"webp", opentile.CompressionWebP, false},
-	{"htj2k", opentile.CompressionHTJ2K, false},
+	{"jpegxl", wsireader.CompressionJPEGXL, true},
+	{"avif", wsireader.CompressionAVIF, false},
+	{"webp", wsireader.CompressionWebP, false},
+	{"htj2k", wsireader.CompressionHTJ2K, false},
 }
 
 // TestConvertTIFF_NovelCodecs re-encodes CMU-1-Small-Region.svs to generic-TIFF
-// with each novel codec via `convert --to tiff --codec X` and verifies opentile-go
+// with each novel codec via `convert --to tiff --codec X` and verifies wsireader
 // recognizes the output's format, per-level compression tag, tile size, and
 // magnification round-trip. (Restores the CLI coverage dropped when the removed
 // `transcode` command's integration tests were deleted.)
@@ -43,9 +43,9 @@ func TestConvertTIFF_NovelCodecs(t *testing.T) {
 	bin := buildOnce(t)
 
 	// Source geometry/metadata for round-trip assertions.
-	srcTlr, err := opentile.OpenFile(src)
+	srcTlr, err := wsireader.OpenFile(src)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(src): %v", err)
+		t.Fatalf("wsireader.OpenFile(src): %v", err)
 	}
 	srcLevels := srcTlr.Levels()
 	if len(srcLevels) == 0 {
@@ -72,7 +72,7 @@ func TestConvertTIFF_NovelCodecs(t *testing.T) {
 		})
 	}
 
-	// The jpeg codec produces standard JPEG tiles opentile-go can re-open;
+	// The jpeg codec produces standard JPEG tiles wsireader can re-open;
 	// round-trip to verify generic-TIFF integrity.
 	t.Run("jpeg", func(t *testing.T) {
 		out := filepath.Join(t.TempDir(), "out.tiff")
@@ -80,9 +80,9 @@ func TestConvertTIFF_NovelCodecs(t *testing.T) {
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("convert --to tiff --codec jpeg: %v\n%s", err, b)
 		}
-		tlr, err := opentile.OpenFile(out)
+		tlr, err := wsireader.OpenFile(out)
 		if err != nil {
-			t.Fatalf("opentile.OpenFile(out): %v", err)
+			t.Fatalf("wsireader.OpenFile(out): %v", err)
 		}
 		defer tlr.Close()
 		if len(tlr.Levels()) == 0 {
@@ -110,15 +110,15 @@ func TestConvertTIFF_BigTIFFStreaming(t *testing.T) {
 
 // validateNovelCodecTIFF re-opens a converted generic-TIFF and asserts
 // compression-tag recognition + geometry + magnification round-trip.
-func validateNovelCodecTIFF(t *testing.T, outPath string, wantCompression opentile.Compression, wantTileSize opentile.Size, wantMag float64) {
+func validateNovelCodecTIFF(t *testing.T, outPath string, wantCompression wsireader.Compression, wantTileSize wsireader.Size, wantMag float64) {
 	t.Helper()
-	tlr, err := opentile.OpenFile(outPath)
+	tlr, err := wsireader.OpenFile(outPath)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile(%s): %v", outPath, err)
+		t.Fatalf("wsireader.OpenFile(%s): %v", outPath, err)
 	}
 	defer tlr.Close()
-	if got := tlr.Format(); got != opentile.FormatGenericTIFF {
-		t.Errorf("Format() = %v, want %v", got, opentile.FormatGenericTIFF)
+	if got := tlr.Format(); got != wsireader.FormatGenericTIFF {
+		t.Errorf("Format() = %v, want %v", got, wsireader.FormatGenericTIFF)
 	}
 	levels := tlr.Levels()
 	if len(levels) == 0 {

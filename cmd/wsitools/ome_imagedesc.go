@@ -27,7 +27,7 @@ const omePreamble = `<!-- Warning: this comment is an OME-XML metadata block, wh
 
 // SyntheticOMEDescription builds a minimal OME-XML ImageDescription
 // for OME-TIFF output written by wsitools from a non-OME source.
-// opentile-go's OME reader (a port of tifffile's is_ome predicate)
+// wsireader's OME reader (a port of tifffile's is_ome predicate)
 // detects OME files by the literal suffix "OME>" on the L0
 // ImageDescription. After the match, the parser requires at least
 // one <Image> with a <Pixels> element carrying Size{X,Y,Z,C,T} and
@@ -49,7 +49,7 @@ func SyntheticOMEDescription(l0W, l0H uint32, mppX, mppY float64, name, srcSoftw
 // an <Instrument> block (with <Objective NominalMagnification> when mag > 0 and
 // <Microscope Manufacturer/Model/SerialNumber> from id), links the primary
 // <Image> to it via <InstrumentRef>/<ObjectiveSettings>, and emits the primary
-// <Image AcquisitionDate>. This lets opentile-go's OME reader populate
+// <Image AcquisitionDate>. This lets wsireader's OME reader populate
 // Magnification + AcquisitionDateTime on re-open (make/model/serial are emitted
 // per the OME schema for Bio-Formats/QuPath; opentile's reader doesn't surface
 // those yet — see wsitools#27).
@@ -72,7 +72,7 @@ func syntheticOMEDescriptionMag(l0W, l0H uint32, mppX, mppY, mag float64, name, 
 	}
 	b.WriteString(`">` + "\n")
 	// <Instrument> carries the scanner identity (<Microscope>) and the objective
-	// (<Objective NominalMagnification>) so opentile-go can populate Magnification
+	// (<Objective NominalMagnification>) so wsireader can populate Magnification
 	// and OME-aware tools can read the manufacturer/model/serial.
 	if hasInstrument {
 		b.WriteString(`  <Instrument ID="Instrument:0">` + "\n")

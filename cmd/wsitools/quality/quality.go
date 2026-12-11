@@ -4,7 +4,7 @@ import (
 	"errors"
 	"sync"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 // Info is the structured quality summary for a single tile. Fields
@@ -56,7 +56,7 @@ type Info struct {
 // Implementations are pure functions of the tile bytes.
 type Inspector interface {
 	// Compression returns the codec this inspector handles.
-	Compression() opentile.Compression
+	Compression() wsireader.Compression
 
 	// Inspect parses tileBytes and returns the codec's Info. May
 	// return ErrCorruptOrMismatch if the bytes don't match the
@@ -70,7 +70,7 @@ var ErrCorruptOrMismatch = errors.New("quality: tile bytes don't match expected 
 
 var (
 	regMu sync.RWMutex
-	reg   = map[opentile.Compression]Inspector{}
+	reg   = map[wsireader.Compression]Inspector{}
 )
 
 // Register adds an inspector to the global registry. Called from
@@ -83,7 +83,7 @@ func Register(i Inspector) {
 
 // For returns the registered inspector for the given codec, or
 // (nil, false) if none.
-func For(c opentile.Compression) (Inspector, bool) {
+func For(c wsireader.Compression) (Inspector, bool) {
 	regMu.RLock()
 	defer regMu.RUnlock()
 	i, ok := reg[c]
@@ -92,10 +92,10 @@ func For(c opentile.Compression) (Inspector, bool) {
 
 // Registered returns the canonical compressions of every registered
 // inspector. Order unspecified.
-func Registered() []opentile.Compression {
+func Registered() []wsireader.Compression {
 	regMu.RLock()
 	defer regMu.RUnlock()
-	out := make([]opentile.Compression, 0, len(reg))
+	out := make([]wsireader.Compression, 0, len(reg))
 	for c := range reg {
 		out = append(out, c)
 	}

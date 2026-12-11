@@ -7,7 +7,7 @@
 #   <out>/licenses/go/<module>.NOTICE.txt     the module's NOTICE, if it has one
 #   <out>/licenses/go/<module>/third_party/<name>/LICENSE
 #                                             licenses of code a module derives from
-#                                             (opentile-go: opentile, tifffile)
+#                                             (wsireader: opentile, tifffile)
 #   <out>/licenses/vcpkg/<port>.txt           each statically linked C library
 #
 # Usage: scripts/collect-licenses.sh <out-dir> [<vcpkg-installed-triplet-dir>]

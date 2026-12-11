@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/resample"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/resample"
 
 	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/codec/jpeg"
@@ -149,9 +149,9 @@ type dziTileSink interface {
 // When lossless is true, a losslessDZISink wraps the writer sink so that interior
 // base tiles are copied verbatim from srcL0 instead of being re-encoded; edge base
 // tiles and all lower levels continue to use the engine's encoded output.
-func emitDZIPyramid(ctx context.Context, slide *opentile.Slide, w dziTileSink, cfg dzi.Config, srcRegion opentile.Region, lossless bool, srcL0 losslessTileReader) error {
+func emitDZIPyramid(ctx context.Context, slide *wsireader.Slide, w dziTileSink, cfg dzi.Config, srcRegion wsireader.Region, lossless bool, srcL0 losslessTileReader) error {
 	levels := retile.ComputeLevels(
-		opentile.Size{W: cfg.Width, H: cfg.Height},
+		wsireader.Size{W: cfg.Width, H: cfg.Height},
 		cfg.TileSize, cfg.TileSize, cfg.Overlap,
 		2 /*octave*/, dziOctaveCount(cfg.Width, cfg.Height),
 	)
@@ -183,7 +183,7 @@ func emitDZIPyramid(ctx context.Context, slide *opentile.Slide, w dziTileSink, c
 	runErr := retile.Run(ctx, retile.Spec{
 		Slide:         slide,
 		SrcRegion:     srcRegion,
-		OutL0:         opentile.Size{W: cfg.Width, H: cfg.Height},
+		OutL0:         wsireader.Size{W: cfg.Width, H: cfg.Height},
 		Levels:        levels,
 		Kernel:        kernel,
 		Encoder:       enc,
@@ -317,7 +317,7 @@ func resolveFactor(src source.Source, input string, factor, targetMag int) (int,
 	if targetMag > 0 {
 		var srcMag float64
 		rawDesc, _ := source.ReadSourceImageDescription(input)
-		if desc, derr := ParseImageDescription(rawDesc); derr == nil && src.Format() == string(opentile.FormatSVS) {
+		if desc, derr := ParseImageDescription(rawDesc); derr == nil && src.Format() == string(wsireader.FormatSVS) {
 			srcMag = desc.AppMag
 		} else {
 			srcMag = src.Metadata().Magnification

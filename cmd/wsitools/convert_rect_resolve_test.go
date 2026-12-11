@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 func TestResolveConvertRect_NoFlags(t *testing.T) {
@@ -14,7 +14,7 @@ func TestResolveConvertRect_NoFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: opentile.Size{W: 2220, H: 2967}}
+	want := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: 2220, H: 2967}}
 	if got != want {
 		t.Fatalf("no rect flags must be full L0: got %+v want %+v", got, want)
 	}
@@ -28,7 +28,7 @@ func TestResolveConvertRect_Rect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := opentile.Region{Origin: opentile.Point{X: 10, Y: 20}, Size: opentile.Size{W: 100, H: 200}}
+	want := wsireader.Region{Origin: wsireader.Point{X: 10, Y: 20}, Size: wsireader.Size{W: 100, H: 200}}
 	if got != want {
 		t.Fatalf("got %+v want %+v", got, want)
 	}

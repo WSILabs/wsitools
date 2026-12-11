@@ -3,7 +3,7 @@ package bifwriter
 import "testing"
 
 func TestImageToSerpentineAnchors(t *testing.T) {
-	// 24 cols x 21 rows, anchors from opentile-go formats/bif/serpentine_test.go.
+	// 24 cols x 21 rows, anchors from wsireader formats/bif/serpentine_test.go.
 	cases := []struct {
 		col, row, want int
 	}{

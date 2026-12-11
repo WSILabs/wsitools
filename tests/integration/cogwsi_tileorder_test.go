@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
-	_ "github.com/wsilabs/opentile-go/decoder/all"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
+	_ "github.com/wsilabs/wsireader/decoder/all"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // TestCOGWSITileOrderRoundTrip guards wsitools#41: convert --to cog-wsi with a
@@ -30,7 +30,7 @@ func TestCOGWSITileOrderRoundTrip(t *testing.T) {
 	bin := buildOnce(t)
 
 	// A representative region read from each output; compared across orders.
-	region := opentile.Region{Origin: opentile.Point{X: 256, Y: 256}, Size: opentile.Size{W: 512, H: 512}}
+	region := wsireader.Region{Origin: wsireader.Point{X: 256, Y: 256}, Size: wsireader.Size{W: 512, H: 512}}
 	var refPix []byte
 	var refFile string
 	for _, order := range []string{"row-major", "hilbert", "morton"} {
@@ -39,7 +39,7 @@ func TestCOGWSITileOrderRoundTrip(t *testing.T) {
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("convert --tile-order %s: %v\n%s", order, err, b)
 		}
-		tlr, err := opentile.OpenFile(out)
+		tlr, err := wsireader.OpenFile(out)
 		if err != nil {
 			t.Fatalf("open %s output: %v", order, err)
 		}
@@ -47,7 +47,7 @@ func TestCOGWSITileOrderRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s level0: %v", order, err)
 		}
-		p, err := lv.ReadRegion(region, opentile.WithFormat(decoder.PixelFormatRGB))
+		p, err := lv.ReadRegion(region, wsireader.WithFormat(decoder.PixelFormatRGB))
 		if err != nil {
 			// This is exactly how #41 manifested: "two SOI markers" on decode.
 			t.Fatalf("%s: decode failed (corrupt tiles?): %v", order, err)

@@ -7,9 +7,9 @@ import (
 	"image/jpeg"
 	"io"
 
-	opentile "github.com/wsilabs/opentile-go"
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
-	otresample "github.com/wsilabs/opentile-go/resample"
+	"github.com/wsilabs/wsireader"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
+	otresample "github.com/wsilabs/wsireader/resample"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
@@ -35,8 +35,8 @@ func (c *croppedThumbnail) Bytes() ([]byte, error)          { return c.jpegBytes
 func (c *croppedThumbnail) Decode(otdecoder.DecodeOptions) (*otdecoder.Image, error) {
 	return nil, fmt.Errorf("croppedThumbnail: Decode unsupported (emitted as JPEG via Bytes)")
 }
-func (c *croppedThumbnail) Source() (opentile.AssociatedEncoding, bool) {
-	return opentile.AssociatedEncoding{}, false
+func (c *croppedThumbnail) Source() (wsireader.AssociatedEncoding, bool) {
+	return wsireader.AssociatedEncoding{}, false
 }
 func (c *croppedThumbnail) IFDOffset() (int64, bool) { return 0, false }
 
@@ -49,7 +49,7 @@ func (c *croppedThumbnail) IFDOffset() (int64, bool) { return 0, false }
 func regenCropThumbnailAssoc(assoc []source.AssociatedImage, l0 []byte, l0W, l0H, quality int) ([]source.AssociatedImage, error) {
 	out := make([]source.AssociatedImage, 0, len(assoc))
 	for _, a := range assoc {
-		if a.Type() == string(opentile.AssociatedThumbnail) {
+		if a.Type() == string(wsireader.AssociatedThumbnail) {
 			jpegBytes, tw, th, err := renderCropThumbnail(l0, l0W, l0H, quality)
 			if err != nil {
 				return nil, err
@@ -71,7 +71,7 @@ func regenCropThumbnailAssoc(assoc []source.AssociatedImage, l0 []byte, l0W, l0H
 func replaceThumbnailAssoc(assoc []source.AssociatedImage, jpegBytes []byte, tw, th int) []source.AssociatedImage {
 	out := make([]source.AssociatedImage, 0, len(assoc))
 	for _, a := range assoc {
-		if a.Type() == string(opentile.AssociatedThumbnail) {
+		if a.Type() == string(wsireader.AssociatedThumbnail) {
 			out = append(out, &croppedThumbnail{jpegBytes: jpegBytes, w: tw, h: th})
 			continue
 		}
@@ -151,9 +151,9 @@ func encodeThumbnailJPEG(rgb []byte, tw, th, quality int) ([]byte, error) {
 // reads the crop rect downscaled directly to thumbnail dims via ScaledStrips
 // (Box), then JPEG-encodes. ew,eh are the crop L0 dims (for sizing). Used by the
 // streaming (engine) crop path, which holds no decoded raster.
-func streamCropThumbnail(slide *opentile.Slide, rect opentile.Region, ew, eh, quality int) (jpegBytes []byte, tw, th int, err error) {
+func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, quality int) (jpegBytes []byte, tw, th int, err error) {
 	tw, th = thumbDims(ew, eh, thumbLongSide)
-	it := slide.Pyramid(0).ScaledStrips(rect, opentile.Size{W: tw, H: th}, th, opentile.WithStripKernel(otresample.Box))
+	it := slide.Pyramid(0).ScaledStrips(rect, wsireader.Size{W: tw, H: th}, th, wsireader.WithStripKernel(otresample.Box))
 	defer it.Close()
 	rgb := make([]byte, tw*th*3)
 	filled := 0
@@ -194,7 +194,7 @@ func streamCropThumbnail(slide *opentile.Slide, rect opentile.Region, ew, eh, qu
 // regenCropThumbnail renders a thumbnail from the cropped L0 raster (RGB888,
 // l0W×l0H) at the crop's aspect ratio and writes it as a single-strip baseline
 // JPEG associated IFD (type "thumbnail", NewSubfileType=0). The complete JFIF
-// decodes via opentile-go's associated Bytes()→ViaCodec path.
+// decodes via wsireader's associated Bytes()→ViaCodec path.
 func regenCropThumbnail(w *streamwriter.Writer, l0 []byte, l0W, l0H, quality int) error {
 	jpegBytes, tw, th, err := renderCropThumbnail(l0, l0W, l0H, quality)
 	if err != nil {

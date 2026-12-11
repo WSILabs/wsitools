@@ -4,24 +4,24 @@ import (
 	"errors"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 )
 
 type fakeInspector struct {
-	c    opentile.Compression
+	c    wsireader.Compression
 	info quality.Info
 	err  error
 }
 
-func (f *fakeInspector) Compression() opentile.Compression                  { return f.c }
+func (f *fakeInspector) Compression() wsireader.Compression                  { return f.c }
 func (f *fakeInspector) Inspect(_ []byte) (quality.Info, error)             { return f.info, f.err }
 
 func TestRegisterAndFor(t *testing.T) {
 	want := quality.Info{Codec: "fake", QualityEstimate: 42}
-	quality.Register(&fakeInspector{c: opentile.CompressionUnknown, info: want})
+	quality.Register(&fakeInspector{c: wsireader.CompressionUnknown, info: want})
 
-	got, ok := quality.For(opentile.CompressionUnknown)
+	got, ok := quality.For(wsireader.CompressionUnknown)
 	if !ok {
 		t.Fatalf("For(CompressionUnknown): not registered")
 	}
@@ -36,7 +36,7 @@ func TestRegisterAndFor(t *testing.T) {
 
 func TestForUnknownCompression(t *testing.T) {
 	// Use a Compression value no test registers.
-	_, ok := quality.For(opentile.Compression(99))
+	_, ok := quality.For(wsireader.Compression(99))
 	if ok {
 		t.Errorf("For(99): expected (nil, false)")
 	}

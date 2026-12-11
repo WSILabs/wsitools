@@ -5,7 +5,7 @@ import (
 
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
 )
 
 // TestEffectiveColorspace pins the codec-domain ColorEncoding -> effective

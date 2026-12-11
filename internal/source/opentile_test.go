@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 func testdir(t *testing.T) string {
@@ -61,7 +61,7 @@ func TestOpen_NDPI_Accepts(t *testing.T) {
 
 func TestOpen_LeicaSCN_Accepts(t *testing.T) {
 	td := testdir(t)
-	// opentile-go's sample fixture directory is `scn/` (not `leica-scn/`).
+	// wsireader's sample fixture directory is `scn/` (not `leica-scn/`).
 	candidate := filepath.Join(td, "scn", "Leica-1.scn")
 	if _, err := os.Stat(candidate); err != nil {
 		t.Skipf("Leica SCN fixture missing: %v", err)
@@ -85,7 +85,7 @@ func TestOpen_LeicaSCN_Accepts(t *testing.T) {
 }
 
 // TestOpen_OMEOneFrame_Accepts verifies single-frame OME-TIFF
-// (no native tile geometry; opentile-go synthesizes) opens cleanly
+// (no native tile geometry; wsireader synthesizes) opens cleanly
 // via source.Open. Skips if no OneFrame fixture is available — the
 // gate removal still ships without the integration check.
 func TestOpen_OMEOneFrame_Accepts(t *testing.T) {
@@ -130,12 +130,12 @@ func TestOpen_NotATIFF(t *testing.T) {
 
 func TestMapOpentileCompression_NovelCodecs(t *testing.T) {
 	cases := []struct {
-		in   opentile.Compression
+		in   wsireader.Compression
 		want Compression
 	}{
-		{opentile.CompressionWebP, CompressionWebP},
-		{opentile.CompressionJPEGXL, CompressionJPEGXL},
-		{opentile.CompressionHTJ2K, CompressionHTJ2K},
+		{wsireader.CompressionWebP, CompressionWebP},
+		{wsireader.CompressionJPEGXL, CompressionJPEGXL},
+		{wsireader.CompressionHTJ2K, CompressionHTJ2K},
 	}
 	for _, tc := range cases {
 		if got := mapOpentileCompression(tc.in); got != tc.want {
@@ -158,7 +158,7 @@ func TestOpenWithSlide_ReturnsBothHandles(t *testing.T) {
 	if slide == nil {
 		t.Fatal("OpenWithSlide returned nil slide")
 	}
-	if src.Format() != string(opentile.FormatSVS) {
+	if src.Format() != string(wsireader.FormatSVS) {
 		t.Errorf("Format = %q, want svs", src.Format())
 	}
 	if len(src.Levels()) != len(slide.Levels()) {
@@ -168,7 +168,7 @@ func TestOpenWithSlide_ReturnsBothHandles(t *testing.T) {
 
 // TestLevel_TileInto_RoundTrip opens a known SVS fixture and verifies
 // that TileInto fills a buffer with the same bytes the underlying
-// opentile.Level returns.
+// wsireader.Level returns.
 func TestLevel_TileInto_RoundTrip(t *testing.T) {
 	// Use the shared testdir(t) helper (stat + skip) rather than a bespoke
 	// getenv: it skips gracefully when the fixture dir is unset OR points

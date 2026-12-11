@@ -5,7 +5,7 @@ import (
 	stdjpeg "image/jpeg"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/internal/codec"
 	_ "github.com/wsilabs/wsitools/internal/codec/all"
 )
@@ -43,7 +43,7 @@ func TestCodecTileEncoderAbbreviatedRoundTrip(t *testing.T) {
 func TestOctaveLevelSpecsForFloors(t *testing.T) {
 	// 1000×800, tile 256 → flooredLevelCount=3; specs finest-first, Index==k,
 	// overlap 0, octave dims.
-	specs := octaveLevelSpecsFor(opentile.Size{W: 1000, H: 800}, 256)
+	specs := octaveLevelSpecsFor(wsireader.Size{W: 1000, H: 800}, 256)
 	if len(specs) != 3 {
 		t.Fatalf("levels = %d, want 3", len(specs))
 	}

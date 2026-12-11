@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 // downsample --factor 16 on a JPEG source currently fails at runtime
@@ -68,7 +68,7 @@ func TestDownsampleJP2KSource(t *testing.T) {
 	if want := srcW / 4; abs(outW-want) > 2 {
 		t.Errorf("downsample JP2K --factor 4: L0 width = %d, want ≈%d", outW, want)
 	}
-	if outCodec != opentile.CompressionJP2K {
+	if outCodec != wsireader.CompressionJP2K {
 		t.Errorf("downsample JP2K: L0 codec = %v, want JP2K preserved (not transcoded)", outCodec)
 	}
 }
