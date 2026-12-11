@@ -1,0 +1,38 @@
+name: Set up winlibs MinGW GCC (Windows)
+description: >
+  Pinned winlibs GCC 15.3 toolchain for the static Windows build, as in
+  WSILabs/wsireader's libwsireader workflow. msys2's rolling GCC (16.2 /
+  binutils 2.47 as of 2026-12) can't build the vcpkg libraries: ld exits 8
+  during meson's linker probe. Callers' bash steps must re-prepend
+  $WINLIBS_BIN to PATH (Git Bash puts its own /mingw64/bin first, and that
+  runtime crashes winlibs binaries with 0xc0000139); build-static does.
+runs:
+  using: composite
+  steps:
+    - name: Neutralize Strawberry Perl MinGW runtime
+      shell: bash
+      run: |
+        # Strawberry Perl puts its own old GCC runtime, gcc and pkg-config on
+        # PATH. Remove it so winlibs is the only MinGW toolchain.
+        mv /c/Strawberry /c/Strawberry.disabled 2>/dev/null || true
+
+    - name: Install pkg-config (chocolatey)
+      shell: pwsh
+      run: choco install pkgconfiglite -y --no-progress
+
+    - name: Install MinGW GCC 15.3 (winlibs)
+      shell: bash
+      run: |
+        set -euo pipefail
+        url="https://github.com/brechtsanders/winlibs_mingw/releases/download/15.3.0posix-14.0.0-msvcrt-r1/winlibs-x86_64-posix-seh-gcc-15.3.0-mingw-w64msvcrt-14.0.0-r1.zip"
+        curl -fsSL "$url" -o "$RUNNER_TEMP/winlibs.zip"
+        7z x -y -o"$RUNNER_TEMP/winlibs" "$RUNNER_TEMP/winlibs.zip" > /dev/null
+        echo "$RUNNER_TEMP\\winlibs\\mingw64\\bin" >> "$GITHUB_PATH"
+        echo "PKG_CONFIG=C:\\ProgramData\\chocolatey\\bin\\pkg-config.exe" >> "$GITHUB_ENV"
+        echo "WINLIBS_BIN=$(cygpath -u "$RUNNER_TEMP")/winlibs/mingw64/bin" >> "$GITHUB_ENV"
+        # GCC bug 54412 guard for cgo's own C/C++ (the vcpkg libraries get it
+        # from the x64-mingw-static overlay triplet): MinGW GCC emits aligned
+        # AVX stack stores that fault intermittently on Win64's 16-byte stack.
+        echo "CGO_CFLAGS=-O2 -g -Wa,-muse-unaligned-vector-move" >> "$GITHUB_ENV"
+        echo "CGO_CXXFLAGS=-O2 -g -Wa,-muse-unaligned-vector-move" >> "$GITHUB_ENV"
+        "$RUNNER_TEMP/winlibs/mingw64/bin/gcc.exe" --version | head -1
