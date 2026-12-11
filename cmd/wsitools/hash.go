@@ -9,13 +9,13 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader/decoder"
 
 	"github.com/wsilabs/wsitools/internal/cliout"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
-// stitchedLevel is the optional de-overlapped display-tile surface (opentile-go
+// stitchedLevel is the optional de-overlapped display-tile surface (wsireader
 // ≥ v0.50.0, exposed by the opentile-backed source level). For an overlapping
 // (stitched BIF) level it yields the canonical ceil(Size/TileSize) partition;
 // for every other level it equals Grid/DecodedTile.
@@ -125,7 +125,7 @@ func hashL0Pixels(path string) (string, error) {
 
 	for ty := 0; ty < grid.Y; ty++ {
 		for tx := 0; tx < grid.X; tx++ {
-			// decode routes through opentile-go's level-decode, which handles every
+			// decode routes through wsireader's level-decode, which handles every
 			// source compression (JPEG / JPEG 2000 / LZW / uncompressed / Deflate /
 			// …), not just the JPEG/JP2K a standalone codec covers.
 			img, err := decode(tx, ty)

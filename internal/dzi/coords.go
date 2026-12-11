@@ -1,6 +1,6 @@
 // Package dzi provides Microsoft Deep Zoom Image format primitives:
 // coordinate math, manifest emission, and a tile-tree writer. The
-// reader-side equivalents live in opentile-go's internal/dzi; the
+// reader-side equivalents live in wsireader's internal/dzi; the
 // two packages share the same level / grid / tile-coordinate math
 // so writer output round-trips through the reader.
 package dzi

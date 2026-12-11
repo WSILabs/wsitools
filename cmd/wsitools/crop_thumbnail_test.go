@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
-	_ "github.com/wsilabs/opentile-go/decoder/all"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
+	_ "github.com/wsilabs/wsireader/decoder/all"
+	_ "github.com/wsilabs/wsireader/formats/all"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -26,8 +26,8 @@ func (f fakeAssoc) Bytes() ([]byte, error)           { return []byte("orig"), ni
 func (f fakeAssoc) Decode(otdecoder.DecodeOptions) (*otdecoder.Image, error) {
 	return nil, nil
 }
-func (f fakeAssoc) Source() (opentile.AssociatedEncoding, bool) {
-	return opentile.AssociatedEncoding{}, false
+func (f fakeAssoc) Source() (wsireader.AssociatedEncoding, bool) {
+	return wsireader.AssociatedEncoding{}, false
 }
 func (f fakeAssoc) IFDOffset() (int64, bool) { return 0, false }
 
@@ -116,12 +116,12 @@ func TestStreamCropThumbnailDimsAndDecode(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Skipf("fixture missing: %v", err)
 	}
-	slide, err := opentile.OpenFile(path)
+	slide, err := wsireader.OpenFile(path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	defer slide.Close()
-	rect := opentile.Region{Origin: opentile.Point{X: 100, Y: 100}, Size: opentile.Size{W: 1024, H: 1024}}
+	rect := wsireader.Region{Origin: wsireader.Point{X: 100, Y: 100}, Size: wsireader.Size{W: 1024, H: 1024}}
 	jpegBytes, tw, th, err := streamCropThumbnail(slide, rect, 1024, 1024, 80)
 	if err != nil {
 		t.Fatalf("streamCropThumbnail: %v", err)

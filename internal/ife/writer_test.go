@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 func TestWriterBarePyramid(t *testing.T) {
@@ -34,9 +34,9 @@ func TestWriterBarePyramid(t *testing.T) {
 		t.Fatalf("Finalize: %v", err)
 	}
 
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile: %v", err)
+		t.Fatalf("wsireader.OpenFile: %v", err)
 	}
 	defer sl.Close()
 	if got := string(sl.Format()); got != "ife" {
@@ -46,7 +46,7 @@ func TestWriterBarePyramid(t *testing.T) {
 	if len(levels) != 2 {
 		t.Fatalf("levels = %d, want 2", len(levels))
 	}
-	// opentile-go ≥ v0.53.0 reads Level.Size as the true content extent: L0 from
+	// wsireader ≥ v0.53.0 reads Level.Size as the true content extent: L0 from
 	// TILE_TABLE.x_extent/y_extent (= Options.XExtent/YExtent = 512x256), and each
 	// reduced level scaled from it (L1 = native ÷ 2 = 256x128) — not the
 	// 256-padded tile-grid extent.
@@ -91,9 +91,9 @@ func TestWriterICCRoundTrip(t *testing.T) {
 	icc := []byte("FAKE-ICC-PROFILE-BYTES-\x00\x01\x02\x03")
 	writeSinglePyramid(t, out, func(w *Writer) { w.SetICCProfile(icc) })
 
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile: %v", err)
+		t.Fatalf("wsireader.OpenFile: %v", err)
 	}
 	defer sl.Close()
 	if got := sl.ICCProfile(); !bytes.Equal(got, icc) {
@@ -109,17 +109,17 @@ func TestWriterAssociatedRoundTrip(t *testing.T) {
 		w.AddAssociated("label", 256, 256, imgEncJPEG, tile)
 	})
 
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile: %v", err)
+		t.Fatalf("wsireader.OpenFile: %v", err)
 	}
 	defer sl.Close()
 	imgs := sl.AssociatedImages()
 	if len(imgs) != 1 {
 		t.Fatalf("associated images = %d, want 1", len(imgs))
 	}
-	if got := imgs[0].Type(); got != opentile.AssociatedLabel {
-		t.Errorf("associated[0].Type = %q, want %q", got, opentile.AssociatedLabel)
+	if got := imgs[0].Type(); got != wsireader.AssociatedLabel {
+		t.Errorf("associated[0].Type = %q, want %q", got, wsireader.AssociatedLabel)
 	}
 	if got := imgs[0].Size(); got.W != 256 || got.H != 256 {
 		t.Errorf("associated[0].Size = %dx%d, want 256x256", got.W, got.H)

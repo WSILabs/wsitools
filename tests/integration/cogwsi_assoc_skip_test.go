@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // TestCropFactorCOGWSISkipsUnsupportedAssociated guards wsitools#36: converting a
@@ -39,7 +39,7 @@ func TestCropFactorCOGWSISkipsUnsupportedAssociated(t *testing.T) {
 			if b, err := exec.Command(bin, args...).CombinedOutput(); err != nil {
 				t.Fatalf("convert %s: %v\n%s", tc.name, err, b)
 			}
-			tlr, err := opentile.OpenFile(out)
+			tlr, err := wsireader.OpenFile(out)
 			if err != nil {
 				t.Fatalf("open output: %v", err)
 			}

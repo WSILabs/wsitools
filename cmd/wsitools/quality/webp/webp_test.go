@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 )
 
@@ -80,11 +80,11 @@ func buildWebPVP8(yACQuantIdx byte) []byte {
 }
 
 func TestWebPInspectorRegistered(t *testing.T) {
-	insp, ok := quality.For(opentile.CompressionWebP)
+	insp, ok := quality.For(wsireader.CompressionWebP)
 	if !ok {
 		t.Fatalf("WebP inspector not registered")
 	}
-	if insp.Compression() != opentile.CompressionWebP {
+	if insp.Compression() != wsireader.CompressionWebP {
 		t.Errorf("Compression(): got %v, want WebP", insp.Compression())
 	}
 }

@@ -15,8 +15,8 @@ import (
 	"github.com/wsilabs/wsitools/internal/cliout"
 	"github.com/wsilabs/wsitools/internal/source"
 
-	opentile "github.com/wsilabs/opentile-go"
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
 )
 
 var (
@@ -231,29 +231,29 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 }
 
 // sourceToOpentileCompression maps source.Compression to the equivalent
-// opentile.Compression used as the registry key in the quality package.
-func sourceToOpentileCompression(c source.Compression) opentile.Compression {
+// wsireader.Compression used as the registry key in the quality package.
+func sourceToOpentileCompression(c source.Compression) wsireader.Compression {
 	switch c {
 	case source.CompressionJPEG:
-		return opentile.CompressionJPEG
+		return wsireader.CompressionJPEG
 	case source.CompressionJPEG2000:
-		return opentile.CompressionJP2K
+		return wsireader.CompressionJP2K
 	case source.CompressionLZW:
-		return opentile.CompressionLZW
+		return wsireader.CompressionLZW
 	case source.CompressionDeflate:
-		return opentile.CompressionDeflate
+		return wsireader.CompressionDeflate
 	case source.CompressionNone:
-		return opentile.CompressionNone
+		return wsireader.CompressionNone
 	case source.CompressionAVIF:
-		return opentile.CompressionAVIF
+		return wsireader.CompressionAVIF
 	case source.CompressionWebP:
-		return opentile.CompressionWebP
+		return wsireader.CompressionWebP
 	case source.CompressionJPEGXL:
-		return opentile.CompressionJPEGXL
+		return wsireader.CompressionJPEGXL
 	case source.CompressionHTJ2K:
-		return opentile.CompressionHTJ2K
+		return wsireader.CompressionHTJ2K
 	}
-	return opentile.CompressionUnknown
+	return wsireader.CompressionUnknown
 }
 
 // inspectLevel reads a representative tile from the given level and
@@ -292,15 +292,15 @@ func inspectLevel(lvl source.Level) *quality.Info {
 // decoderNameFor maps a codec to the opentile decoder-registry name for the
 // codecs that expose a CodestreamInspector (jpeg, jpeg2000, htj2k, jpegxl).
 // Returns "" for codecs with no header-only colorspace signal.
-func decoderNameFor(oc opentile.Compression) string {
+func decoderNameFor(oc wsireader.Compression) string {
 	switch oc {
-	case opentile.CompressionJPEG:
+	case wsireader.CompressionJPEG:
 		return "jpeg"
-	case opentile.CompressionJP2K:
+	case wsireader.CompressionJP2K:
 		return "jpeg2000"
-	case opentile.CompressionHTJ2K:
+	case wsireader.CompressionHTJ2K:
 		return "htj2k"
-	case opentile.CompressionJPEGXL:
+	case wsireader.CompressionJPEGXL:
 		return "jpegxl"
 	}
 	return ""
@@ -314,7 +314,7 @@ func decoderNameFor(oc opentile.Compression) string {
 // (ICT/RCT) JPEG 2000 codestream (the transform is inverted on decode), via the
 // shared effectiveColorspace helper that validate's #44 check uses. No-op when
 // the codec has no CodestreamInspector or the header can't be parsed.
-func enrichFromCodestream(info *quality.Info, oc opentile.Compression, tileBytes []byte) {
+func enrichFromCodestream(info *quality.Info, oc wsireader.Compression, tileBytes []byte) {
 	name := decoderNameFor(oc)
 	if name == "" {
 		return

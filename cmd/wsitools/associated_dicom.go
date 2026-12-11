@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/dicomedit"
 	dicomwriter "github.com/wsilabs/wsitools/internal/dicomwriter"
 	"github.com/wsilabs/wsitools/internal/source"
@@ -35,8 +35,8 @@ func (a *rgbAssoc) Bytes() ([]byte, error) { return nil, errors.New("rgbAssoc: n
 func (a *rgbAssoc) Decode(decoder.DecodeOptions) (*decoder.Image, error) {
 	return a.img, nil
 }
-func (a *rgbAssoc) Source() (opentile.AssociatedEncoding, bool) {
-	return opentile.AssociatedEncoding{}, false
+func (a *rgbAssoc) Source() (wsireader.AssociatedEncoding, bool) {
+	return wsireader.AssociatedEncoding{}, false
 }
 func (a *rgbAssoc) IFDOffset() (int64, bool) { return 0, false }
 

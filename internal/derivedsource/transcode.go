@@ -6,7 +6,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/codec"
 	jpegcodec "github.com/wsilabs/wsitools/internal/codec/jpeg"
 	"github.com/wsilabs/wsitools/internal/source"

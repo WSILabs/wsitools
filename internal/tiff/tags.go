@@ -50,7 +50,7 @@ const (
 	CompressionJPEG2000RGB uint16 = 33005
 	// New: wsi-tools-private compression tag values used by extension codecs.
 	// These are in the private/experimental TIFF tag range; they are not
-	// registered with Adobe but match the values opentile-go's
+	// registered with Adobe but match the values wsireader's
 	// generictiff classifier recognizes.
 	CompressionWebP   uint16 = 50001 // Adobe-allocated
 	CompressionJPEGXL uint16 = 50002 // Adobe-allocated (draft)

@@ -2,7 +2,7 @@ package tiff
 
 import "fmt"
 
-// WSIImageType canonical values. Lowercase to match opentile-go's
+// WSIImageType canonical values. Lowercase to match wsireader's
 // AssociatedImage.Type() vocabulary.
 const (
 	WSIImageTypePyramid     = "pyramid"

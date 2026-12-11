@@ -8,7 +8,7 @@ import (
 )
 
 // AperioDescription represents a parsed Aperio SVS ImageDescription tag (270).
-// Format reference: opentile-go's formats/svs/metadata.go (the canonical reader).
+// Format reference: wsireader's formats/svs/metadata.go (the canonical reader).
 //
 // Wire format:
 //
@@ -201,7 +201,7 @@ func setAperioCodecDescriptor(d *AperioDescription, codec string) {
 //	<baseW>x<baseH> [x,y cropWxcropH] (tileWxtileH) <codec> Q=q;<SOURCE-DESC-VERBATIM>|OriginalWidth = baseW|OriginalHeight = baseH
 //
 // The new header line keeps the literal "Aperio Image Library v" prefix so
-// opentile-go's SVS detector (matchSVS: HasPrefix "Aperio") recognizes the
+// wsireader's SVS detector (matchSVS: HasPrefix "Aperio") recognizes the
 // output. The entire source description is appended verbatim after the ';'
 // (the provenance chain), so MPP/AppMag/ImageID/Left/Top and all scanner fields
 // are preserved unchanged. A fresh OriginalWidth/OriginalHeight pair (the
@@ -221,7 +221,7 @@ func BuildCropImageDescription(srcDesc string, baseW, baseH, x, y, cropW, cropH,
 // SyntheticAperioDescription builds an Aperio-shaped ImageDescription
 // for SVS output written by wsitools from a non-SVS source. Follows
 // the third-party-vendor convention (e.g. Grundium's "Aperio Image,
-// Grundium Ocus"): keep the literal "Aperio" prefix so opentile-go's
+// Grundium Ocus"): keep the literal "Aperio" prefix so wsireader's
 // detection passes, append the wsitools provenance after a comma.
 //
 // MPP / AppMag are emitted only when src.Metadata() provides them

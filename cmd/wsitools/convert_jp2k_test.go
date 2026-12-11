@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 // B1: jpeg2000 is now a --codec re-encode target (OpenJPEG encoder). Lossless
@@ -34,7 +34,7 @@ func TestConvertTIFFJPEG2000LossyDecodable(t *testing.T) {
 	}
 	// Lossy: pixels approximate, but the output must read back as a valid slide
 	// AND actually store JPEG 2000 (not silently fall back to jpeg).
-	if _, codec := l0WidthAndCodec(t, out); codec != opentile.CompressionJP2K {
+	if _, codec := l0WidthAndCodec(t, out); codec != wsireader.CompressionJP2K {
 		t.Errorf("lossy jpeg2000 output L0 codec = %v, want JP2K", codec)
 	}
 }

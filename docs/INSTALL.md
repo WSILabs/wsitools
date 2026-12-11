@@ -26,6 +26,7 @@ Linux, and Windows.
   | AVIF | `libavif` | optional | `noavif` |
   | WebP | `libwebp` | optional | `nowebp` |
   | HTJ2K (OpenJPH) | `openjph` | optional | `nohtj2k` |
+  | ICC color management (Little CMS, used by the wsireader reader) | `lcms2` | optional | `nolcms2` |
 
 **JPEG (libjpeg-turbo) is the only required codec** — it covers Aperio SVS, the
 TIFF family, and DICOM JPEG, i.e. the overwhelming majority of real-world WSI.
@@ -41,7 +42,7 @@ JPEG-only minimal install you need just libjpeg-turbo — see
 ## macOS (Homebrew)
 
 ```sh
-brew install go pkg-config jpeg-turbo openjpeg libtiff jpeg-xl libavif webp openjph
+brew install go pkg-config jpeg-turbo openjpeg libtiff jpeg-xl libavif webp openjph little-cms2
 go install github.com/wsilabs/wsitools/cmd/wsitools@latest
 ```
 
@@ -73,7 +74,7 @@ packaged on most distros** — build it from source (below) or skip it with
 sudo apt update
 sudo apt install -y build-essential pkg-config \
   libjpeg-dev libturbojpeg0-dev libopenjp2-7-dev libtiff-dev \
-  libjxl-dev libavif-dev libwebp-dev
+  libjxl-dev libavif-dev libwebp-dev liblcms2-dev
 # Install Go 1.26+ from https://go.dev/dl/ (distro packages are often older).
 ```
 
@@ -82,13 +83,13 @@ sudo apt install -y build-essential pkg-config \
 ```sh
 sudo dnf install -y gcc gcc-c++ pkgconf-pkg-config \
   libjpeg-turbo-devel turbojpeg-devel openjpeg2-devel libtiff-devel \
-  libjxl-devel libavif-devel libwebp-devel
+  libjxl-devel libavif-devel libwebp-devel lcms2-devel
 ```
 
 Then verify the required modules resolve and build:
 
 ```sh
-pkg-config --exists libturbojpeg libopenjp2 && echo "core codecs OK"
+pkg-config --exists libturbojpeg libopenjp2 lcms2 && echo "core libraries OK"
 go install github.com/wsilabs/wsitools/cmd/wsitools@latest
 ```
 
@@ -119,7 +120,8 @@ Install [MSYS2](https://www.msys2.org/), open the **MINGW64** shell, then:
 pacman -S --needed \
   mingw-w64-x86_64-toolchain mingw-w64-x86_64-go mingw-w64-x86_64-pkgconf \
   mingw-w64-x86_64-libjpeg-turbo mingw-w64-x86_64-openjpeg2 \
-  mingw-w64-x86_64-libjxl mingw-w64-x86_64-libavif mingw-w64-x86_64-libwebp
+  mingw-w64-x86_64-libjxl mingw-w64-x86_64-libavif mingw-w64-x86_64-libwebp \
+  mingw-w64-x86_64-lcms2
 
 export PATH=/mingw64/bin:$PATH
 export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
@@ -159,16 +161,20 @@ go build -tags nohtj2k -o wsitools ./cmd/wsitools
 A binary built without a codec cannot use it at runtime even if the library is
 later installed — codec support is fixed at build time.
 
+lcms2 (Little CMS) is required by the wsireader reader library (ICC color
+management). wsitools does not use color management yet, so `-tags nolcms2`
+drops it at no cost if lcms2 is not available.
+
 ## Minimal install
 
 For a **JPEG-only** build you need just the Go toolchain, pkg-config, and
-**libjpeg-turbo** — no OpenJPEG, JXL, AVIF, WebP, or OpenJPH. Disable the rest
-with their tags:
+**libjpeg-turbo** — no OpenJPEG, JXL, AVIF, WebP, OpenJPH, or lcms2. Disable the
+rest with their tags:
 
 ```sh
 # macOS
 brew install go pkg-config jpeg-turbo
-go install -tags nojp2k,nojxl,noavif,nowebp,nohtj2k \
+go install -tags nojp2k,nojxl,noavif,nowebp,nohtj2k,nolcms2 \
   github.com/wsilabs/wsitools/cmd/wsitools@latest
 ```
 

@@ -1,4 +1,4 @@
-// Package main: the downsample subcommand wires opentile-go (read), our
+// Package main: the downsample subcommand wires wsireader (read), our
 // codecs, and the streamwriter (write) into a single command that produces a
 // power-of-2-downsampled, format-preserving pyramid.
 //
@@ -8,7 +8,7 @@
 // opentile's ScaledStrips and encodes tile-by-tile through a worker pool, so
 // memory is bounded (working strips + the tile-encode pool) rather than holding
 // the full L0 raster in RAM. Associated images (label, macro, thumbnail/
-// overview) are copied byte-faithfully via opentile-go's AssociatedSourceOf
+// overview) are copied byte-faithfully via wsireader's AssociatedSourceOf
 // (verbatim source strips + Predictor/JPEGTables), falling back to decode+
 // re-encode when no faithful source form is available.
 //
@@ -30,11 +30,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/vbauerster/mpb/v8"
 	"github.com/vbauerster/mpb/v8/decor"
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
-	otresample "github.com/wsilabs/opentile-go/resample"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
+	otresample "github.com/wsilabs/wsireader/resample"
 	codec "github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/downscale"
 	"github.com/wsilabs/wsitools/internal/pipeline"
@@ -123,7 +123,7 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 	)
 
 	// Probe source format to determine output target.
-	src, err := opentile.OpenFile(input)
+	src, err := wsireader.OpenFile(input)
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
@@ -210,7 +210,7 @@ func isValidFactor(f int) bool {
 // of (W*H/factor^2) bytes for an RGB raster across all output levels at JPEG
 // compressed roughly 1/8 average → divide by 8. If that exceeds 2 GiB,
 // promote to BigTIFF.
-func predictBigTIFFNeeded(srcL0 *opentile.Level, levels []*opentile.Level, factor int) bool {
+func predictBigTIFFNeeded(srcL0 *wsireader.Level, levels []*wsireader.Level, factor int) bool {
 	var total int64
 	for _, l := range levels {
 		w := int64(l.Size.W / factor)
@@ -240,10 +240,10 @@ func countTilesForLevel(w, h, outTile int) int {
 //
 // fac+knobs select the tile encoder; pass jpegcodec.Factory{}+{"q":strconv.Itoa(quality)}
 // for the default JPEG path.
-func buildPyramid(ctx context.Context, src *opentile.Slide, w *streamwriter.Writer, factor int, fac codec.EncoderFactory, knobs map[string]string, workers int, postL0Hook func() error) error {
+func buildPyramid(ctx context.Context, src *wsireader.Slide, w *streamwriter.Writer, factor int, fac codec.EncoderFactory, knobs map[string]string, workers int, postL0Hook func() error) error {
 	srcL0 := src.Levels()[0]
-	srcSize := opentile.Size{W: srcL0.Size.W, H: srcL0.Size.H}
-	outL0 := opentile.Size{W: srcSize.W / factor, H: srcSize.H / factor}
+	srcSize := wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H}
+	outL0 := wsireader.Size{W: srcSize.W / factor, H: srcSize.H / factor}
 	if outL0.W <= 0 || outL0.H <= 0 {
 		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outL0.W, outL0.H, factor)
 	}
@@ -254,7 +254,7 @@ func buildPyramid(ctx context.Context, src *opentile.Slide, w *streamwriter.Writ
 	if dl, ok := downsampleSelectOctaveLevels(srcLevelDimsFromSlide(src), outL0.W, outL0.H, outTile, factor); ok {
 		levels = dl
 	}
-	return buildEnginePyramid(ctx, src, w, opentile.Region{Origin: opentile.Point{X: 0, Y: 0}, Size: srcSize}, outL0, levels, outTile, fac, knobs, workers, postL0Hook)
+	return buildEnginePyramid(ctx, src, w, wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: srcSize}, outL0, levels, outTile, fac, knobs, workers, postL0Hook)
 }
 
 // buildEnginePyramid builds a streamwriter pyramid by streaming srcRegion
@@ -266,7 +266,7 @@ func buildPyramid(ctx context.Context, src *opentile.Slide, w *streamwriter.Writ
 // Intermediate (non-emitting) octaves — a select-octave chain that preserves a
 // source's sparse level ratios. Only the non-intermediate levels become output
 // IFDs; the engine still computes the intermediates to feed the box descent.
-func buildEnginePyramid(ctx context.Context, slide *opentile.Slide, w *streamwriter.Writer, srcRegion opentile.Region, outL0 opentile.Size, levels []retile.LevelSpec, outTile int, fac codec.EncoderFactory, knobs map[string]string, workers int, postL0Hook func() error) error {
+func buildEnginePyramid(ctx context.Context, slide *wsireader.Slide, w *streamwriter.Writer, srcRegion wsireader.Region, outL0 wsireader.Size, levels []retile.LevelSpec, outTile int, fac codec.EncoderFactory, knobs map[string]string, workers int, postL0Hook func() error) error {
 	knobs = withSourceSubsampling(knobs, fac.Name(), slide) // honor source chroma subsampling
 	enc, err := fac.NewEncoder(codec.LevelGeometry{
 		TileWidth: outTile, TileHeight: outTile, PixelFormat: codec.PixelFormatRGB8,
@@ -447,7 +447,7 @@ func cropRaster(src []byte, srcW, srcH, dstW, dstH int) []byte {
 
 // encodeAndWriteLevel encodes the in-memory RGB raster into 256x256 abbreviated
 // JPEG tiles and writes them via a streamwriter LevelHandle. All pyramid IFDs
-// use NewSubfileType=0 — opentile-go's SVS classifier rejects pyramid levels
+// use NewSubfileType=0 — wsireader's SVS classifier rejects pyramid levels
 // with the reduced bit set. bar may be nil when --quiet is set.
 func encodeAndWriteLevel(ctx context.Context, w *streamwriter.Writer, raster []byte, levelW, levelH, workers, outTile int, fac codec.EncoderFactory, knobs map[string]string, bar *mpb.Bar) error {
 	// Codec-agnostic: encode with the requested factory (the source codec on the
@@ -570,7 +570,7 @@ func extractTileFromRaster(raster []byte, rasterW, rasterH, tx, ty, outTile int)
 // as a single-strip IFD. NewSubfileType is set per the SVS reader classifier
 // convention: thumbnail=0, label=1 (reduced bit), overview/macro=9 (reduced +
 // macro bit). Compression tag mirrors the source.
-func writeOneAssociated(w *streamwriter.Writer, a opentile.AssociatedImage) error {
+func writeOneAssociated(w *streamwriter.Writer, a wsireader.AssociatedImage) error {
 	spec, err := faithfulStrippedSpecOT(a)
 	if err != nil {
 		if errors.Is(err, errSkipAssociated) {

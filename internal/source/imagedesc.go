@@ -8,7 +8,7 @@ import (
 )
 
 // ReadSourceImageDescription reads TIFF tag 270 (ImageDescription, ASCII)
-// from IFD 0 of a TIFF / BigTIFF file. opentile-go's Tiler does not expose the
+// from IFD 0 of a TIFF / BigTIFF file. wsireader's Tiler does not expose the
 // raw description verbatim; this helper is a minimal one-shot parser used by
 // the downsample CLI (to mutate AppMag/MPP) and the transcode CLI (to either
 // passthrough or build a wsitools provenance string).

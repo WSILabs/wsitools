@@ -48,7 +48,7 @@ func TestBuildReplacementAssocSpec_Codecs(t *testing.T) {
 
 // TestBuildReplacementStrippedSpec_Codecs mirrors TestBuildReplacementAssocSpec_Codecs
 // for the OME-TIFF path. buildReplacementStrippedSpec defaults to JPEG for ALL
-// types (including label) because opentile-go's OME-TIFF reader only decodes
+// types (including label) because wsireader's OME-TIFF reader only decodes
 // Compression 7 (JPEG) and 1 (none); LZW/Deflate round-trip is blocked.
 func TestBuildReplacementStrippedSpec_Codecs(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 40, 20))

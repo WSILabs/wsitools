@@ -11,8 +11,8 @@ import (
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
 
-	opentile "github.com/wsilabs/opentile-go"
-	otdecoder "github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	otdecoder "github.com/wsilabs/wsireader/decoder"
 )
 
 // errValidationFailed is the sentinel returned by `validate` when the report
@@ -21,7 +21,7 @@ import (
 // error (exit 1).
 var errValidationFailed = errors.New("validation failed")
 
-// validateFinding is the JSON-facing shape of one opentile.Finding. Pyramid and
+// validateFinding is the JSON-facing shape of one wsireader.Finding. Pyramid and
 // Level are pointers so a not-applicable (-1) locus serializes as JSON null.
 type validateFinding struct {
 	Severity string `json:"severity"`
@@ -43,11 +43,11 @@ type validateResult struct {
 
 // reportFails reports whether a report crosses the failure threshold: any Error
 // finding always fails; under strict, any Warning also fails. Info never fails.
-func reportFails(r *opentile.Report, strict bool) bool {
+func reportFails(r *wsireader.Report, strict bool) bool {
 	if !r.OK() {
 		return true
 	}
-	if strict && r.Worst() >= opentile.Warning {
+	if strict && r.Worst() >= wsireader.Warning {
 		return true
 	}
 	return false
@@ -63,16 +63,16 @@ func locusPtr(v int) *int {
 
 // formatName renders a detected format, mapping the unknown (empty) format to
 // "unknown" so output never shows a blank field.
-func formatName(f opentile.Format) string {
-	if f == opentile.FormatUnknown {
+func formatName(f wsireader.Format) string {
+	if f == wsireader.FormatUnknown {
 		return "unknown"
 	}
 	return string(f)
 }
 
-// buildValidateResult maps an opentile.Report to the JSON-facing struct. The
+// buildValidateResult maps an wsireader.Report to the JSON-facing struct. The
 // Findings slice is always non-nil so it renders as [] (not null) for a clean file.
-func buildValidateResult(path string, r *opentile.Report) validateResult {
+func buildValidateResult(path string, r *wsireader.Report) validateResult {
 	res := validateResult{
 		Path:     path,
 		Format:   formatName(r.Format),
@@ -150,8 +150,8 @@ var (
 
 var validateCmd = &cobra.Command{
 	Use:   "validate <file>",
-	Short: "Check a slide's structural conformance (opentile-go reader)",
-	Long: `Validate the structure of a whole-slide image against opentile-go's
+	Short: "Check a slide's structural conformance (wsireader reader)",
+	Long: `Validate the structure of a whole-slide image against wsireader's
 reader: pyramid level geometry, tile-grid math, monotone downsampling, and
 per-format structural checks. Reports findings (info / warning / error) in
 human-readable text or, with --json, machine-readable JSON.
@@ -279,7 +279,7 @@ func runValidate(cmd *cobra.Command, args []string) error {
 	// ValidateFile bypasses internal/source on purpose: an open/parse failure
 	// becomes a CheckUnopenable finding in the report, not a hard error. Only a
 	// genuinely missing/unreadable path returns an operational error here.
-	report, err := opentile.ValidateFile(path)
+	report, err := wsireader.ValidateFile(path)
 	if err != nil {
 		return err
 	}
@@ -296,25 +296,25 @@ func runValidate(cmd *cobra.Command, args []string) error {
 	if !failed {
 		if msg, bad := probeUndecodableL0(path); bad {
 			result.Findings = append(result.Findings, validateFinding{
-				Severity: opentile.Error.String(),
+				Severity: wsireader.Error.String(),
 				Code:     "undecodable-tile",
 				Message:  msg,
 				Count:    1,
 			})
 			result.OK = false
-			result.Worst = opentile.Error.String()
+			result.Worst = wsireader.Error.String()
 			failed = true
 		} else if msg, bad := probeColorspaceMismatchL0(path); bad {
 			// Warning, not error: the file decodes fine here, but its declared
 			// colorspace code is wrong, so Aperio-family readers render wrong
 			// colors (wsitools#44 class). Fails only under --strict.
 			result.Findings = append(result.Findings, validateFinding{
-				Severity: opentile.Warning.String(),
+				Severity: wsireader.Warning.String(),
 				Code:     "colorspace-mismatch",
 				Message:  msg,
 				Count:    1,
 			})
-			result.Worst = opentile.Warning.String()
+			result.Worst = wsireader.Warning.String()
 			if validateStrict {
 				failed = true
 			}

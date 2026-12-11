@@ -7,7 +7,7 @@ import (
 	stdjpeg "image/jpeg"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 )
 
@@ -80,11 +80,11 @@ func writeUint16BE(b *bytes.Buffer, v uint16) {
 }
 
 func TestJPEGInspectorRegistered(t *testing.T) {
-	insp, ok := quality.For(opentile.CompressionJPEG)
+	insp, ok := quality.For(wsireader.CompressionJPEG)
 	if !ok {
 		t.Fatalf("JPEG inspector not registered")
 	}
-	if insp.Compression() != opentile.CompressionJPEG {
+	if insp.Compression() != wsireader.CompressionJPEG {
 		t.Errorf("Compression(): got %v, want JPEG", insp.Compression())
 	}
 }

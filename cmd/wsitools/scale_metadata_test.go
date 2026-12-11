@@ -78,7 +78,7 @@ func grepLine(s, sub string) string {
 
 // TestInfoReportsMPPForNDPI proves the cross-format MPP fix: info on an
 // NDPI fixture now prints an MPP line (previously dropped — NDPI carries
-// MPP in its TIFF resolution tags, which opentile-go reads).
+// MPP in its TIFF resolution tags, which wsireader reads).
 func TestInfoReportsMPPForNDPI(t *testing.T) {
 	bin := strippedBinary(t)
 	sample := strippedSample(t, "ndpi/CMU-1.ndpi")

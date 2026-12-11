@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader/decoder"
 
 	"github.com/wsilabs/wsitools/internal/source"
 )
@@ -95,7 +95,7 @@ func runExtract(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// Decode → re-encode path (opentile-go owns all codec/predictor handling).
+	// Decode → re-encode path (wsireader owns all codec/predictor handling).
 	di, err := match.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
 	if err != nil {
 		return fmt.Errorf("decode associated %s: %w", extractType, err)

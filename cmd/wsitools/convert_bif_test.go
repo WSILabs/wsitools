@@ -94,7 +94,7 @@ func mustInfo(t *testing.T, bin, path string) []byte {
 
 // TestConvertToBIFOpentileRoundTrip: a verbatim SVS→BIF conversion reads back
 // through opentile (wsitools' own reader) with an identical pixel hash — i.e.
-// opentile places the row-major BIF tiles correctly (opentile-go #57, v0.45.3).
+// opentile places the row-major BIF tiles correctly (wsireader #57, v0.45.3).
 func TestConvertToBIFOpentileRoundTrip(t *testing.T) {
 	bin := strippedBinary(t)
 	src := filepath.Join(testDir(t), "svs", "CMU-1-Small-Region.svs")

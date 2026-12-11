@@ -4,9 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
-	svsfmt "github.com/wsilabs/opentile-go/formats/svs"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
+	svsfmt "github.com/wsilabs/wsireader/formats/svs"
 
 	"github.com/wsilabs/wsitools/internal/codec"
 	jpegcodec "github.com/wsilabs/wsitools/internal/codec/jpeg"
@@ -15,7 +15,7 @@ import (
 )
 
 // TestSyntheticSVSRoundTrip writes a synthetic 2-level Aperio-shaped SVS using
-// the JPEG codec wrapper, then re-opens it via opentile-go and asserts SVS
+// the JPEG codec wrapper, then re-opens it via wsireader and asserts SVS
 // detection + level count + tile readability.
 func TestSyntheticSVSRoundTrip(t *testing.T) {
 	dir := t.TempDir()
@@ -41,7 +41,7 @@ func TestSyntheticSVSRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// All pyramid IFDs use NewSubfileType=0 — opentile-go's SVS classifier walks
+	// All pyramid IFDs use NewSubfileType=0 — wsireader's SVS classifier walks
 	// pyramid levels as "tiled AND NOT reduced".
 	tile := make([]byte, 256*256*3)
 	encoded, err := enc.EncodeTile(tile, 256, 256, nil)
@@ -77,9 +77,9 @@ func TestSyntheticSVSRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tlr, err := opentile.OpenFile(path)
+	tlr, err := wsireader.OpenFile(path)
 	if err != nil {
-		t.Fatalf("opentile.OpenFile: %v", err)
+		t.Fatalf("wsireader.OpenFile: %v", err)
 	}
 	defer tlr.Close()
 	if got, want := string(tlr.Format()), "svs"; got != want {
@@ -104,6 +104,6 @@ func TestSyntheticSVSRoundTrip(t *testing.T) {
 		t.Fatalf("Tile(0,0): %v", err)
 	}
 	if len(got) == 0 {
-		t.Errorf("empty tile bytes from opentile-go")
+		t.Errorf("empty tile bytes from wsireader")
 	}
 }

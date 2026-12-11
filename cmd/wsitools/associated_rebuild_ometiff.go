@@ -171,12 +171,12 @@ func runAssociatedReplaceForOMETIFF(typ, input, outPath string, fl replaceFlags)
 	if err != nil {
 		return err
 	}
-	// opentile-go's OME-TIFF associated reader decodes only JPEG (7) and none (1);
+	// wsireader's OME-TIFF associated reader decodes only JPEG (7) and none (1);
 	// an explicit LZW/Deflate associated image is written faithfully but reads back
 	// as CompressionUnknown (not decodable). Warn rather than silently override.
 	if c := strings.ToLower(fl.compression); c == "lzw" || c == "deflate" {
 		slog.Warn("OME-TIFF associated images only round-trip with jpeg or none compression; "+
-			"the chosen codec will be written but is not decodable on read-back by opentile-go",
+			"the chosen codec will be written but is not decodable on read-back by wsireader",
 			"compression", c)
 	}
 	resize := fl.resize

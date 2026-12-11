@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strconv"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
-	resample "github.com/wsilabs/opentile-go/resample"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
+	resample "github.com/wsilabs/wsireader/resample"
 	"github.com/wsilabs/wsitools/internal/codec"
 	jpegcodec "github.com/wsilabs/wsitools/internal/codec/jpeg"
 	dicomwriter "github.com/wsilabs/wsitools/internal/dicomwriter"
@@ -21,7 +21,7 @@ import (
 // runDICOMEngine streams srcRegion → outL0 through the engine into a spool, then
 // hands a spoolSource to emitDICOM. md/assoc/format describe the OUTPUT (md
 // scale-adjusted by the caller). codecName selects the frame codec (default jpeg).
-func runDICOMEngine(ctx context.Context, slide *opentile.Slide, srcRegion opentile.Region, outL0 opentile.Size, codecName string, quality, workers int, format string, md source.Metadata, assoc []source.AssociatedImage, opts dicomwriter.Options, output string, force bool) error {
+func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsireader.Region, outL0 wsireader.Size, codecName string, quality, workers int, format string, md source.Metadata, assoc []source.AssociatedImage, opts dicomwriter.Options, output string, force bool) error {
 	levels := octaveLevelSpecsFor(outL0, resolveTileSize(slide.Levels()[0].TileSize.W, cvTileSize))
 
 	// Honor the source's JPEG chroma subsampling on the re-encode (no-op for a

@@ -3,7 +3,7 @@ package retile
 import "sync"
 
 // RGBImage is a 3-byte-per-pixel RGB image. Pixel (x,y) lives at
-// Pix[y*Stride + x*3]. Source pixels arrive from opentile-go as RGB and
+// Pix[y*Stride + x*3]. Source pixels arrive from wsireader as RGB and
 // libjpeg-turbo accepts RGB, so the pipeline carries RGB throughout.
 type RGBImage struct {
 	Pix    []byte // length = H * Stride

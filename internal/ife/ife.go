@@ -2,10 +2,10 @@
 // JPEG/AVIF tiles. It never writes the IRIS-proprietary codec. The container is
 // all little-endian; every block opens with an 8-byte validation field (== the
 // block's own file offset) and a 2-byte recovery magic. Verified against
-// opentile-go's IFE reader (formats/ife) and the official Iris-Codec validator.
+// wsireader's IFE reader (formats/ife) and the official Iris-Codec validator.
 package ife
 
-// On-disk constants (opentile-go formats/ife + Iris-Headers IrisCodecExtension.hpp).
+// On-disk constants (wsireader formats/ife + Iris-Headers IrisCodecExtension.hpp).
 const (
 	magicBytes     uint32 = 0x49726973 // "Iris" as LE uint32
 	nullOffset     uint64 = 0xFFFFFFFFFFFFFFFF

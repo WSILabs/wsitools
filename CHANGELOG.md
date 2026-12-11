@@ -14,6 +14,21 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   license of each Go module (with opentile-go's `NOTICE`, and the licenses of code it
   derives from) and of each statically linked codec library, collected by
   `scripts/collect-licenses.sh`. Earlier archives had only wsitools' own `LICENSE`.
+- **Reader: opentile-go v0.61.0 → wsireader v0.68.0** (wsitools#48). opentile-go
+  was renamed wsireader (`github.com/wsilabs/wsireader`); v0.68.0 is opentile-go
+  v0.67.0 under the new name. Crossing v0.62–v0.67 brings, among others: `OpenFile`
+  falls back to pread when a file can't be memory-mapped (some network/FUSE mounts),
+  stitched BIF reduced-level `ReadRegion` no longer re-decodes the stored tile per
+  frame (a whole OS-1 L9 read went from 51 s to ~10 ms), no white seams on legacy-BIF coarse
+  levels, and a stricter DICOM folder scan (only WSM `.dcm` files with the DICM
+  preamble count). The reader's memory-budget variable is now
+  `WSIREADER_READ_MEMORY_BUDGET` (`OPENTILE_READ_MEMORY_BUDGET` is no longer read).
+- **Build: lcms2 is now a cgo dependency** (wsitools#45), linked by the reader's
+  `decoder/all` for ICC color management. Install `little-cms2` (Homebrew),
+  `liblcms2-dev` (Debian/Ubuntu), `lcms2-devel` (Fedora) or
+  `mingw-w64-x86_64-lcms2` (MSYS2), or build with `-tags nolcms2`; wsitools does not
+  use color management yet, so the tag costs nothing. CI and the static release
+  build (`vcpkg.json`: `lcms`, no default features, since its plugins are GPL) install it.
 
 ### Fixed
 

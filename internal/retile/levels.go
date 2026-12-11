@@ -1,6 +1,6 @@
 package retile
 
-import opentile "github.com/wsilabs/opentile-go"
+import "github.com/wsilabs/wsireader"
 
 // ComputeLevels derives an output pyramid from the L0 dims, tiling, and
 // ratio/count. Levels are finest-first; level k has dims ceil(outL0 / ratio^k)
@@ -11,7 +11,7 @@ import opentile "github.com/wsilabs/opentile-go"
 // levelRatio is currently 2 (octave); the engine's 2× box descent only realizes
 // octave pyramids. Other ratios compute correct geometry but are not yet
 // produced by Run (reserved for SP3 --level-ratio).
-func ComputeLevels(outL0 opentile.Size, tileW, tileH, overlap, levelRatio, levelCount int) []LevelSpec {
+func ComputeLevels(outL0 wsireader.Size, tileW, tileH, overlap, levelRatio, levelCount int) []LevelSpec {
 	if levelRatio < 2 {
 		levelRatio = 2
 	}

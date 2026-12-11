@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	_ "github.com/wsilabs/opentile-go/formats/all"
+	"github.com/wsilabs/wsireader"
+	_ "github.com/wsilabs/wsireader/formats/all"
 )
 
 // TestConvertSZIRoundTrips guards wsitools#26: `convert --to szi` used to emit a
 // scan-properties.xml rooted at <scan-properties>, but the real format (and
-// opentile-go's reader) expects <image> — so every szi output was unreadable.
+// wsireader's reader) expects <image> — so every szi output was unreadable.
 // The output must reopen AND round-trip the source scale metadata (which the
 // corrected property names now carry).
 func TestConvertSZIRoundTrips(t *testing.T) {
@@ -26,12 +26,12 @@ func TestConvertSZIRoundTrips(t *testing.T) {
 	if o, err := runCLI(bin, "convert", "--to", "szi", "-f", "-o", out, src); err != nil {
 		t.Fatalf("convert --to szi: %v\n%s", err, o)
 	}
-	sl, err := opentile.OpenFile(out)
+	sl, err := wsireader.OpenFile(out)
 	if err != nil {
 		t.Fatalf("szi output does not reopen (wsitools#26 regression): %v", err)
 	}
 	defer sl.Close()
-	if sl.Format() != opentile.FormatSZI {
+	if sl.Format() != wsireader.FormatSZI {
 		t.Errorf("reopened format = %v, want szi", sl.Format())
 	}
 	// CMU-1-Small-Region is 20x / MPP 0.499; the corrected scan-properties names

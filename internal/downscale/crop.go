@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	opentile "github.com/wsilabs/opentile-go"
+	"github.com/wsilabs/wsireader"
 )
 
 // PasteSubRect copies a validW×validH RGB888 region starting at (srcX, srcY)
@@ -62,7 +62,7 @@ func cropTilePlan(tx, ty, srcTileW, srcTileH, srcW, srcH, cropX, cropY, cropW, c
 // into outL0 (an RGB888 raster of size cropW*cropH*3). It decodes only the
 // source tiles overlapping the crop and pastes each tile's overlapping
 // sub-rect — memory-bounded (only tiles touching the crop rect), offset (no scaling).
-func MaterializeCroppedL0(ctx context.Context, srcL0 *opentile.Level, outL0 []byte, cropX, cropY, cropW, cropH int) error {
+func MaterializeCroppedL0(ctx context.Context, srcL0 *wsireader.Level, outL0 []byte, cropX, cropY, cropW, cropH int) error {
 	srcTileW := srcL0.TileSize.W
 	srcTileH := srcL0.TileSize.H
 	srcW := srcL0.Size.W

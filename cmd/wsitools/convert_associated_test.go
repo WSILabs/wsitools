@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	opentile "github.com/wsilabs/opentile-go"
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 )
 
 // decodeAssocMap opens path via opentile, decodes every associated image to
@@ -22,7 +22,7 @@ import (
 // dump-ifds). Callers compare only the types that decode in both files.
 func decodeAssocMap(t *testing.T, path string) map[string][]byte {
 	t.Helper()
-	s, err := opentile.OpenFile(path)
+	s, err := wsireader.OpenFile(path)
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}

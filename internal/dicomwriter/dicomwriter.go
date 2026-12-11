@@ -12,7 +12,7 @@ import (
 	"github.com/WSILabs/dicom/pkg/frame"
 	"github.com/WSILabs/dicom/pkg/tag"
 
-	"github.com/wsilabs/opentile-go/decoder"
+	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -345,7 +345,7 @@ func baseMPP(md source.Metadata) (mppX, mppY float64) {
 }
 
 // codecColor derives the DICOM codec/colorspace attributes from a tile/frame's
-// codestream bytes via opentile-go's header-only CodestreamInspector (no full
+// codestream bytes via wsireader's header-only CodestreamInspector (no full
 // decode), then maps the codec-domain facts onto DICOM (see codecinspect.go).
 // Supports JPEG-baseline / JPEG 2000 / HTJ2K / JPEG XL frame-copy.
 func codecColor(tile []byte, comp source.Compression, icc []byte, lossyRatio float64) (ImageDescriptor, error) {
