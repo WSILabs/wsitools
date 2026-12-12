@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-12
+
 ### Fixed
 
 - **`hash --mode pixel` hashes the visible image only** (wsitools#68). It hashed
