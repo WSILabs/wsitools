@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -312,33 +313,41 @@ func TestConvertDZICtxCancel(t *testing.T) {
 	}
 	out := filepath.Join(t.TempDir(), "out.dzi")
 
-	// PARTIALLY ADDRESSED (wsitools#25): the retile engine's strip loop now checks
-	// ctx per strip, so DZI cancellation is prompt for tiled sources (SVS: ~0.1s)
-	// and for NDPI once past the first strip (~0.2s mid-run). This test still uses
-	// NDPI + a 100ms SIGINT, which lands inside opentile's FIRST StripIterator.Next
-	// — a long single libjpeg decode of the one giant NDPI JPEG during which the
-	// signal→ctx-cancel never lands (ctx stays uncancelled; confirmed by goroutine
-	// dump). That's an opentile read-side gap (filed upstream), not the engine's
-	// ctx granularity. Keep skipped until the NDPI reader honors ctx mid-decode.
-	t.Skip("NDPI first-strip decode doesn't honor ctx; see wsitools#25 (opentile read-side)")
+	// wsitools#25: a SIGINT 100ms in lands inside the first NDPI strip read.
+	// Since wsireader v0.71.0 (wsireader#14) ScaledStrips checks its context on
+	// entry and while resampling, so the cancel is seen within ~0.1s.
+	if runtime.GOOS == "windows" {
+		t.Skip("os.Interrupt cannot be sent to a child process on Windows")
+	}
 
 	cmd := exec.Command(findBinary(t), "convert", "--to", "dzi", "-o", out, in)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start: %v", err)
 	}
+	sent := make(chan time.Time, 1)
 	time.AfterFunc(100*time.Millisecond, func() {
+		sent <- time.Now()
 		_ = cmd.Process.Signal(os.Interrupt)
 	})
-	killed := false
-	killTimer := time.AfterFunc(120*time.Second, func() {
-		killed = true
+	var killed atomic.Bool
+	killTimer := time.AfterFunc(30*time.Second, func() {
+		killed.Store(true)
 		_ = cmd.Process.Kill()
 	})
-	_ = cmd.Wait()
+	waitErr := cmd.Wait()
+	exited := time.Now()
 	killTimer.Stop()
-	if killed {
-		t.Errorf("convert did not terminate within 120s of SIGINT (signal ignored / deadlock?)")
+	if killed.Load() {
+		t.Fatalf("convert did not terminate within 30s of SIGINT (wsitools#25: cancellation not honored)")
+	}
+	if waitErr == nil {
+		t.Fatalf("convert exited 0: it ran to completion instead of being cancelled")
+	}
+	at := <-sent // fires at 100ms even if the process already exited
+	if exited.Before(at) {
+		t.Fatalf("convert exited before the SIGINT was sent (%v)", waitErr)
+	}
+	if d := exited.Sub(at); d > 10*time.Second {
+		t.Errorf("convert took %v to stop after SIGINT; want < 10s (wsitools#25)", d)
 	}
 }
-
-var _ = runtime.NumGoroutine // retain import; future tests may use it

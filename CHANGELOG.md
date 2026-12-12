@@ -4,6 +4,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Ctrl-C stops `convert --to dzi` promptly on NDPI** (via wsireader v0.71.0;
+  wsitools#25). A cancel landing in the first strip read could go unseen until
+  the level finished, or the whole conversion. Same-size strip reads (the DZI,
+  stitched and `--tile-size` retile paths) are now exact copies of the source
+  pixels instead of a one-row-offset resample, and ~20× faster.
+
 ### Tests
 
 - The round-trip matrix covers sparse DICOM: wsi-fixtures v9's Leica-4 (GT450
