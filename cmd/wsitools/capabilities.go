@@ -29,13 +29,14 @@ func containerCapabilities(container string) containerCaps {
 			conformant: []string{"jpeg", "jpeg2000", "htj2k", "avif", "webp", "jpegxl", "lzw", "deflate", "none"},
 		}
 	case "svs":
-		// Aperio tiles are JPEG or JPEG 2000; ImageScope also exports LZW and
-		// uncompressed Aperio files (the 590_crop fixtures), which our reader and
-		// OpenSlide (via libtiff) read as SVS. Deflate is not an Aperio codec and
-		// our SVS reader does not decode it. (wsitools#18)
+		// SVS tiles are JPEG or JPEG 2000. ImageScope writes LZW and uncompressed
+		// only through its TIFF export (an "Aperio TIFF": Aperio header, .tif),
+		// never as SVS, so they are gated here even though readers open them;
+		// --allow-nonconformant writes that Aperio TIFF. Deflate is not an Aperio
+		// codec at all and our SVS reader does not decode it. (wsitools#18)
 		return containerCaps{
-			conformant:    []string{"jpeg", "jpeg2000", "lzw", "none"},
-			nonconformant: []string{"htj2k", "avif", "webp", "jpegxl", "deflate"},
+			conformant:    []string{"jpeg", "jpeg2000"},
+			nonconformant: []string{"htj2k", "avif", "webp", "jpegxl", "lzw", "none", "deflate"},
 		}
 	case "ome-tiff":
 		// OME-TIFF allows LZW, Deflate (zlib) and uncompressed planes.
@@ -75,6 +76,29 @@ func containerCapabilities(container string) containerCaps {
 	}
 }
 
+// aperioTIFFCodec reports whether codec is one Aperio writes only as an
+// Aperio TIFF (ImageScope's TIFF export), not as SVS.
+func aperioTIFFCodec(container, codec string) bool {
+	return container == "svs" && (codec == "lzw" || codec == "none")
+}
+
+// nonconformantReason says why codec is non-conformant for container, for an
+// error message.
+func nonconformantReason(container, codec string) string {
+	if aperioTIFFCodec(container, codec) {
+		return "Aperio writes " + codec + " slides as Aperio TIFF, not SVS; use --to tiff for a lossless TIFF"
+	}
+	return "not readable as " + container
+}
+
+// nonconformantWarning describes what --allow-nonconformant writes.
+func nonconformantWarning(container, codec string) string {
+	if aperioTIFFCodec(container, codec) {
+		return "this writes an Aperio TIFF (Aperio header, " + codec + " tiles), as ImageScope's TIFF export does, not an SVS"
+	}
+	return "the bytes are valid but this tool's reader cannot open them as " + container
+}
+
 func codecInSet(set []string, v string) bool {
 	for _, s := range set {
 		if s == v {
@@ -94,9 +118,9 @@ func validateCodec(container, codec string, allowNonconformant bool) (string, er
 	}
 	if codecInSet(caps.nonconformant, codec) {
 		if allowNonconformant {
-			return fmt.Sprintf("--codec %s into %s is non-conformant: the bytes are valid but this tool's reader cannot open them as %s", codec, container, container), nil
+			return fmt.Sprintf("--codec %s into %s is non-conformant: %s", codec, container, nonconformantWarning(container, codec)), nil
 		}
-		return "", fmt.Errorf("--codec %s produces a non-conformant %s (not readable as %s); pass --allow-nonconformant to write it anyway", codec, container, container)
+		return "", fmt.Errorf("--codec %s produces a non-conformant %s (%s); pass --allow-nonconformant to write it anyway", codec, container, nonconformantReason(container, codec))
 	}
 	msg := fmt.Sprintf("--codec %s is not supported for --to %s", codec, container)
 	if caps.redirect != "" {

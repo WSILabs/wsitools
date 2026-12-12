@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestValidateCodec(t *testing.T) {
 	cases := []struct {
@@ -34,8 +37,8 @@ func TestValidateCodec(t *testing.T) {
 		{"dzi", "avif", true, true, false},
 		{"szi", "jpeg2000", true, true, false},
 		// lossless TIFF codecs (wsitools#18): conformant for tiff / ome-tiff /
-		// cog-wsi; svs takes lzw and none (Aperio/ImageScope variants) but gates
-		// deflate; unsupported for dicom and dzi.
+		// cog-wsi; gated for svs (Aperio writes lzw/none only as Aperio TIFF);
+		// unsupported for dicom and dzi.
 		{"tiff", "lzw", false, false, false},
 		{"tiff", "deflate", false, false, false},
 		{"tiff", "none", false, false, false},
@@ -44,8 +47,9 @@ func TestValidateCodec(t *testing.T) {
 		{"ome-tiff", "none", false, false, false},
 		{"cog-wsi", "lzw", false, false, false},
 		{"cog-wsi", "none", false, false, false},
-		{"svs", "lzw", false, false, false},
-		{"svs", "none", false, false, false},
+		{"svs", "lzw", false, true, false},
+		{"svs", "lzw", true, false, true},
+		{"svs", "none", false, true, false},
 		{"svs", "deflate", false, true, false},
 		{"svs", "deflate", true, false, true},
 		{"dicom", "lzw", true, true, false},
@@ -61,6 +65,24 @@ func TestValidateCodec(t *testing.T) {
 				t.Fatalf("warn=%q wantWarn=%v", warn, c.wantWarn)
 			}
 		})
+	}
+}
+
+// TestSVSLosslessGateExplainsAperioTIFF: the svs gate for lzw/none names the
+// real reason (Aperio TIFF, not SVS), not "not readable" (wsitools#18).
+func TestSVSLosslessGateExplainsAperioTIFF(t *testing.T) {
+	for _, c := range []string{"lzw", "none"} {
+		_, err := validateCodec("svs", c, false)
+		if err == nil || !strings.Contains(err.Error(), "Aperio TIFF") || strings.Contains(err.Error(), "not readable") {
+			t.Errorf("svs/%s error = %v, want the Aperio TIFF reason", c, err)
+		}
+		warn, err := validateCodec("svs", c, true)
+		if err != nil || !strings.Contains(warn, "Aperio TIFF") {
+			t.Errorf("svs/%s allowed: warn %q, err %v", c, warn, err)
+		}
+	}
+	if _, err := validateCodec("svs", "deflate", false); err == nil || !strings.Contains(err.Error(), "not readable") {
+		t.Errorf("svs/deflate error = %v, want not readable", err)
 	}
 }
 

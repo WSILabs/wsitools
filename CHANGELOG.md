@@ -7,12 +7,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 ### Added
 
 - **Lossless TIFF tile encoders: `--codec lzw|deflate|none`** (wsitools#18),
-  pure Go. An LZW or uncompressed source (e.g. an ImageScope export) now
-  converts to svs, tiff and ome-tiff without `--codec`, re-encoded losslessly in
+  pure Go, for tiff, ome-tiff and cog-wsi (Deflate takes `--quality
+  level=1..9`). An LZW or uncompressed source (e.g. an ImageScope TIFF export)
+  now converts to tiff and ome-tiff without `--codec`, re-encoded losslessly in
   its own codec and pixel-identical to the source; before, it was refused
-  unless re-encoded lossy. LZW and uncompressed are conformant for svs (Aperio/
-  ImageScope write both); Deflate (`--quality level=1..9`) is for tiff, ome-tiff
-  and cog-wsi. DICOM still needs `--codec` for these sources.
+  unless re-encoded lossy. SVS stays JPEG / JPEG 2000: Aperio writes LZW and
+  uncompressed only as "Aperio TIFF", never SVS, so `--to svs` gates them, with
+  an error that says so; `--allow-nonconformant` writes that Aperio TIFF.
+  DICOM still needs `--codec` for these sources.
   `downsample`, `crop` and `--factor` keep such a source lossless (in its own
   codec) for tiff, ome-tiff and cog-wsi; SVS and DICOM outputs re-encode to JPEG
   as before.
