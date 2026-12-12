@@ -354,6 +354,7 @@ func TestConvertDZICtxCancel(t *testing.T) {
 	if exited.Before(at) {
 		t.Fatalf("convert exited before the SIGINT was sent (%v)", waitErr)
 	}
+	t.Logf("stopped %v after SIGINT (%v)", exited.Sub(at), waitErr)
 	if d := exited.Sub(at); d > 10*time.Second {
 		t.Errorf("convert took %v to stop after SIGINT; want < 10s (wsitools#25)", d)
 	}
