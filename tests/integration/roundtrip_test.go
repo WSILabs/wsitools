@@ -99,9 +99,9 @@ const allSame = "label:same,overview:same,thumbnail:same"
 //
 // Notes on the rejects: HTJ2K isn't readable as SVS or OME-TIFF (refused by
 // design); an LZW or uncompressed source re-encodes losslessly in its own
-// codec for tiff/ome-tiff (#18) and tile-copies to cog-wsi, but needs --codec
-// (or --allow-nonconformant) for svs, which Aperio writes only as JPEG/JPEG 2000
-// (LZW/uncompressed are "Aperio TIFF"), and for DICOM (no LZW transfer syntax).
+// codec for tiff/ome-tiff (#18) and tile-copies to cog-wsi. LZW is also an SVS
+// codec per Aperio's spec; uncompressed is not, so it needs --codec (or
+// --allow-nonconformant) for svs. DICOM has no LZW transfer syntax.
 var rtExpected = map[rtKey]rtExpect{
 	{"svs/CMU-1-Small-Region.svs", "svs"}:      {L0: rtCopy, Assoc: allSame},
 	{"svs/CMU-1-Small-Region.svs", "tiff"}:     {L0: rtCopy, Assoc: allSame},
@@ -121,7 +121,7 @@ var rtExpected = map[rtKey]rtExpect{
 	{"svs/590_crop_jp2k_imagescope.svs", "cog-wsi"}:  {L0: rtCopy, Assoc: allSame},
 	{"svs/590_crop_jp2k_imagescope.svs", "dicom"}:    {L0: rtCopy, Assoc: allSame},
 
-	{"svs/590_crop_lzw_imagescope.tif", "svs"}:      {L0: rtReject},
+	{"svs/590_crop_lzw_imagescope.tif", "svs"}:      {L0: rtCopy, Assoc: allSame},
 	{"svs/590_crop_lzw_imagescope.tif", "tiff"}:     {L0: rtCopy, Assoc: allSame},
 	{"svs/590_crop_lzw_imagescope.tif", "ome-tiff"}: {L0: rtCopy, Assoc: allSame},
 	{"svs/590_crop_lzw_imagescope.tif", "cog-wsi"}:  {L0: rtCopy, Assoc: allSame},

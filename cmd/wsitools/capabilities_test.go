@@ -37,8 +37,8 @@ func TestValidateCodec(t *testing.T) {
 		{"dzi", "avif", true, true, false},
 		{"szi", "jpeg2000", true, true, false},
 		// lossless TIFF codecs (wsitools#18): conformant for tiff / ome-tiff /
-		// cog-wsi; gated for svs (Aperio writes lzw/none only as Aperio TIFF);
-		// unsupported for dicom and dzi.
+		// cog-wsi; svs takes lzw (Aperio's SVS spec lists it) but gates none and
+		// deflate; unsupported for dicom and dzi.
 		{"tiff", "lzw", false, false, false},
 		{"tiff", "deflate", false, false, false},
 		{"tiff", "none", false, false, false},
@@ -47,9 +47,9 @@ func TestValidateCodec(t *testing.T) {
 		{"ome-tiff", "none", false, false, false},
 		{"cog-wsi", "lzw", false, false, false},
 		{"cog-wsi", "none", false, false, false},
-		{"svs", "lzw", false, true, false},
-		{"svs", "lzw", true, false, true},
+		{"svs", "lzw", false, false, false},
 		{"svs", "none", false, true, false},
+		{"svs", "none", true, false, true},
 		{"svs", "deflate", false, true, false},
 		{"svs", "deflate", true, false, true},
 		{"dicom", "lzw", true, true, false},
@@ -68,18 +68,17 @@ func TestValidateCodec(t *testing.T) {
 	}
 }
 
-// TestSVSLosslessGateExplainsAperioTIFF: the svs gate for lzw/none names the
-// real reason (Aperio TIFF, not SVS), not "not readable" (wsitools#18).
-func TestSVSLosslessGateExplainsAperioTIFF(t *testing.T) {
-	for _, c := range []string{"lzw", "none"} {
-		_, err := validateCodec("svs", c, false)
-		if err == nil || !strings.Contains(err.Error(), "Aperio TIFF") || strings.Contains(err.Error(), "not readable") {
-			t.Errorf("svs/%s error = %v, want the Aperio TIFF reason", c, err)
-		}
-		warn, err := validateCodec("svs", c, true)
-		if err != nil || !strings.Contains(warn, "Aperio TIFF") {
-			t.Errorf("svs/%s allowed: warn %q, err %v", c, warn, err)
-		}
+// TestSVSUncompressedGateCitesSpec: the svs gate for uncompressed names the
+// real reason (outside Aperio's SVS codec list), not "not readable", since our
+// reader does open it (wsitools#18).
+func TestSVSUncompressedGateCitesSpec(t *testing.T) {
+	_, err := validateCodec("svs", "none", false)
+	if err == nil || !strings.Contains(err.Error(), "SVS spec") || strings.Contains(err.Error(), "not readable") {
+		t.Errorf("svs/none error = %v, want the SVS spec reason", err)
+	}
+	warn, err := validateCodec("svs", "none", true)
+	if err != nil || !strings.Contains(warn, "SVS spec") {
+		t.Errorf("svs/none allowed: warn %q, err %v", warn, err)
 	}
 	if _, err := validateCodec("svs", "deflate", false); err == nil || !strings.Contains(err.Error(), "not readable") {
 		t.Errorf("svs/deflate error = %v, want not readable", err)

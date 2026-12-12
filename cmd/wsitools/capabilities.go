@@ -29,14 +29,14 @@ func containerCapabilities(container string) containerCaps {
 			conformant: []string{"jpeg", "jpeg2000", "htj2k", "avif", "webp", "jpegxl", "lzw", "deflate", "none"},
 		}
 	case "svs":
-		// SVS tiles are JPEG or JPEG 2000. ImageScope writes LZW and uncompressed
-		// only through its TIFF export (an "Aperio TIFF": Aperio header, .tif),
-		// never as SVS, so they are gated here even though readers open them;
-		// --allow-nonconformant writes that Aperio TIFF. Deflate is not an Aperio
-		// codec at all and our SVS reader does not decode it. (wsitools#18)
+		// Aperio's SVS spec ("Digital Slides and Third-Party Data Interchange",
+		// docs/, p. 14): SVS images "may be compressed with LZW (lossless)
+		// compression, or with JPEG or JPEG2000". Uncompressed appears there only
+		// for plain TIFF, and Deflate not at all (our SVS reader can't decode
+		// it), so both are gated. (wsitools#18)
 		return containerCaps{
-			conformant:    []string{"jpeg", "jpeg2000"},
-			nonconformant: []string{"htj2k", "avif", "webp", "jpegxl", "lzw", "none", "deflate"},
+			conformant:    []string{"jpeg", "jpeg2000", "lzw"},
+			nonconformant: []string{"htj2k", "avif", "webp", "jpegxl", "none", "deflate"},
 		}
 	case "ome-tiff":
 		// OME-TIFF allows LZW, Deflate (zlib) and uncompressed planes.
@@ -76,25 +76,25 @@ func containerCapabilities(container string) containerCaps {
 	}
 }
 
-// aperioTIFFCodec reports whether codec is one Aperio writes only as an
-// Aperio TIFF (ImageScope's TIFF export), not as SVS.
-func aperioTIFFCodec(container, codec string) bool {
-	return container == "svs" && (codec == "lzw" || codec == "none")
+// svsSpecCodecGap reports a codec our reader can open in an SVS but that
+// Aperio's SVS spec does not list (SVS codecs: LZW, JPEG, JPEG 2000).
+func svsSpecCodecGap(container, codec string) bool {
+	return container == "svs" && codec == "none"
 }
 
 // nonconformantReason says why codec is non-conformant for container, for an
 // error message.
 func nonconformantReason(container, codec string) string {
-	if aperioTIFFCodec(container, codec) {
-		return "Aperio writes " + codec + " slides as Aperio TIFF, not SVS; use --to tiff for a lossless TIFF"
+	if svsSpecCodecGap(container, codec) {
+		return "Aperio's SVS spec allows only LZW, JPEG and JPEG 2000; use --to tiff, or --codec lzw for a lossless SVS"
 	}
 	return "not readable as " + container
 }
 
 // nonconformantWarning describes what --allow-nonconformant writes.
 func nonconformantWarning(container, codec string) string {
-	if aperioTIFFCodec(container, codec) {
-		return "this writes an Aperio TIFF (Aperio header, " + codec + " tiles), as ImageScope's TIFF export does, not an SVS"
+	if svsSpecCodecGap(container, codec) {
+		return "uncompressed tiles are outside Aperio's SVS spec (LZW, JPEG, JPEG 2000); readers may still open the file"
 	}
 	return "the bytes are valid but this tool's reader cannot open them as " + container
 }
