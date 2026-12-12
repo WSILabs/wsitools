@@ -208,10 +208,12 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	}
 	// crop only crops — it preserves the source codec (to change codec, use
 	// convert). When the source codec has a wsitools encoder (jpeg/jpeg2000/…),
-	// re-encode in the SAME codec; only fall back to the jpeg default when it has
-	// none (LZW / uncompressed / Deflate ImageScope exports).
+	// re-encode in the SAME codec. A lossless source (LZW / uncompressed /
+	// Deflate) stays lossless only where the target's emitter can write it
+	// (tiff/ome-tiff/cog-wsi, #18); otherwise fall back to the jpeg default.
 	if codecName == "" {
-		if c, cerr := reencodeCodecFor(source.CompressionOf(srcL0.Compression), ""); cerr == nil {
+		if c, cerr := reencodeCodecFor(source.CompressionOf(srcL0.Compression), ""); cerr == nil &&
+			(!isLosslessTIFFCodec(c) || transformKeepsLossless(target)) {
 			codecName = c
 		}
 	}

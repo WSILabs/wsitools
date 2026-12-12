@@ -13,6 +13,9 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   unless re-encoded lossy. LZW and uncompressed are conformant for svs (Aperio/
   ImageScope write both); Deflate (`--quality level=1..9`) is for tiff, ome-tiff
   and cog-wsi. DICOM still needs `--codec` for these sources.
+  `downsample`, `crop` and `--factor` keep such a source lossless (in its own
+  codec) for tiff, ome-tiff and cog-wsi; SVS and DICOM outputs re-encode to JPEG
+  as before.
 
 ## [0.27.3] - 2026-12-12
 

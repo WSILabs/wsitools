@@ -112,7 +112,7 @@ func runConvertFactor(cmd *cobra.Command, input, target string, start time.Time)
 	// codec (jpeg/jpeg2000) rather than forcing jpeg.
 	cn := cvCodec
 	if cn == "" {
-		cn = preservedSourceCodec(input)
+		cn = preservedSourceCodec(input, target)
 	}
 	var knobs map[string]string
 	if cvQuality == "" {

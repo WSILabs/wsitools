@@ -109,10 +109,11 @@ func withSourceQualityFloor(knobs map[string]string, slide *wsireader.Slide) map
 // preservedSourceCodec returns the source's own codec name when it has a
 // wsitools encoder, so a single-axis transform (downsample / --factor / crop,
 // which don't expose --codec) keeps the source codec instead of forcing JPEG.
-// Falls back to "jpeg" for source codecs with no encoder (LZW / uncompressed /
-// Deflate). Opening errors also fall back to "jpeg" (the caller re-opens and
-// surfaces a real error).
-func preservedSourceCodec(input string) string {
+// Falls back to "jpeg" for source codecs with no encoder, and for a lossless
+// source (LZW / uncompressed / Deflate) whose target's transform emitter can't
+// write it (see transformKeepsLossless). Opening errors also fall back to "jpeg"
+// (the caller re-opens and surfaces a real error).
+func preservedSourceCodec(input, target string) string {
 	src, err := source.Open(input)
 	if err != nil {
 		return "jpeg"
@@ -122,9 +123,30 @@ func preservedSourceCodec(input string) string {
 		return "jpeg"
 	}
 	if c, err := reencodeCodecFor(src.Levels()[0].Compression(), ""); err == nil {
+		if isLosslessTIFFCodec(c) && !transformKeepsLossless(target) {
+			return "jpeg"
+		}
 		return c
 	}
 	return "jpeg"
+}
+
+// isLosslessTIFFCodec reports whether c is one of the lossless TIFF tile codecs
+// (wsitools#18).
+func isLosslessTIFFCodec(c string) bool {
+	return c == "lzw" || c == "deflate" || c == "none"
+}
+
+// transformKeepsLossless reports whether the crop/downsample/--factor emitter
+// for target can write a lossless TIFF codec. The TIFF-family emitters take any
+// encoder; the SVS emitters write jpeg/jpeg2000 only, and DICOM's derived
+// pyramid is JPEG, so those keep the pre-#18 jpeg default.
+func transformKeepsLossless(target string) bool {
+	switch target {
+	case "tiff", "ome-tiff", "cog-wsi":
+		return true
+	}
+	return false
 }
 
 // sourceJPEGSubsampling returns the chroma-subsampling knob ("444"/"422"/"440"/
