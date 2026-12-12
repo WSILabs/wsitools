@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -321,6 +322,8 @@ func TestConvertDZICtxCancel(t *testing.T) {
 	}
 
 	cmd := exec.Command(findBinary(t), "convert", "--to", "dzi", "-o", out, in)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -332,13 +335,17 @@ func TestConvertDZICtxCancel(t *testing.T) {
 	var killed atomic.Bool
 	killTimer := time.AfterFunc(30*time.Second, func() {
 		killed.Store(true)
+		// SIGQUIT first: the Go runtime dumps every goroutine to stderr, which
+		// shows where the cancel is stuck.
+		_ = cmd.Process.Signal(syscall.SIGQUIT)
+		time.Sleep(3 * time.Second)
 		_ = cmd.Process.Kill()
 	})
 	waitErr := cmd.Wait()
 	exited := time.Now()
 	killTimer.Stop()
 	if killed.Load() {
-		t.Fatalf("convert did not terminate within 30s of SIGINT (wsitools#25: cancellation not honored)")
+		t.Fatalf("convert did not terminate within 30s of SIGINT (wsitools#25: cancellation not honored); stderr:\n%s", stderr.String())
 	}
 	if waitErr == nil {
 		t.Fatalf("convert exited 0: it ran to completion instead of being cancelled")
