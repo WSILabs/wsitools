@@ -71,7 +71,7 @@ func TestDICOMReadSmoke(t *testing.T) {
 		if err != nil {
 			t.Fatalf("hash pixel: %v\n%s", err, o)
 		}
-		if !strings.Contains(string(o), "sha256-pixel:") {
+		if !strings.Contains(string(o), "sha256-pixel-v2:") {
 			t.Errorf("hash --mode pixel output missing sha256-pixel digest:\n%s", o)
 		}
 	})

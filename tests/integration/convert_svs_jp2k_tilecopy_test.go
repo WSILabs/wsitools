@@ -63,7 +63,7 @@ func pixelHash(t *testing.T, bin, path string) string {
 	if err != nil {
 		t.Fatalf("hash %s: %v\n%s", path, err, b)
 	}
-	// Output form: "sha256-pixel:<hex>  <path>" — take the first field (the hash),
+	// Output form: "sha256-pixel-v2:<hex>  <path>" — take the first field (the hash),
 	// not the trailing path (which differs between the two files).
 	fields := strings.Fields(string(b))
 	if len(fields) == 0 {

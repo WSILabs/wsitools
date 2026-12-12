@@ -4,6 +4,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **`hash --mode pixel` hashes the visible image only** (wsitools#68). It hashed
+  whole decoded tiles in tile order, edge-tile padding included, so slides with
+  identical pixels could hash differently (a lossless re-encode, or another
+  tile size). It now hashes L0 as tight RGB rows, top to bottom. The digests
+  change, so the prefix is now `sha256-pixel-v2:` (and `--json` adds a `prefix`
+  field); `sha256-pixel:` digests from earlier versions aren't comparable.
+
 ## [0.28.0] - 2026-12-12
 
 ### Added
