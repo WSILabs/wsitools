@@ -26,16 +26,21 @@ func containerCapabilities(container string) containerCaps {
 		// through our own reader (jpegxl decode fixed in opentile-go v0.60.2 /
 		// #107), so none are gated. (wsitools#24)
 		return containerCaps{
-			conformant: []string{"jpeg", "jpeg2000", "htj2k", "avif", "webp", "jpegxl"},
+			conformant: []string{"jpeg", "jpeg2000", "htj2k", "avif", "webp", "jpegxl", "lzw", "deflate", "none"},
 		}
 	case "svs":
+		// Aperio tiles are JPEG or JPEG 2000; ImageScope also exports LZW and
+		// uncompressed Aperio files (the 590_crop fixtures), which our reader and
+		// OpenSlide (via libtiff) read as SVS. Deflate is not an Aperio codec and
+		// our SVS reader does not decode it. (wsitools#18)
 		return containerCaps{
-			conformant:    []string{"jpeg", "jpeg2000"},
-			nonconformant: []string{"htj2k", "avif", "webp", "jpegxl"},
+			conformant:    []string{"jpeg", "jpeg2000", "lzw", "none"},
+			nonconformant: []string{"htj2k", "avif", "webp", "jpegxl", "deflate"},
 		}
 	case "ome-tiff":
+		// OME-TIFF allows LZW, Deflate (zlib) and uncompressed planes.
 		return containerCaps{
-			conformant:    []string{"jpeg", "jpeg2000"},
+			conformant:    []string{"jpeg", "jpeg2000", "lzw", "deflate", "none"},
 			nonconformant: []string{"htj2k", "avif", "webp", "jpegxl"},
 		}
 	case "cog-wsi":
@@ -43,7 +48,7 @@ func containerCapabilities(container string) containerCaps {
 		// round-trips through our reader and is conformant — it was gated only on
 		// that decoder bug (wsitools#24), not on any container limitation.
 		return containerCaps{
-			conformant: []string{"jpeg", "jpeg2000", "htj2k", "avif", "webp", "jpegxl"},
+			conformant: []string{"jpeg", "jpeg2000", "htj2k", "avif", "webp", "jpegxl", "lzw", "deflate", "none"},
 		}
 	case "dicom":
 		return containerCaps{

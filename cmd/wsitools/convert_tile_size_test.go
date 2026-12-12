@@ -34,7 +34,18 @@ func TestReencodeCodecFor(t *testing.T) {
 	if name, err := reencodeCodecFor(source.CompressionJPEG, ""); err != nil || name != "jpeg" {
 		t.Errorf("jpeg source: got (%q,%v), want (jpeg,nil)", name, err)
 	}
-	if _, err := reencodeCodecFor(source.CompressionLZW, ""); err == nil {
-		t.Error("LZW source, no --codec: expected error, got nil")
+	// Lossless sources keep their codec (wsitools#18).
+	for c, want := range map[source.Compression]string{
+		source.CompressionLZW:     "lzw",
+		source.CompressionDeflate: "deflate",
+		source.CompressionNone:    "none",
+	} {
+		if name, err := reencodeCodecFor(c, ""); err != nil || name != want {
+			t.Errorf("%v source, no --codec: got (%q,%v), want (%s,nil)", c, name, err, want)
+		}
+	}
+	// A source codec with no encoder still needs an explicit --codec.
+	if _, err := reencodeCodecFor(source.CompressionIrisProprietary, ""); err == nil {
+		t.Error("iris source, no --codec: expected error, got nil")
 	}
 }

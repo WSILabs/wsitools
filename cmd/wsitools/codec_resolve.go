@@ -16,8 +16,10 @@ func codecDefaultKnobs(codec string) map[string]string {
 	switch codec {
 	case "jpegxl":
 		return map[string]string{"distance": "1.0"}
-	case "png":
+	case "png", "lzw", "none":
 		return map[string]string{}
+	case "deflate":
+		return map[string]string{} // zlib default level; --quality level=1..9
 	default: // jpeg, jpeg2000, htj2k, avif, webp, and unknown
 		return map[string]string{"q": "85"}
 	}

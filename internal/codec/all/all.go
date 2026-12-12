@@ -9,6 +9,9 @@
 package all
 
 import (
+	_ "github.com/wsilabs/wsitools/internal/codec/deflate"
 	_ "github.com/wsilabs/wsitools/internal/codec/jpeg"
+	_ "github.com/wsilabs/wsitools/internal/codec/lzw"
+	_ "github.com/wsilabs/wsitools/internal/codec/none"
 	_ "github.com/wsilabs/wsitools/internal/codec/png"
 )
