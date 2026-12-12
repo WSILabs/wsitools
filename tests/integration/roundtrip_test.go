@@ -98,8 +98,9 @@ const allSame = "label:same,overview:same,thumbnail:same"
 // rtExpected is the enforced outcome table.
 //
 // Notes on the rejects: HTJ2K isn't readable as SVS or OME-TIFF (refused by
-// design); an LZW or uncompressed source needs --codec for svs/tiff/ome-tiff/
-// dicom (no LZW encoder yet, #18), while cog-wsi tile-copies them.
+// design); an LZW or uncompressed source re-encodes losslessly in its own
+// codec for svs/tiff/ome-tiff (#18) and tile-copies to cog-wsi, but DICOM has
+// no LZW transfer syntax, so it needs --codec there.
 var rtExpected = map[rtKey]rtExpect{
 	{"svs/CMU-1-Small-Region.svs", "svs"}:      {L0: rtCopy, Assoc: allSame},
 	{"svs/CMU-1-Small-Region.svs", "tiff"}:     {L0: rtCopy, Assoc: allSame},
@@ -119,15 +120,15 @@ var rtExpected = map[rtKey]rtExpect{
 	{"svs/590_crop_jp2k_imagescope.svs", "cog-wsi"}:  {L0: rtCopy, Assoc: allSame},
 	{"svs/590_crop_jp2k_imagescope.svs", "dicom"}:    {L0: rtCopy, Assoc: allSame},
 
-	{"svs/590_crop_lzw_imagescope.tif", "svs"}:      {L0: rtReject},
-	{"svs/590_crop_lzw_imagescope.tif", "tiff"}:     {L0: rtReject},
-	{"svs/590_crop_lzw_imagescope.tif", "ome-tiff"}: {L0: rtReject},
+	{"svs/590_crop_lzw_imagescope.tif", "svs"}:      {L0: rtCopy, Assoc: allSame},
+	{"svs/590_crop_lzw_imagescope.tif", "tiff"}:     {L0: rtCopy, Assoc: allSame},
+	{"svs/590_crop_lzw_imagescope.tif", "ome-tiff"}: {L0: rtCopy, Assoc: allSame},
 	{"svs/590_crop_lzw_imagescope.tif", "cog-wsi"}:  {L0: rtCopy, Assoc: allSame},
 	{"svs/590_crop_lzw_imagescope.tif", "dicom"}:    {L0: rtReject},
 
-	{"svs/590_crop_none_imagescope.tif", "svs"}:      {L0: rtReject},
-	{"svs/590_crop_none_imagescope.tif", "tiff"}:     {L0: rtReject},
-	{"svs/590_crop_none_imagescope.tif", "ome-tiff"}: {L0: rtReject},
+	{"svs/590_crop_none_imagescope.tif", "svs"}:      {L0: rtCopy, Assoc: allSame},
+	{"svs/590_crop_none_imagescope.tif", "tiff"}:     {L0: rtCopy, Assoc: allSame},
+	{"svs/590_crop_none_imagescope.tif", "ome-tiff"}: {L0: rtCopy, Assoc: allSame},
 	{"svs/590_crop_none_imagescope.tif", "cog-wsi"}:  {L0: rtCopy, Assoc: allSame},
 	{"svs/590_crop_none_imagescope.tif", "dicom"}:    {L0: rtReject},
 

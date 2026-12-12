@@ -184,9 +184,14 @@ wsitools label rotate 270 -o out_dir/ dicom_series/
 ### `convert --to <container>`
 Re-container or re-encode a slide into another format. With no `--codec`, tiles
 are copied verbatim (lossless tile-copy) where the source and target codecs
-match; with `--codec {jpeg, jpeg2000, jpegxl, avif, webp, htj2k}` the pyramid is
-re-encoded (JPEG 2000 lossless via `--quality reversible=true`). Conversion is
-streaming — no full-resolution raster is held in memory.
+match; with `--codec {jpeg, jpeg2000, jpegxl, avif, webp, htj2k, lzw, deflate, none}` the pyramid is
+re-encoded (JPEG 2000 lossless via `--quality reversible=true`). The lossless
+TIFF codecs `--codec lzw|deflate|none` (Deflate takes `--quality level=1..9`)
+write to tiff, ome-tiff and cog-wsi (lzw and none also to svs, as Aperio
+ImageScope does); an LZW, Deflate or uncompressed source
+re-encodes losslessly in its own codec when the tiles can't be copied (e.g.
+`--tile-size`, or tiff/ome-tiff, which don't carry a source's Predictor).
+Conversion is streaming — no full-resolution raster is held in memory.
 
 ```sh
 wsitools convert --to cog-wsi  -o slide.cog.tiff slide.svs   # lossless tile-copy

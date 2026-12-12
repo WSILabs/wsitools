@@ -33,6 +33,23 @@ func TestValidateCodec(t *testing.T) {
 		{"dzi", "avif", false, true, false},
 		{"dzi", "avif", true, true, false},
 		{"szi", "jpeg2000", true, true, false},
+		// lossless TIFF codecs (wsitools#18): conformant for tiff / ome-tiff /
+		// cog-wsi; svs takes lzw and none (Aperio/ImageScope variants) but gates
+		// deflate; unsupported for dicom and dzi.
+		{"tiff", "lzw", false, false, false},
+		{"tiff", "deflate", false, false, false},
+		{"tiff", "none", false, false, false},
+		{"ome-tiff", "lzw", false, false, false},
+		{"ome-tiff", "deflate", false, false, false},
+		{"ome-tiff", "none", false, false, false},
+		{"cog-wsi", "lzw", false, false, false},
+		{"cog-wsi", "none", false, false, false},
+		{"svs", "lzw", false, false, false},
+		{"svs", "none", false, false, false},
+		{"svs", "deflate", false, true, false},
+		{"svs", "deflate", true, false, true},
+		{"dicom", "lzw", true, true, false},
+		{"dzi", "none", true, true, false},
 	}
 	for _, c := range cases {
 		t.Run(c.container+"/"+c.codec, func(t *testing.T) {

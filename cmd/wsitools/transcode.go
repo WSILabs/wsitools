@@ -27,7 +27,7 @@ Examples:
 }
 
 func init() {
-	transcodeCmd.Flags().StringVar(&cvCodec, "codec", "", "output tile codec (jpeg|jpeg2000|jpegxl|avif|webp|htj2k) (required)")
+	transcodeCmd.Flags().StringVar(&cvCodec, "codec", "", "output tile codec (jpeg|jpeg2000|jpegxl|avif|webp|htj2k|lzw|deflate|none) (required)")
 	transcodeCmd.Flags().StringVar(&cvQuality, "quality", "", "codec quality (codec-specific; comma-separated k=v knobs)")
 	transcodeCmd.Flags().StringVarP(&cvOutput, "output", "o", "", "output file path (required)")
 	transcodeCmd.Flags().IntVar(&cvWorkers, "workers", 0, "pipeline workers (0 = GOMAXPROCS)")
