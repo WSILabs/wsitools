@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.27.3] - 2026-12-12
+
 ### Fixed
 
 - **Ctrl-C stops `convert --to dzi` promptly on NDPI** (via wsireader v0.71.0;
