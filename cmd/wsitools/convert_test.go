@@ -105,7 +105,7 @@ func pixelHash(t *testing.T, path string) string {
 	if err != nil {
 		t.Fatalf("hash: %v", err)
 	}
-	// Output: "sha256-pixel:<hex> <path>"; strip the trailing path.
+	// Output: "sha256-pixel-v2:<hex> <path>"; strip the trailing path.
 	return strings.SplitN(strings.TrimSpace(string(b)), " ", 2)[0]
 }
 

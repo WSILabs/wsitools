@@ -36,10 +36,10 @@ func TestDICOMConvertCogWSIFidelity(t *testing.T) {
 	}
 }
 
-// pixelDigest extracts the sha256-pixel:<hex> token from a hash line.
+// pixelDigest extracts the sha256-pixel-v2:<hex> token from a hash line.
 func pixelDigest(out []byte) string {
 	for _, f := range strings.Fields(string(out)) {
-		if strings.HasPrefix(f, "sha256-pixel:") {
+		if strings.HasPrefix(f, "sha256-pixel-v2:") {
 			return f
 		}
 	}

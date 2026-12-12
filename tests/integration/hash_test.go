@@ -51,8 +51,8 @@ func TestHash_PixelMode_Deterministic(t *testing.T) {
 		t.Errorf("pixel hash not deterministic across runs:\nrun 1: %s\nrun 2: %s",
 			out1, out2)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(string(out1)), "sha256-pixel:") {
-		t.Errorf("expected sha256-pixel: prefix, got: %q", out1)
+	if !strings.HasPrefix(strings.TrimSpace(string(out1)), "sha256-pixel-v2:") {
+		t.Errorf("expected sha256-pixel-v2: prefix, got: %q", out1)
 	}
 }
 
@@ -94,4 +94,30 @@ func computeFileHash(t *testing.T, path string) string {
 		t.Fatalf("hash file: %v", err)
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// TestHash_PixelEqualsVisibleImage (wsitools#68): hash --mode pixel is the
+// SHA-256 of the visible L0 image as tight rows, top to bottom, so it must equal
+// the round-trip matrix's whole-L0 region-decode pin for every fixture,
+// whatever the format, tile size or edge-tile padding.
+func TestHash_PixelEqualsVisibleImage(t *testing.T) {
+	root := testdir(t)
+	bin := buildOnce(t)
+	for rel, want := range rtSourcePixels {
+		rel, want := rel, want
+		t.Run(rel, func(t *testing.T) {
+			p := filepath.Join(root, filepath.FromSlash(rel))
+			if _, err := os.Stat(p); err != nil {
+				t.Skipf("fixture absent: %v", err)
+			}
+			out, err := exec.Command(bin, "hash", "--mode", "pixel", p).Output()
+			if err != nil {
+				t.Fatalf("hash --mode pixel: %v", err)
+			}
+			got := strings.TrimPrefix(strings.Fields(string(out))[0], "sha256-pixel-v2:")
+			if got != want {
+				t.Errorf("hash --mode pixel = %s, want the visible-L0 hash %s", got, want)
+			}
+		})
+	}
 }

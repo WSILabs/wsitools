@@ -126,8 +126,8 @@ func TestStrippedFormatsHashPixel(t *testing.T) {
 				t.Fatalf("hash %s: %v\n%s", c.rel, err, out)
 			}
 			text := string(out)
-			if !strings.Contains(text, "sha256-pixel:") {
-				t.Errorf("hash %s: output missing 'sha256-pixel:':\n%s", c.rel, text)
+			if !strings.Contains(text, "sha256-pixel-v2:") {
+				t.Errorf("hash %s: output missing 'sha256-pixel-v2:':\n%s", c.rel, text)
 			}
 		})
 	}

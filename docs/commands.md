@@ -63,9 +63,12 @@ wsitools extract --type macro --format jpeg -o macro.jpg slide.svs
 Content hash for cache identity / dedup.
 
 - `--mode file` (default) — SHA-256 of the file bytes (`sha256sum`-equivalent).
-- `--mode pixel` — decodes L0 tiles to RGB in raster order and hashes that, so
-  the hash is stable across re-encode. Use this for DICOM (file-mode is
-  undefined for a multi-file series).
+- `--mode pixel` — decodes L0 to RGB and hashes the visible image as tight rows,
+  top to bottom (no edge-tile padding), printed as `sha256-pixel-v2:`. Slides with
+  the same L0 pixels hash the same whatever their format, codec or tile size, so
+  a lossless conversion keeps its hash. Use this for DICOM (file-mode is
+  undefined for a multi-file series). Before 0.28.1 the prefix was
+  `sha256-pixel:` (whole tiles in tile order); those digests aren't comparable.
 
 ```sh
 wsitools hash slide.svs
