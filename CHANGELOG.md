@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-12
+
 ### Added
 
 - **Lossless TIFF tile encoders: `--codec lzw|deflate|none`** (wsitools#18),
