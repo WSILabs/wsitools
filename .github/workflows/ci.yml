@@ -110,7 +110,6 @@ jobs:
           go build -o bin/wsitools ./cmd/wsitools
           go test -tags integration ./cmd/wsitools/ -count=1 -timeout 30m
 
-
       # DICOM conformance gate: convert fixtures (JPEG / JPEG 2000 / HTJ2K +
       # the A4b LZW→JPEG re-encode) to WSM and validate every emitted instance
       # with David Clunie's dciodvfy (dicom3tools). dciodvfy exits non-zero only
