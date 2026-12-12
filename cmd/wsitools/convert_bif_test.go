@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 )
 
 // TestConvertToBIF: a JPEG-tiled SVS converts to a BIF that re-detects as bif
@@ -93,8 +97,12 @@ func mustInfo(t *testing.T, bin, path string) []byte {
 }
 
 // TestConvertToBIFOpentileRoundTrip: a verbatim SVS→BIF conversion reads back
-// through opentile (wsitools' own reader) with an identical pixel hash — i.e.
-// opentile places the row-major BIF tiles correctly (wsireader #57, v0.45.3).
+// through wsireader with the source's pixels in the source's region — i.e. the
+// reader places the row-major BIF tiles correctly (wsireader #57, v0.45.3).
+//
+// Not a `hash --mode pixel` comparison: the BIF writer pads L0's declared size
+// to whole tiles (as Roche does), so the BIF's visible image is larger than the
+// source's and its pixel hash differs by design (wsitools#68).
 func TestConvertToBIFOpentileRoundTrip(t *testing.T) {
 	bin := strippedBinary(t)
 	src := filepath.Join(testDir(t), "svs", "CMU-1-Small-Region.svs")
@@ -105,13 +113,31 @@ func TestConvertToBIFOpentileRoundTrip(t *testing.T) {
 	if o, err := runBin(bin, "convert", "--to", "bif", "-f", "-o", out, src); err != nil {
 		t.Fatalf("convert --to bif: %v\n%s", err, o)
 	}
-	digest := func(p string) string {
-		o, _ := runBin(bin, "hash", "--mode", "pixel", p)
-		return pixelDigest(o)
+	region := func(p string, size wsireader.Size) []byte {
+		t.Helper()
+		s, err := wsireader.OpenFile(p)
+		if err != nil {
+			t.Fatalf("open %s: %v", p, err)
+		}
+		defer s.Close()
+		img, err := s.Levels()[0].ReadRegion(wsireader.Region{Size: size}, wsireader.WithFormat(decoder.PixelFormatRGB))
+		if err != nil {
+			t.Fatalf("read %s: %v", p, err)
+		}
+		var b bytes.Buffer
+		for y := 0; y < img.Height; y++ {
+			b.Write(img.Pix[y*img.Stride : y*img.Stride+img.Width*3])
+		}
+		return b.Bytes()
 	}
-	ds, db := digest(src), digest(out)
-	if ds == "" || ds != db {
-		t.Errorf("opentile read of BIF != source pixels:\n src=%s\n bif=%s", ds, db)
+	ss, err := wsireader.OpenFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := ss.Levels()[0].Size
+	ss.Close()
+	if !bytes.Equal(region(src, size), region(out, size)) {
+		t.Errorf("wsireader read of the BIF's %v source region != source pixels", size)
 	}
 }
 
