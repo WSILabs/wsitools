@@ -34,6 +34,27 @@ All targets except `dzi`, `szi`, and `bif` also accept `--factor N` /
 `--target-mag M` to downsample during conversion (scaling MPP ×N /
 magnification ÷N).
 
+## SVS codecs
+
+Aperio's *Digital Slides and Third-Party Data Interchange*
+([PDF](Aperio_Digital_Slides_and_Third-party_data_interchange.pdf), "The Aperio
+SVS File Format", p. 14) defines SVS as tiled TIFF/BigTIFF whose images "may be
+compressed with LZW (lossless) compression, or with JPEG or JPEG2000 (lossy)
+compression (JPEG2000 compression is preferred)". wsitools follows that list:
+
+| codec | `--to svs` |
+| --- | --- |
+| `jpeg`, `jpeg2000` | conformant |
+| `lzw` | conformant (lossless; Aperio notes LZW's 2–3× ratio runs into TIFF's 4 GB limit on large scans, hence BigTIFF) |
+| `none` | gated: the spec lists uncompressed only for plain TIFF; `--allow-nonconformant` writes it |
+| `deflate`, `htj2k`, `avif`, `webp`, `jpegxl` | gated: not SVS codecs, and the SVS reader can't decode them |
+
+The format is set by the Aperio ImageDescription, not the extension: ImageScope's
+LZW and uncompressed exports are `.tif` files with an Aperio header, which
+wsireader and OpenSlide read as SVS. The SVS `crop` / `downsample` / `--factor`
+emitters write JPEG or JPEG 2000 only, so an LZW source re-encodes to JPEG there
+unless the target is tiff, ome-tiff or cog-wsi.
+
 ## Footnotes
 
 **¹ `extract`** — works when the slide carries that associated image

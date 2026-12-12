@@ -81,8 +81,9 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 		if verr != nil {
 			// The codec was defaulted from the source, not typed — phrase the error
 			// accordingly (validateCodec's message assumes an explicit --codec).
-			return fmt.Errorf("source codec %s is non-conformant for --to %s (the output would not be readable); "+
-				"pass --allow-nonconformant to write it verbatim, or --codec jpeg to re-encode", codecName, target)
+			return fmt.Errorf("source codec %s is non-conformant for --to %s (%s); "+
+				"pass --allow-nonconformant to write it anyway, or --codec jpeg to re-encode",
+				codecName, target, nonconformantReason(target, codecName))
 		}
 		if warn != "" {
 			fmt.Fprintln(os.Stderr, "warning:", warn)
