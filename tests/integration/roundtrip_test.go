@@ -88,7 +88,7 @@ var rtSourcePixels = map[string]string{
 	"ome-tiff/CMU-1-Small-Region.ome.tiff":    "0f88f63efc00700c336792997f8c49b0029795cf461d311343296682fac152bf",
 	"svs/590_crop_jp2k_imagescope.svs":        "0ec92a1b9659a6f4f8433349b8e30a8336ff9dc120c9ed0c481a4c2d9269c48c",
 	"svs/590_crop_jpeg70_imagescope.svs":      "8d82702db6ae52246a2a1c6223fda2865a2713f6c9b2f9296bc43fb9ff864666",
-	"svs/590_crop_lzw_imagescope.tif":         "2fac2a34a6a311a1087cf56ff6dfab81ea2a599841e01a9afd744df18a1a4d6e",
+	"svs/590_crop_lzw_imagescope.tif":         "213747ebd07c82e50beac895022ddd6ce88b9c7a2824b9b03eab7a91b17a93d6",
 	"svs/590_crop_none_imagescope.tif":        "7574bc373245b9d7117d6ed96d4db87410e30838b4ea619760660eb2e2b91602",
 	"svs/CMU-1-Small-Region.svs":              "0f88f63efc00700c336792997f8c49b0029795cf461d311343296682fac152bf",
 }

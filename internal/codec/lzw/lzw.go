@@ -4,7 +4,9 @@
 // TIFF readers cannot decode: TIFF LZW is MSB-first and widens its code one
 // code early ("early change"). This encoder emits the libtiff dialect: Clear
 // first, codes 9..12 bits wide, a Clear before the table reaches 4094, and EOI.
-// No Predictor is applied (tiled levels carry no Predictor tag).
+// Rows are horizontally differenced first (TIFF Predictor 2, the default, as
+// ImageScope and libtiff tooling write; ~13-35% smaller on H&E fixtures);
+// --quality predictor=1 turns that off. wsitools#67.
 package lzw
 
 import (
@@ -22,11 +24,16 @@ type Factory struct{}
 
 func (Factory) Name() string { return "lzw" }
 
-func (Factory) NewEncoder(_ codec.LevelGeometry, _ codec.Quality) (codec.Encoder, error) {
-	return &Encoder{}, nil
+// NewEncoder accepts an optional "predictor" knob: 2 (default) or 1.
+func (Factory) NewEncoder(_ codec.LevelGeometry, q codec.Quality) (codec.Encoder, error) {
+	pred, err := codec.ParsePredictorKnob(q, "lzw")
+	if err != nil {
+		return nil, err
+	}
+	return &Encoder{predictor: pred}, nil
 }
 
-type Encoder struct{}
+type Encoder struct{ predictor uint16 }
 
 func (e *Encoder) LevelHeader() []byte { return nil }
 
@@ -35,8 +42,14 @@ func (e *Encoder) EncodeTile(rgb []byte, w, h int, dst []byte) ([]byte, error) {
 	if len(rgb) < n {
 		return nil, fmt.Errorf("codec/lzw: rgb buffer too small (have %d, need %d)", len(rgb), n)
 	}
+	if e.predictor == codec.PredictorHorizontal {
+		return Encode(dst[:0], codec.HorizontalDifference(nil, rgb, w, h, 3)), nil
+	}
 	return Encode(dst[:0], rgb[:n]), nil
 }
+
+// TIFFPredictor is the Predictor (tag 317) the level must carry.
+func (e *Encoder) TIFFPredictor() uint16 { return e.predictor }
 
 func (e *Encoder) TIFFCompressionTag() uint16 { return TIFFCompressionLZW }
 func (e *Encoder) TIFFPhotometric() uint16    { return codec.PhotometricRGB }

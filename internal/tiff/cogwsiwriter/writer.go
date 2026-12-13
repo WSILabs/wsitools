@@ -45,6 +45,9 @@ type LevelSpec struct {
 	SamplesPerPixel         uint16
 	JPEGTables              []byte
 	IsL0                    bool
+	// Predictor is TIFF tag 317, emitted only when > 1 (2 = horizontal
+	// differencing in the tile bytes).
+	Predictor uint16
 }
 
 // LevelHandle is the per-level tile sink.
@@ -246,6 +249,7 @@ func (w *Writer) Close() error {
 			GridX:          lv.gridX,
 			TileGeometry:   tileGeom{TileW: lv.spec.TileWidth, TileH: lv.spec.TileHeight, ImgW: lv.spec.ImageWidth, ImgH: lv.spec.ImageHeight},
 			Compression:    lv.spec.Compression,
+			Predictor:      lv.spec.Predictor,
 			JPEGTables:     lv.spec.JPEGTables,
 			IsL0:           i == 0,
 			L0MetaExternal: l0MetaExternal,
@@ -505,6 +509,9 @@ func populateLevelIFD(b *tiff.EntryBuilder, spec LevelSpec, tileOffsets []uint64
 		byteCounts[i] = e.Length
 	}
 	b.AddLong(325 /*TileByteCounts*/, byteCounts)
+	if spec.Predictor > 1 {
+		b.AddShort(tiff.TagPredictor, []uint16{spec.Predictor})
+	}
 	if spec.JPEGTables != nil {
 		b.AddBytes(347 /*JPEGTables*/, spec.JPEGTables)
 	}

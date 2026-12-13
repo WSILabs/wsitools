@@ -1075,7 +1075,7 @@ func buildEnginePyramidCOGWSI(ctx context.Context, slide *wsireader.Slide, w *co
 		h, err := w.AddLevel(cogwsiwriter.LevelSpec{
 			ImageWidth: uint32(emitted[e].Width), ImageHeight: uint32(emitted[e].Height),
 			TileWidth: uint32(outTile), TileHeight: uint32(outTile),
-			Compression: enc.TIFFCompressionTag(), Photometric: enc.TIFFPhotometric(),
+			Compression: enc.TIFFCompressionTag(), Predictor: codec.TIFFPredictor(enc), Photometric: enc.TIFFPhotometric(),
 			SamplesPerPixel: 3, BitsPerSample: []uint16{8, 8, 8},
 			JPEGTables: enc.LevelHeader(),
 			IsL0:       e == 0,
@@ -1140,6 +1140,7 @@ func encodeAndWriteLevelCOGWSI(ctx context.Context, w *cogwsiwriter.Writer, rast
 		TileWidth:       uint32(outTile),
 		TileHeight:      uint32(outTile),
 		Compression:     enc.TIFFCompressionTag(),
+		Predictor:       codec.TIFFPredictor(enc),
 		Photometric:     enc.TIFFPhotometric(),
 		SamplesPerPixel: 3,
 		BitsPerSample:   []uint16{8, 8, 8},

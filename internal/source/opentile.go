@@ -191,6 +191,9 @@ func (l *opentileLevel) Compression() Compression {
 	return mapOpentileCompression(l.lvl.Compression)
 }
 
+// Predictor is the level's TIFF Predictor (tag 317) — see LevelPredictor.
+func (l *opentileLevel) Predictor() int { return l.lvl.Predictor }
+
 type opentileAssociated struct {
 	a wsireader.AssociatedImage
 }

@@ -61,8 +61,9 @@ func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, stx0, sty0,
 		TileWidth:       uint32(srcL0.TileSize.W),
 		TileHeight:      uint32(srcL0.TileSize.H),
 		Compression:     wsireader.CompressionToTIFFTag(srcL0.Compression),
-		Photometric:     levelPhotometric(srcL0), // match source (verbatim copy must not relabel)
-		SamplesPerPixel: 3,                       // SVS L0 is always 3×8-bit
+		Predictor:       uint16(max(srcL0.Predictor, 0)), // verbatim differenced rows keep tag 317
+		Photometric:     levelPhotometric(srcL0),         // match source (verbatim copy must not relabel)
+		SamplesPerPixel: 3,                               // SVS L0 is always 3×8-bit
 		BitsPerSample:   []uint16{8, 8, 8},
 		JPEGTables:      levelJPEGTables(srcL0), // raw tag-347 (NOT TilePrefix; see above)
 		NewSubfileType:  0,
@@ -136,6 +137,7 @@ func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stx0,
 		TileWidth:       uint32(srcL0.TileSize.W),
 		TileHeight:      uint32(srcL0.TileSize.H),
 		Compression:     wsireader.CompressionToTIFFTag(srcL0.Compression),
+		Predictor:       uint16(max(srcL0.Predictor, 0)), // verbatim differenced rows keep tag 317
 		Photometric:     levelPhotometric(srcL0),
 		SamplesPerPixel: 3,
 		BitsPerSample:   []uint16{8, 8, 8},

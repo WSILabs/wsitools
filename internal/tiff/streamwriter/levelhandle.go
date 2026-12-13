@@ -16,10 +16,14 @@ type LevelSpec struct {
 	SamplesPerPixel         uint16
 	Photometric             uint16
 	Compression             uint16
-	JPEGTables              []byte
-	NewSubfileType          uint32
-	WSIImageType            string
-	ExtraTags               []tiff.RawTag
+	// Predictor is TIFF tag 317, emitted only when > 1: 2 = horizontal
+	// differencing (the tile bytes are differenced rows, e.g. an LZW+Predictor
+	// source copied verbatim, or an encoder that applies it).
+	Predictor      uint16
+	JPEGTables     []byte
+	NewSubfileType uint32
+	WSIImageType   string
+	ExtraTags      []tiff.RawTag
 
 	// Order is the per-level tile emission strategy. If nil, the
 	// writer's DefaultOrder (from Options) is used; if that's also
@@ -196,6 +200,9 @@ func (w *Writer) buildLevelEntries(entry *imageEntry, isL0 bool) (*tiff.EntryBui
 	b.AddShort(tiff.TagCompression, []uint16{s.Compression})
 	b.AddShort(tiff.TagPhotometricInterpretation, []uint16{s.Photometric})
 	b.AddShort(tiff.TagSamplesPerPixel, []uint16{s.SamplesPerPixel})
+	if s.Predictor > 1 {
+		b.AddShort(tiff.TagPredictor, []uint16{s.Predictor})
+	}
 	// YCbCrSubSampling(530) on EVERY pyramid level — matching genuine Aperio — so
 	// no level's tag mismatches its tile SOF (which makes libtiff/OpenSlide log an
 	// auto-correction warning). Only set for JPEG output (SVS also carries it by

@@ -81,26 +81,52 @@ func TestEncoderInterface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	enc, err := fac.NewEncoder(codec.LevelGeometry{TileWidth: 16, TileHeight: 8}, codec.Quality{})
-	if err != nil {
-		t.Fatal(err)
+	// Default: Predictor 2 (wsitools#67); predictor=1: none.
+	for _, c := range []struct {
+		knobs map[string]string
+		pred  uint16
+	}{{nil, 2}, {map[string]string{"predictor": "1"}, 0}} {
+		enc, err := fac.NewEncoder(codec.LevelGeometry{TileWidth: 16, TileHeight: 8}, codec.Quality{Knobs: c.knobs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if enc.TIFFCompressionTag() != 5 || enc.TIFFPhotometric() != codec.PhotometricRGB {
+			t.Fatalf("tags: compression %d photometric %d", enc.TIFFCompressionTag(), enc.TIFFPhotometric())
+		}
+		if got := codec.TIFFPredictor(enc); got != c.pred {
+			t.Fatalf("knobs %v: TIFFPredictor %d, want %d", c.knobs, got, c.pred)
+		}
+		rgb := make([]byte, 16*8*3+10) // extra bytes past w*h*3 must be ignored
+		for i := range rgb {
+			rgb[i] = byte(i * 7)
+		}
+		tile, err := enc.EncodeTile(rgb, 16, 8, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := decode(t, tile)
+		if c.pred == 2 {
+			undoPredictor(got, 16, 8)
+		}
+		if !bytes.Equal(got, rgb[:16*8*3]) {
+			t.Fatalf("knobs %v: tile round-trip mismatch", c.knobs)
+		}
+		if _, err := enc.EncodeTile(rgb[:10], 16, 8, nil); err == nil {
+			t.Fatal("short buffer accepted")
+		}
 	}
-	if enc.TIFFCompressionTag() != 5 || enc.TIFFPhotometric() != codec.PhotometricRGB {
-		t.Fatalf("tags: compression %d photometric %d", enc.TIFFCompressionTag(), enc.TIFFPhotometric())
+	if _, err := fac.NewEncoder(codec.LevelGeometry{}, codec.Quality{Knobs: map[string]string{"predictor": "3"}}); err == nil {
+		t.Fatal("predictor=3 accepted")
 	}
-	rgb := make([]byte, 16*8*3+10) // extra bytes past w*h*3 must be ignored
-	for i := range rgb {
-		rgb[i] = byte(i)
-	}
-	tile, err := enc.EncodeTile(rgb, 16, 8, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := decode(t, tile); !bytes.Equal(got, rgb[:16*8*3]) {
-		t.Fatal("tile round-trip mismatch")
-	}
-	if _, err := enc.EncodeTile(rgb[:10], 16, 8, nil); err == nil {
-		t.Fatal("short buffer accepted")
+}
+
+// undoPredictor reverses TIFF Predictor 2 in place (as a TIFF reader does).
+func undoPredictor(b []byte, w, h int) {
+	for y := 0; y < h; y++ {
+		row := b[y*w*3 : (y+1)*w*3]
+		for i := 3; i < len(row); i++ {
+			row[i] += row[i-3]
+		}
 	}
 }
 
