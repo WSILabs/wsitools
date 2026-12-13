@@ -29,6 +29,7 @@ type levelLayoutInput struct {
 	GridX        uint32   // tiles per row; GridY = TileCount/GridX (for emission-order placement)
 	TileGeometry tileGeom
 	Compression  uint16
+	Predictor    uint16 // tag 317 (emitted only when > 1)
 	JPEGTables   []byte // optional, abbreviated-JPEG mode
 	IsL0         bool   // true for pyramid index 0 — gets the L0 metadata tags
 	// L0MetaExternal is the exact upper-bound external byte size of the L0
@@ -295,6 +296,9 @@ func countTagsForLevel(lv levelLayoutInput) int {
 	n := 15
 	if lv.JPEGTables != nil {
 		n++ // JPEGTables
+	}
+	if lv.Predictor > 1 {
+		n++ // Predictor (317)
 	}
 	if lv.IsL0 {
 		// ImageDescription, Make, Model, Software, DateTime, SourceFormat,

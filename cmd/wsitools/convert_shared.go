@@ -302,14 +302,17 @@ func targetAcceptsCodec(target string, c source.Compression) bool {
 		switch c {
 		case source.CompressionJPEG, source.CompressionWebP,
 			source.CompressionJPEG2000, source.CompressionAVIF,
-			source.CompressionJPEGXL, source.CompressionHTJ2K:
+			source.CompressionJPEGXL, source.CompressionHTJ2K,
+			// Lossless: the tiles copy verbatim with the source's Predictor
+			// (tag 317) carried on each level (wsitools#67, wsireader#50).
+			source.CompressionLZW, source.CompressionDeflate, source.CompressionNone:
 			return true
 		}
 	case "svs":
-		// JPEG and JPEG 2000 are both genuine Aperio SVS tile codecs, so a source
-		// in either can be tile-copied verbatim into an SVS (no re-encode). The
+		// JPEG, JPEG 2000 and LZW are Aperio's SVS tile codecs, so a source in
+		// any of them is tile-copied verbatim into an SVS (no re-encode). The
 		// others are non-conformant for SVS and are gated by the re-encode path.
-		return c == source.CompressionJPEG || c == source.CompressionJPEG2000
+		return c == source.CompressionJPEG || c == source.CompressionJPEG2000 || c == source.CompressionLZW
 	}
 	return false
 }

@@ -567,6 +567,7 @@ func transcodeLevel(ctx context.Context, lvl source.Level, w *streamwriter.Write
 		TileWidth:       uint32(lvl.TileSize().X),
 		TileHeight:      uint32(lvl.TileSize().Y),
 		Compression:     enc.TIFFCompressionTag(),
+		Predictor:       codec.TIFFPredictor(enc),
 		Photometric:     enc.TIFFPhotometric(), // YCbCr for JPEG tiles, RGB otherwise
 		SamplesPerPixel: 3,
 		BitsPerSample:   []uint16{8, 8, 8},
@@ -849,6 +850,7 @@ func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uin
 			TileWidth:       uint32(lvl.TileSize().X),
 			TileHeight:      uint32(lvl.TileSize().Y),
 			Compression:     tileCopyLevelCompression(lvl.Compression(), srcRawJP2K),
+			Predictor:       source.LevelPredictor(lvl), // verbatim differenced rows keep tag 317
 			Photometric:     photometric,
 			SamplesPerPixel: 3,
 			BitsPerSample:   []uint16{8, 8, 8},

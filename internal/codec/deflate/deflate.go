@@ -1,6 +1,7 @@
 // Package deflate is a lossless TIFF Deflate tile encoder (Compression=8,
-// Adobe Deflate: a zlib stream), pure Go. No Predictor is applied (tiled
-// levels carry no Predictor tag).
+// Adobe Deflate: a zlib stream), pure Go. Rows are horizontally differenced
+// first (TIFF Predictor 2, the default); --quality predictor=1 turns that off.
+// wsitools#67.
 package deflate
 
 import (
@@ -21,9 +22,13 @@ type Factory struct{}
 
 func (Factory) Name() string { return "deflate" }
 
-// NewEncoder accepts an optional "level" knob, 1 (fastest) to 9 (smallest);
-// the default is zlib's default level (6).
+// NewEncoder accepts an optional "level" knob, 1 (fastest) to 9 (smallest),
+// defaulting to zlib's default level (6), and "predictor", 2 (default) or 1.
 func (Factory) NewEncoder(_ codec.LevelGeometry, q codec.Quality) (codec.Encoder, error) {
+	pred, err := codec.ParsePredictorKnob(q, "deflate")
+	if err != nil {
+		return nil, err
+	}
 	level := zlib.DefaultCompression
 	if v, ok := q.Knobs["level"]; ok {
 		n, err := strconv.Atoi(v)
@@ -32,10 +37,13 @@ func (Factory) NewEncoder(_ codec.LevelGeometry, q codec.Quality) (codec.Encoder
 		}
 		level = n
 	}
-	return &Encoder{level: level}, nil
+	return &Encoder{level: level, predictor: pred}, nil
 }
 
-type Encoder struct{ level int }
+type Encoder struct {
+	level     int
+	predictor uint16
+}
 
 func (e *Encoder) LevelHeader() []byte { return nil }
 
@@ -49,7 +57,11 @@ func (e *Encoder) EncodeTile(rgb []byte, w, h int, dst []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := zw.Write(rgb[:n]); err != nil {
+	src := rgb[:n]
+	if e.predictor == codec.PredictorHorizontal {
+		src = codec.HorizontalDifference(nil, rgb, w, h, 3)
+	}
+	if _, err := zw.Write(src); err != nil {
 		return nil, err
 	}
 	if err := zw.Close(); err != nil {
@@ -59,5 +71,8 @@ func (e *Encoder) EncodeTile(rgb []byte, w, h int, dst []byte) ([]byte, error) {
 }
 
 func (e *Encoder) TIFFCompressionTag() uint16 { return TIFFCompressionDeflate }
-func (e *Encoder) TIFFPhotometric() uint16    { return codec.PhotometricRGB }
-func (e *Encoder) Close() error               { return nil }
+
+// TIFFPredictor is the Predictor (tag 317) the level must carry.
+func (e *Encoder) TIFFPredictor() uint16   { return e.predictor }
+func (e *Encoder) TIFFPhotometric() uint16 { return codec.PhotometricRGB }
+func (e *Encoder) Close() error            { return nil }

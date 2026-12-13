@@ -4,6 +4,27 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **LZW / Deflate sources written with a TIFF Predictor read correctly**
+  (wsireader v0.75.0, wsireader#50). wsireader returned the horizontally
+  differenced samples of tiled levels as pixels, so such slides (every Aperio
+  ImageScope LZW export, and libtiff/GDAL/libvips output with `predictor=2`)
+  read as a dark, edge-like image in `hash --mode pixel`, `region`, and every
+  conversion that decodes. `convert --to cog-wsi` and associated-image edits of a
+  COG-WSI also copied such tiles without their Predictor tag, so the output was
+  broken in every reader. Copied tiles now keep tag 317, and the 590 LZW
+  fixture's pinned pixel hash is re-pinned to the real image.
+
+### Changed
+
+- **`--codec lzw|deflate` apply horizontal differencing (Predictor 2) by
+  default** (wsitools#67): 11–35% smaller on the H&E fixtures, at the same
+  speed. `--quality predictor=1` turns it off.
+- **LZW, Deflate and uncompressed sources tile-copy verbatim** into tiff,
+  ome-tiff and cog-wsi, and LZW into svs, keeping each level's Predictor,
+  instead of being decoded and re-encoded.
+
 ## [0.28.1] - 2026-12-12
 
 ### Fixed

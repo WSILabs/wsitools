@@ -47,6 +47,7 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			TileWidth:       uint32(lvl.TileSize().X),
 			TileHeight:      uint32(lvl.TileSize().Y),
 			Compression:     tileCopyLevelCompression(lvl.Compression(), srcRawJP2K),
+			Predictor:       source.LevelPredictor(lvl), // verbatim differenced rows keep tag 317
 			Photometric:     photometric,
 			SamplesPerPixel: 3,
 			BitsPerSample:   []uint16{8, 8, 8},

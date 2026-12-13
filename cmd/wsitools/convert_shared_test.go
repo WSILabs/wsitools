@@ -26,8 +26,16 @@ func TestTileCopyEligible(t *testing.T) {
 		{"svs jpeg tiled w/ codec", "svs", "jpeg", source.CompressionJPEG, true, false},
 		// Stripped source.
 		{"cogwsi stripped", "cog-wsi", "", source.CompressionJPEG, false, false},
-		// SVS is JPEG-only.
+		// SVS takes only Aperio's codecs.
 		{"svs webp tiled", "svs", "", source.CompressionWebP, true, false},
+		// Lossless sources copy verbatim (Predictor carried; wsitools#67);
+		// SVS takes LZW but not uncompressed or Deflate.
+		{"tiff lzw tiled", "tiff", "", source.CompressionLZW, true, true},
+		{"ome-tiff none tiled", "ome-tiff", "", source.CompressionNone, true, true},
+		{"cogwsi deflate tiled", "cog-wsi", "", source.CompressionDeflate, true, true},
+		{"svs lzw tiled", "svs", "", source.CompressionLZW, true, true},
+		{"svs none tiled", "svs", "", source.CompressionNone, true, false},
+		{"svs deflate tiled", "svs", "", source.CompressionDeflate, true, false},
 		// dzi/szi never tile-copy.
 		{"dzi jpeg tiled", "dzi", "", source.CompressionJPEG, true, false},
 		{"szi jpeg tiled", "szi", "", source.CompressionJPEG, true, false},

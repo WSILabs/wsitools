@@ -189,11 +189,14 @@ Re-container or re-encode a slide into another format. With no `--codec`, tiles
 are copied verbatim (lossless tile-copy) where the source and target codecs
 match; with `--codec {jpeg, jpeg2000, jpegxl, avif, webp, htj2k, lzw, deflate, none}` the pyramid is
 re-encoded (JPEG 2000 lossless via `--quality reversible=true`). The lossless
-TIFF codecs `--codec lzw|deflate|none` (Deflate takes `--quality level=1..9`)
-write to tiff, ome-tiff and cog-wsi, and `lzw` to svs (Aperio's SVS spec lists
-LZW, JPEG and JPEG 2000); an LZW, Deflate or uncompressed source
-re-encodes losslessly in its own codec when the tiles can't be copied (e.g.
-`--tile-size`, or tiff/ome-tiff, which don't carry a source's Predictor).
+TIFF codecs `--codec lzw|deflate|none` write to tiff, ome-tiff and cog-wsi, and
+`lzw` to svs (Aperio's SVS spec lists LZW, JPEG and JPEG 2000). LZW and Deflate
+apply TIFF horizontal differencing (Predictor 2) by default, which made the
+H&E fixtures 11–35% smaller; `--quality predictor=1` turns it off, and Deflate
+also takes `level=1..9` (e.g. `--quality level=9,predictor=2`). An LZW, Deflate
+or uncompressed source is tile-copied verbatim, keeping its Predictor tag, or
+re-encoded losslessly in its own codec when the tiles can't be copied (e.g.
+`--tile-size`).
 Conversion is streaming — no full-resolution raster is held in memory.
 
 ```sh

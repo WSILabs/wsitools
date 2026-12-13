@@ -196,3 +196,16 @@ var (
 	// compression we can't decode (e.g., Iris-proprietary).
 	ErrUnsupportedSourceCompression = errors.New("source: source compression not decodable")
 )
+
+// LevelPredictor returns the TIFF Predictor (tag 317) of l's RAW tile bytes:
+// 2 for horizontal differencing, 0 for none. Decoded reads (DecodedTile)
+// already reverse it; a writer that copies raw tiles (TileInto) verbatim into
+// a TIFF must emit the same Predictor on that level, or every reader decodes
+// the differenced rows as pixels (wsireader#50). Levels that don't report a
+// predictor (non-TIFF sources, synthesized levels) have none.
+func LevelPredictor(l Level) uint16 {
+	if p, ok := l.(interface{ Predictor() int }); ok && p.Predictor() > 1 {
+		return uint16(p.Predictor())
+	}
+	return 0
+}
