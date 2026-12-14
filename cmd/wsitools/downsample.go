@@ -140,8 +140,8 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 	target, ok := downsampleTargetForFormat(srcFormat)
 	if !ok {
 		return fmt.Errorf(
-			"downsample preserves the source format; %s has no matching writer — "+
-				"use 'convert --to {svs|tiff|ome-tiff|cog-wsi} --factor N' to downsample into a different container",
+			"downsample keeps the source format, which isn't supported for %s; "+
+				"use 'convert --to <target> --factor N' to downsample into another container",
 			srcFormat,
 		)
 	}
