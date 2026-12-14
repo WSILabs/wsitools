@@ -4,6 +4,18 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **`downsample` and `crop` of an IFE write an IFE**, like the other formats
+  with a writer, in the source's codec (JPEG or AVIF; IFE holds one per file).
+  `crop --lossless` copies the snapped 256px level-0 tile block verbatim and
+  re-encodes the smaller levels in the same codec.
+
+### Changed
+
+- With no `--codec`, `convert --to ife` keeps an AVIF source's codec when it
+  re-encodes (it used to switch to JPEG).
+
 ### Fixed
 
 - **`convert --to ife` with JPEG tiles wrote files that couldn't be read**

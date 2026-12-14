@@ -21,7 +21,7 @@ OME-OneFrame · Leica SCN (single-image) · COG-WSI · DICOM-WSI.
 | OME-OneFrame  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | Leica SCN     | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | COG-WSI       | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
-| IFE           | ✓ | ✓ | — | ✓ | ✓ | ✓  | ✓ | — | ✓ |
+| IFE           | ✓ | ✓ | — | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | DICOM-WSI     | ✓ | ✓ | — | ✓ | ✓⁸ | ✓ | ✓⁹ | ✓⁹ | ✓¹⁰ |
 
 ## Convert targets
@@ -82,7 +82,9 @@ verbatim (byte-identical L0). Sources with no matching writer error with a
 pointer to `convert --to … --factor`. To transform *into a different* container,
 use `convert --to <target> --factor N`. A **BIF** downsamples or crops to a BIF
 (re-encoded, compositing a Ventana scan's overlapping tiles); `--lossless` is
-refused for a scan with overlapping tiles, which can't be copied verbatim.
+refused for a scan with overlapping tiles, which can't be copied verbatim. An
+**IFE** downsamples or crops to an IFE in its own codec (JPEG or AVIF: IFE holds
+one per file); `--lossless` copies its 256px level-0 tiles verbatim.
 
 **⁶ edit (label/macro/thumbnail/overview remove|replace|rotate)** — pyramid tile
 bytes are copied verbatim (no decode/re-encode); only the associated image

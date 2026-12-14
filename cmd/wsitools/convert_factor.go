@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,6 +60,8 @@ func downsampleTargetForFormat(format string) (string, bool) {
 		return "dicom", true
 	case wsireader.FormatBIF:
 		return "bif", true
+	case wsireader.FormatIFE:
+		return "ife", true
 	default:
 		return "", false
 	}
@@ -97,6 +100,14 @@ func dispatchDownsampleByTarget(
 		return downsampleToOMETIFF(ctx, input, output, factor, targetMag, quality, workers, tileOrderName, force, bigtiffFlag, noAssociated, codecName, qualityStr)
 	case "dicom":
 		return downsampleToDICOM(ctx, input, output, factor, targetMag, quality, workers, tileOrderName, force, bigtiffFlag, noAssociated, codecName)
+	case "ife":
+		q := qualityStr
+		if q == "" && quality > 0 {
+			q = strconv.Itoa(quality)
+		}
+		_, _, err := writeIFE(ctx, ifeJob{input: input, output: output, force: force, codec: codecName,
+			quality: q, factor: factor, targetMag: targetMag, workers: workers})
+		return err
 	case "bif":
 		if err := checkBIFCodec(codecName); err != nil {
 			return err
