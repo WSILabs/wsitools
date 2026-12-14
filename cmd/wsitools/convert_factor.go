@@ -660,8 +660,9 @@ func downsampleToOMETIFF(
 // `convert --to dicom --factor N` and `downsample --factor N <dicom>`. It
 // materializes a reduced L0 raster, wraps it (plus box-halved lowers) as a
 // derived source.Source, and emits a DICOM-WSM pyramid directory. tileOrderName
-// and bigtiffFlag are accepted for dispatch-signature uniformity and ignored
-// (DICOM has no TIFF tile order / BigTIFF).
+// and bigtiffFlag are accepted for dispatch-signature uniformity and ignored:
+// the callers already rejected any order but row-major for DICOM
+// (checkTileOrderForTarget), and DICOM has no BigTIFF.
 func downsampleToDICOM(ctx context.Context, input, output string, factor, targetMag, quality, workers int, tileOrderName string, force bool, bigtiffFlag string, noAssociated bool, codecName string) error {
 	_ = tileOrderName
 	_ = bigtiffFlag

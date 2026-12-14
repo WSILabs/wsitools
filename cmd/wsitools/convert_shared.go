@@ -10,6 +10,7 @@ import (
 	qualityjpeg "github.com/wsilabs/wsitools/cmd/wsitools/quality/jpeg"
 	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/source"
+	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // assertRGB8Source rejects a source whose base image isn't 8-bit with 1
@@ -270,11 +271,35 @@ func reencodeCodecFor(src source.Compression, codecFlag string) (string, error) 
 // acceptedOrdersForFormat returns the per-format whitelist of tile-order names.
 // nil = permissive (all registered strategies allowed).
 func acceptedOrdersForFormat(format string) []string {
-	switch format {
-	case "svs":
-		return []string{"row-major"}
-	case "tiff", "ome-tiff":
-		return nil // permissive
+	if rowMajorOnlyTargets[format] != "" {
+		return []string{tileorder.RowMajor.Name()}
+	}
+	return nil
+}
+
+// rowMajorOnlyTargets maps each output target whose tile order is fixed to
+// why. cog-wsi, tiff, ome-tiff and ife accept every --tile-order.
+var rowMajorOnlyTargets = map[string]string{
+	"svs": "Aperio SVS readers expect row-major tiles",
+	// Dimension Organization Type (0020,9311) TILED_FULL: frame positions are
+	// implicit, row-major. Another order needs TILED_SPARSE with a Plane
+	// Position (Slide) per frame, which the writer does not emit.
+	"dicom": "the writer emits TILED_FULL instances, whose frames are row-major by definition",
+	"bif":   "DP 200 BIF stores its tiles row-major",
+	"dzi":   "Deep Zoom tiles are separate files, so there is no tile order",
+	"szi":   "Deep Zoom tiles are separate archive entries addressed by name",
+}
+
+// checkTileOrderForTarget rejects a --tile-order the output target can't
+// write, before any work starts (DICOM/BIF/DZI/SZI used to ignore it; SVS
+// failed only once the first level was opened).
+func checkTileOrderForTarget(target, name string) error {
+	order, err := tileorder.ByName(name)
+	if err != nil {
+		return fmt.Errorf("--tile-order: %w", err)
+	}
+	if why := rowMajorOnlyTargets[target]; why != "" && order != tileorder.RowMajor {
+		return fmt.Errorf("--tile-order %s: %s output supports only row-major (%s)", order.Name(), target, why)
 	}
 	return nil
 }

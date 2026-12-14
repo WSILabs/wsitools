@@ -28,6 +28,10 @@ func TestTileOrderFormatValidation(t *testing.T) {
 		{"tiff", "row-major", false},
 		{"tiff", "hilbert", false},
 		{"tiff", "morton", false},
+		{"dicom", "hilbert", true},
+		{"bif", "morton", true},
+		{"dzi", "hilbert", true},
+		{"szi", "morton", true},
 	}
 	for _, c := range cases {
 		t.Run(c.container+"/"+c.tileOrder, func(t *testing.T) {
@@ -43,8 +47,8 @@ func TestTileOrderFormatValidation(t *testing.T) {
 				t.Errorf("container=%s order=%s: gotFail=%v wantFail=%v output:\n%s",
 					c.container, c.tileOrder, gotFail, c.expectFail, cmdOut)
 			}
-			if c.expectFail && !strings.Contains(string(cmdOut), "tile order") {
-				t.Errorf("expected rejection message about \"tile order\"; got: %s", cmdOut)
+			if c.expectFail && !strings.Contains(string(cmdOut), "supports only row-major") {
+				t.Errorf("expected a row-major-only rejection; got: %s", cmdOut)
 			}
 		})
 	}

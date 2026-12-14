@@ -98,8 +98,8 @@ func init() {
 	downsampleCmd.Flags().BoolVarP(&dsForce, "force", "f", false, "overwrite output if it exists")
 	downsampleCmd.Flags().StringVar(&dsTileOrder, "tile-order", "row-major",
 		"Tile emission order within each level (row-major|hilbert|morton). "+
-			"Format-restricted: SVS accepts row-major only; COG-WSI / TIFF / OME-TIFF / "+
-			"IFE accept all three.")
+			"COG-WSI / TIFF / OME-TIFF / IFE accept all three; SVS, DICOM, BIF, DZI "+
+			"and SZI accept row-major only.")
 	_ = downsampleCmd.MarkFlagRequired("output")
 	rootCmd.AddCommand(downsampleCmd)
 }
@@ -144,6 +144,9 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 				"use 'convert --to <target> --factor N' to downsample into another container",
 			srcFormat,
 		)
+	}
+	if err := checkTileOrderForTarget(target, dsTileOrder); err != nil {
+		return err
 	}
 
 	// Delegate to the shared dispatch (same engines used by convert --to X --factor N).
