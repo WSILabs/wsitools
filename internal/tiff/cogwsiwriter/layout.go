@@ -259,8 +259,9 @@ func ifdSizeForLevel(lv levelLayoutInput, big bool) (uint64, uint64) {
 
 // ifdSizeForAssociated returns (ifd_record_size, external_arrays_size) for an
 // associated-image IFD. Mirrors ifdSizeForLevel: the multi-strip arrays,
-// JPEGTables, and classic-TIFF external BitsPerSample/WSIImageType all live in
-// the external area. Predictor (317) is a single inline SHORT — no external.
+// JPEGTables, classic-TIFF external BitsPerSample, and a WSIImageType too long
+// to sit inline all live in the external area. Predictor (317) is a single
+// inline SHORT — no external.
 func ifdSizeForAssociated(a associatedLayoutInput, big bool) (uint64, uint64) {
 	tagCount := countTagsForAssociated(a)
 	ifd := uint64(tiff.IFDRecordSize(tagCount, big))
@@ -273,15 +274,18 @@ func ifdSizeForAssociated(a associatedLayoutInput, big bool) (uint64, uint64) {
 	external += n * offsetFieldSize // StripOffsets
 	external += n * offsetFieldSize // StripByteCounts
 	external += uint64(a.JPEGTables)
+	inlineCap := uint64(4)
+	if big {
+		inlineCap = 8
+	}
 	if !big {
 		external += 6 // BitsPerSample: 3 SHORTs = 6 bytes (> 4-byte classic inline cap)
-		// WSIImageType ASCII: len(Type)+1 (NUL), padded to even; external when
-		// > 4-byte classic inline cap.
-		wt := uint64(len(a.Type) + 1)
-		if wt%2 != 0 {
-			wt++
-		}
-		external += wt
+	}
+	// WSIImageType ASCII: len(Type)+1 (NUL), padded to even; external when it
+	// exceeds the inline cap. That includes BigTIFF: "thumbnail\0" (10 bytes) and
+	// "overview\0" (9) don't fit the 8-byte BigTIFF slot.
+	if wt := uint64(len(a.Type) + 1); wt > inlineCap {
+		external += alignUp(wt, 2)
 	}
 	return ifd, external
 }
