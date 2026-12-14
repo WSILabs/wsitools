@@ -26,7 +26,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -40,10 +39,8 @@ import (
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
 	"github.com/wsilabs/wsitools/internal/retile"
 	"github.com/wsilabs/wsitools/internal/source"
-	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // downsampleTargetForFormat maps the four writable source formats to their
@@ -168,87 +165,31 @@ func downsampleToSVS(
 	codecName string,
 	qualityStr string,
 ) error {
-	if quality < 1 || quality > 100 {
-		return fmt.Errorf("--quality must be in [1, 100], got %d", quality)
-	}
-	if workers < 1 {
-		workers = 1
-	}
-	if _, err := os.Stat(input); err != nil {
-		return fmt.Errorf("input: %w", err)
-	}
-	if !force {
-		if _, err := os.Stat(output); err == nil {
-			return fmt.Errorf("output exists (use --force to overwrite): %s", output)
-		}
-	}
-	absIn, _ := filepath.Abs(input)
-	absOut, _ := filepath.Abs(output)
-	if absIn == absOut {
-		return fmt.Errorf("input and output paths are the same")
+	var err error
+	if workers, err = checkReducePaths(input, output, force, quality, workers); err != nil {
+		return err
 	}
 
 	// Resolve codec: empty codecName → jpeg. qualityStr carries the raw --quality
 	// string (knobs); when empty, resolveTransformCodec seeds the per-codec default.
-	fac, knobs, resolvedCodec, rerr := resolveTransformCodec(codecName, qualityStr)
-	if rerr != nil {
-		return rerr
-	}
-
-	src, err := wsireader.OpenFile(input)
+	fac, knobs, resolvedCodec, err := resolveTransformCodec(codecName, qualityStr)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
-	}
-	defer src.Close()
-
-	// Resolve source MPP and magnification. Prefer the source's Aperio
-	// ImageDescription (SVS sources) so AppMag/MPP and every scanner property
-	// round-trip verbatim via MutateForDownsample; fall back to opentile
-	// metadata for any other source, mirroring the tiff/ome-tiff/cog-wsi
-	// siblings. A non-SVS source has no Aperio document to mutate, so its
-	// output description is synthesized below.
-	var srcMPP, srcMag float64
-	rawDesc, _ := source.ReadSourceImageDescription(input)
-	desc, descErr := ParseImageDescription(rawDesc)
-	svsSource := src.Format() == wsireader.FormatSVS && descErr == nil
-	if svsSource {
-		srcMPP = desc.MPP
-		srcMag = desc.AppMag
-	} else {
-		md := src.Metadata()
-		srcMPP = md.MPP.X
-		srcMag = md.Magnification
+		return err
 	}
 
-	// Resolve --target-mag if set.
-	if targetMag > 0 {
-		if srcMag <= 0 {
-			return fmt.Errorf("--target-mag set but source AppMag is unknown/zero")
-		}
-		ratio := srcMag / float64(targetMag)
-		f := int(ratio + 0.0001)
-		if !isValidFactor(f) || float64(f) != ratio {
-			return fmt.Errorf("source AppMag %g / target %d = %g is not a valid power-of-2 in {2,4,8,16}", srcMag, targetMag, ratio)
-		}
-		factor = f
+	// The source scale comes from its Aperio ImageDescription only for an SVS
+	// source, so AppMag/MPP and every scanner property round-trip verbatim via
+	// MutateForDownsample; any other source uses the reader's metadata, and
+	// its output description is synthesized below.
+	r, err := openReduceSource(input, factor, targetMag, tileOrderName, true)
+	if err != nil {
+		return err
 	}
-	if !isValidFactor(factor) {
-		return fmt.Errorf("--factor must be one of {2,4,8,16}, got %d", factor)
-	}
-
-	// Compute output L0 dimensions.
-	srcL0 := src.Levels()[0]
-	srcW := srcL0.Size.W
-	srcH := srcL0.Size.H
-	outW := srcW / factor
-	outH := srcH / factor
-	if outW <= 0 || outH <= 0 {
-		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outW, outH, factor)
-	}
-
-	// Scaled output metadata: MPP grows by factor, magnification shrinks by it.
-	outMPP := srcMPP * float64(factor)
-	outMag := srcMag / float64(factor)
+	defer r.src.Close()
+	src, srcL0, desc, factor := r.src, r.srcL0, r.desc, r.factor
+	svsSource := r.aperioScaled(true)
+	outW, outH := r.outW, r.outH
+	outMPP, _, outMag := r.scaled()
 
 	// Build the output Aperio ImageDescription. An SVS source's description is
 	// mutated in place (preserving every scanner property); any other source
@@ -273,25 +214,8 @@ func downsampleToSVS(
 		).Encode()
 	}
 
-	// Predict BigTIFF need.
-	var bigtiffMode tiff.BigTIFFMode
-	switch bigtiffFlag {
-	case "on":
-		bigtiffMode = tiff.BigTIFFOn
-	case "off":
-		bigtiffMode = tiff.BigTIFFOff
-	default: // "auto" or ""
-		if predictBigTIFFNeeded(srcL0, src.Levels(), factor) {
-			bigtiffMode = tiff.BigTIFFOn
-		} else {
-			bigtiffMode = tiff.BigTIFFOff
-		}
-	}
-
-	order, err := tileorder.ByName(tileOrderName)
-	if err != nil {
-		return fmt.Errorf("--tile-order: %w", err)
-	}
+	bigtiffMode := r.streamBigTIFF(bigtiffFlag)
+	order := r.order
 
 	// Open writer.
 	w, err := streamwriter.Create(output, streamwriter.Options{
@@ -391,97 +315,23 @@ func downsampleToTIFF(
 	codecName string,
 	qualityStr string,
 ) error {
-	if quality < 1 || quality > 100 {
-		return fmt.Errorf("--quality must be in [1, 100], got %d", quality)
-	}
-	if workers < 1 {
-		workers = 1
-	}
-	if _, err := os.Stat(input); err != nil {
-		return fmt.Errorf("input: %w", err)
-	}
-	if !force {
-		if _, err := os.Stat(output); err == nil {
-			return fmt.Errorf("output exists (use --force to overwrite): %s", output)
-		}
-	}
-	absIn, _ := filepath.Abs(input)
-	absOut, _ := filepath.Abs(output)
-	if absIn == absOut {
-		return fmt.Errorf("input and output paths are the same")
+	var err error
+	if workers, err = checkReducePaths(input, output, force, quality, workers); err != nil {
+		return err
 	}
 
-	src, err := wsireader.OpenFile(input)
+	// Source scale: the Aperio ImageDescription when one parses, so AppMag/MPP
+	// are preserved verbatim; else the reader's metadata.
+	r, err := openReduceSource(input, factor, targetMag, tileOrderName, false)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return err
 	}
-	defer src.Close()
+	defer r.src.Close()
+	src, factor := r.src, r.factor
+	mppX, mppY, mag := r.scaled()
 
-	// Resolve source MPP and magnification — prefer the Aperio ImageDescription
-	// (SVS sources) so that AppMag/MPP are preserved verbatim; fall back to
-	// opentile metadata for all other formats.
-	var srcMPPX, srcMPPY, srcMag float64
-	rawDesc, _ := source.ReadSourceImageDescription(input)
-	desc, descErr := ParseImageDescription(rawDesc)
-	if descErr == nil {
-		srcMPPX = desc.MPP
-		srcMPPY = desc.MPP
-		srcMag = desc.AppMag
-	} else {
-		md := src.Metadata()
-		srcMPPX = md.MPP.X
-		srcMPPY = md.MPP.Y
-		srcMag = md.Magnification
-	}
-
-	// Resolve --target-mag if set.
-	if targetMag > 0 {
-		if srcMag <= 0 {
-			return fmt.Errorf("--target-mag set but source AppMag is unknown/zero")
-		}
-		ratio := srcMag / float64(targetMag)
-		f := int(ratio + 0.0001)
-		if !isValidFactor(f) || float64(f) != ratio {
-			return fmt.Errorf("source AppMag %g / target %d = %g is not a valid power-of-2 in {2,4,8,16}", srcMag, targetMag, ratio)
-		}
-		factor = f
-	}
-	if !isValidFactor(factor) {
-		return fmt.Errorf("--factor must be one of {2,4,8,16}, got %d", factor)
-	}
-
-	srcL0 := src.Levels()[0]
-	srcW := srcL0.Size.W
-	srcH := srcL0.Size.H
-	outW := srcW / factor
-	outH := srcH / factor
-	if outW <= 0 || outH <= 0 {
-		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outW, outH, factor)
-	}
-
-	// Scale metadata: MPP grows by factor, magnification shrinks by factor.
-	mppX := srcMPPX * float64(factor)
-	mppY := srcMPPY * float64(factor)
-	mag := srcMag / float64(factor)
-
-	var bigtiffMode tiff.BigTIFFMode
-	switch bigtiffFlag {
-	case "on":
-		bigtiffMode = tiff.BigTIFFOn
-	case "off":
-		bigtiffMode = tiff.BigTIFFOff
-	default: // "auto" or ""
-		if predictBigTIFFNeeded(srcL0, src.Levels(), factor) {
-			bigtiffMode = tiff.BigTIFFOn
-		} else {
-			bigtiffMode = tiff.BigTIFFOff
-		}
-	}
-
-	order, err := tileorder.ByName(tileOrderName)
-	if err != nil {
-		return fmt.Errorf("--tile-order: %w", err)
-	}
+	bigtiffMode := r.streamBigTIFF(bigtiffFlag)
+	order := r.order
 
 	// Resolve codec: empty codecName → jpeg. qualityStr carries the raw --quality
 	// string (knobs); when empty, resolveTransformCodec seeds the per-codec default.
@@ -567,76 +417,20 @@ func downsampleToCOGWSI(
 	codecName string,
 	qualityStr string,
 ) error {
-	if quality < 1 || quality > 100 {
-		return fmt.Errorf("--quality must be in [1, 100], got %d", quality)
-	}
-	if workers < 1 {
-		workers = 1
-	}
-	if _, err := os.Stat(input); err != nil {
-		return fmt.Errorf("input: %w", err)
-	}
-	if !force {
-		if _, err := os.Stat(output); err == nil {
-			return fmt.Errorf("output exists (use --force to overwrite): %s", output)
-		}
-	}
-	absIn, _ := filepath.Abs(input)
-	absOut, _ := filepath.Abs(output)
-	if absIn == absOut {
-		return fmt.Errorf("input and output paths are the same")
+	var err error
+	if workers, err = checkReducePaths(input, output, force, quality, workers); err != nil {
+		return err
 	}
 
-	src, err := wsireader.OpenFile(input)
+	// Source scale: the Aperio ImageDescription when one parses, so AppMag/MPP
+	// are preserved verbatim; else the reader's metadata.
+	r, err := openReduceSource(input, factor, targetMag, tileOrderName, false)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return err
 	}
-	defer src.Close()
-
-	// Resolve source MPP and magnification — prefer the Aperio ImageDescription
-	// (SVS sources) so that AppMag/MPP are preserved verbatim; fall back to
-	// opentile metadata for all other formats.
-	var srcMPPX, srcMPPY, srcMag float64
-	rawDescCOG, _ := source.ReadSourceImageDescription(input)
-	descCOG, descErrCOG := ParseImageDescription(rawDescCOG)
-	if descErrCOG == nil {
-		srcMPPX = descCOG.MPP
-		srcMPPY = descCOG.MPP
-		srcMag = descCOG.AppMag
-	} else {
-		md := src.Metadata()
-		srcMPPX = md.MPP.X
-		srcMPPY = md.MPP.Y
-		srcMag = md.Magnification
-	}
-
-	if targetMag > 0 {
-		if srcMag <= 0 {
-			return fmt.Errorf("--target-mag set but source AppMag is unknown/zero")
-		}
-		ratio := srcMag / float64(targetMag)
-		f := int(ratio + 0.0001)
-		if !isValidFactor(f) || float64(f) != ratio {
-			return fmt.Errorf("source AppMag %g / target %d = %g is not a valid power-of-2 in {2,4,8,16}", srcMag, targetMag, ratio)
-		}
-		factor = f
-	}
-	if !isValidFactor(factor) {
-		return fmt.Errorf("--factor must be one of {2,4,8,16}, got %d", factor)
-	}
-
-	srcL0 := src.Levels()[0]
-	srcW := srcL0.Size.W
-	srcH := srcL0.Size.H
-	outW := srcW / factor
-	outH := srcH / factor
-	if outW <= 0 || outH <= 0 {
-		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outW, outH, factor)
-	}
-
-	mppX := srcMPPX * float64(factor)
-	mppY := srcMPPY * float64(factor)
-	mag := srcMag / float64(factor)
+	defer r.src.Close()
+	src, factor := r.src, r.factor
+	mppX, mppY, mag := r.scaled()
 
 	// Resolve codec: empty codecName → jpeg. qualityStr carries the raw --quality
 	// string (knobs); when empty, resolveTransformCodec seeds the per-codec default.
@@ -656,10 +450,7 @@ func downsampleToCOGWSI(
 		}
 	}
 
-	order, err := tileorder.ByName(tileOrderName)
-	if err != nil {
-		return fmt.Errorf("--tile-order: %w", err)
-	}
+	order := r.order
 
 	w, err := cogwsiwriter.Create(output, cogwsiwriter.Options{
 		BigTIFF:      bigTIFFMode,
@@ -744,97 +535,24 @@ func downsampleToOMETIFF(
 	codecName string,
 	qualityStr string,
 ) error {
-	if quality < 1 || quality > 100 {
-		return fmt.Errorf("--quality must be in [1, 100], got %d", quality)
-	}
-	if workers < 1 {
-		workers = 1
-	}
-	if _, err := os.Stat(input); err != nil {
-		return fmt.Errorf("input: %w", err)
-	}
-	if !force {
-		if _, err := os.Stat(output); err == nil {
-			return fmt.Errorf("output exists (use --force to overwrite): %s", output)
-		}
-	}
-	absIn, _ := filepath.Abs(input)
-	absOut, _ := filepath.Abs(output)
-	if absIn == absOut {
-		return fmt.Errorf("input and output paths are the same")
+	var err error
+	if workers, err = checkReducePaths(input, output, force, quality, workers); err != nil {
+		return err
 	}
 
-	src, err := wsireader.OpenFile(input)
+	// Source scale: the Aperio ImageDescription when one parses, so AppMag/MPP
+	// are preserved verbatim; else the reader's metadata.
+	r, err := openReduceSource(input, factor, targetMag, tileOrderName, false)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return err
 	}
-	defer src.Close()
+	defer r.src.Close()
+	src, factor := r.src, r.factor
+	outW, outH := r.outW, r.outH
+	mppX, mppY, mag := r.scaled()
 
-	// Resolve source MPP and magnification — prefer the Aperio ImageDescription
-	// (SVS sources) so that AppMag/MPP are preserved verbatim; fall back to
-	// opentile metadata for all other formats.
-	var srcMPPX, srcMPPY, srcMag float64
-	rawDescOME, _ := source.ReadSourceImageDescription(input)
-	descOME, descErrOME := ParseImageDescription(rawDescOME)
-	if descErrOME == nil {
-		srcMPPX = descOME.MPP
-		srcMPPY = descOME.MPP
-		srcMag = descOME.AppMag
-	} else {
-		md := src.Metadata()
-		srcMPPX = md.MPP.X
-		srcMPPY = md.MPP.Y
-		srcMag = md.Magnification
-	}
-
-	// Resolve --target-mag if set.
-	if targetMag > 0 {
-		if srcMag <= 0 {
-			return fmt.Errorf("--target-mag set but source AppMag is unknown/zero")
-		}
-		ratio := srcMag / float64(targetMag)
-		f := int(ratio + 0.0001)
-		if !isValidFactor(f) || float64(f) != ratio {
-			return fmt.Errorf("source AppMag %g / target %d = %g is not a valid power-of-2 in {2,4,8,16}", srcMag, targetMag, ratio)
-		}
-		factor = f
-	}
-	if !isValidFactor(factor) {
-		return fmt.Errorf("--factor must be one of {2,4,8,16}, got %d", factor)
-	}
-
-	srcL0 := src.Levels()[0]
-	srcW := srcL0.Size.W
-	srcH := srcL0.Size.H
-	outW := srcW / factor
-	outH := srcH / factor
-	if outW <= 0 || outH <= 0 {
-		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outW, outH, factor)
-	}
-
-	// Scale metadata: MPP grows by factor, magnification shrinks by factor.
-	mppX := srcMPPX * float64(factor)
-	mppY := srcMPPY * float64(factor)
-	mag := srcMag / float64(factor)
-
-	var bigtiffMode tiff.BigTIFFMode
-	switch bigtiffFlag {
-	case "on":
-		bigtiffMode = tiff.BigTIFFOn
-	case "off":
-		bigtiffMode = tiff.BigTIFFOff
-	default: // "auto" or ""
-		if predictBigTIFFNeeded(srcL0, src.Levels(), factor) {
-			bigtiffMode = tiff.BigTIFFOn
-		} else {
-			bigtiffMode = tiff.BigTIFFOff
-		}
-	}
-
-	order, err := tileorder.ByName(tileOrderName)
-	if err != nil {
-		return fmt.Errorf("--tile-order: %w", err)
-	}
+	bigtiffMode := r.streamBigTIFF(bigtiffFlag)
+	order := r.order
 
 	// Build associated-image specs for OME-XML: only recognized types
 	// (label/macro/thumbnail) are listed so IFD positions stay consistent.
@@ -939,25 +657,10 @@ func downsampleToOMETIFF(
 func downsampleToDICOM(ctx context.Context, input, output string, factor, targetMag, quality, workers int, tileOrderName string, force bool, bigtiffFlag string, noAssociated bool, codecName string) error {
 	_ = tileOrderName
 	_ = bigtiffFlag
-	if workers < 1 {
-		workers = 1
-	}
-	if quality < 1 || quality > 100 {
-		return fmt.Errorf("--quality must be in [1, 100], got %d", quality)
-	}
-	if _, err := os.Stat(input); err != nil {
-		return fmt.Errorf("input: %w", err)
-	}
-	if !force {
-		if _, err := os.Stat(output); err == nil {
-			return fmt.Errorf("output exists (use --force to overwrite): %s", output)
-		}
-	}
 
-	absIn, _ := filepath.Abs(input)
-	absOut, _ := filepath.Abs(output)
-	if absIn == absOut {
-		return fmt.Errorf("input and output paths are the same")
+	var err error
+	if workers, err = checkReducePaths(input, output, force, quality, workers); err != nil {
+		return err
 	}
 
 	src, slide, err := source.OpenWithSlide(input)
@@ -969,27 +672,13 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 	identity := dicomIdentity(md, input)
 
 	// Resolve --target-mag against the source magnification, then validate.
-	srcMag := md.Magnification
-	if targetMag > 0 {
-		if srcMag <= 0 {
-			return fmt.Errorf("--target-mag set but source magnification is unknown/zero")
-		}
-		ratio := srcMag / float64(targetMag)
-		f := int(ratio + 0.0001)
-		if !isValidFactor(f) || float64(f) != ratio {
-			return fmt.Errorf("source mag %g / target %d = %g is not a valid power-of-2 in {2,4,8,16}", srcMag, targetMag, ratio)
-		}
-		factor = f
+	if factor, err = resolveReduceFactor(factor, targetMag, md.Magnification); err != nil {
+		return err
 	}
-	if !isValidFactor(factor) {
-		return fmt.Errorf("--factor must be one of {2,4,8,16}, got %d", factor)
-	}
-
 	srcL0 := slide.Levels()[0]
-	outW := srcL0.Size.W / factor
-	outH := srcL0.Size.H / factor
-	if outW <= 0 || outH <= 0 {
-		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outW, outH, factor)
+	outW, outH, err := reducedL0Size(srcL0.Size, factor)
+	if err != nil {
+		return err
 	}
 
 	// Scale metadata: MPP grows by factor, magnification shrinks by it.
