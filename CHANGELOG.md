@@ -4,6 +4,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **BIF as a reduce and crop target** (wsitools#11, #12): `convert --to bif`
+  now takes `--factor`/`--target-mag`/`--rect`, and `downsample`/`crop` of a
+  BIF write a BIF. The reduced or cropped pyramid is written through a
+  temporary JPEG TIFF whose tiles are copied into the BIF, so pixels are
+  encoded once and a Ventana scan's overlapping tiles are composited: a Roche
+  DP 200 slide can now be downsampled or cropped to a BIF. `crop --lossless`
+  refuses a source with overlapping tiles, which can't be copied verbatim onto
+  a clean grid; drop `--lossless` to re-encode the crop.
+
 ### Fixed
 
 - **`convert --to bif` output opens in libtiff-based readers and keeps its

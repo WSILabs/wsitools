@@ -27,7 +27,6 @@ import (
 	"log/slog"
 	"os"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +57,8 @@ func downsampleTargetForFormat(format string) (string, bool) {
 		return "cog-wsi", true
 	case wsireader.FormatDICOM:
 		return "dicom", true
+	case wsireader.FormatBIF:
+		return "bif", true
 	default:
 		return "", false
 	}
@@ -96,6 +97,12 @@ func dispatchDownsampleByTarget(
 		return downsampleToOMETIFF(ctx, input, output, factor, targetMag, quality, workers, tileOrderName, force, bigtiffFlag, noAssociated, codecName, qualityStr)
 	case "dicom":
 		return downsampleToDICOM(ctx, input, output, factor, targetMag, quality, workers, tileOrderName, force, bigtiffFlag, noAssociated, codecName)
+	case "bif":
+		if err := checkBIFCodec(codecName); err != nil {
+			return err
+		}
+		_, err := reduceToBIF(ctx, input, output, factor, targetMag, quality, workers, tileOrderName, force, noAssociated, qualityStr)
+		return err
 	default:
 		return fmt.Errorf("--factor for --to %s not yet implemented", target)
 	}
@@ -111,19 +118,9 @@ func runConvertFactor(cmd *cobra.Command, input, target string, start time.Time)
 	if cn == "" {
 		cn = preservedSourceCodec(input, target)
 	}
-	var knobs map[string]string
-	if cvQuality == "" {
-		knobs = codecDefaultKnobs(cn)
-		// Quality floor: no --quality → default is a floor; honor a higher-quality source.
-		if q := sourceQualityEstimateFor(input); q > qFromKnobs(knobs) {
-			knobs["q"] = strconv.Itoa(q)
-		}
-	} else {
-		var qerr error
-		knobs, qerr = parseQualityKnobs(cvQuality)
-		if qerr != nil {
-			return qerr
-		}
+	knobs, err := factorKnobs(input, cn, cvQuality)
+	if err != nil {
+		return err
 	}
 	quality := qFromKnobs(knobs)
 	workers := cvWorkers

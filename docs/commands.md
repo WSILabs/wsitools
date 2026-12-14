@@ -236,7 +236,7 @@ conversion), `--rect X,Y,W,H` (crop during conversion), `--workers`.
 ### `downsample`
 Reduce a slide by a power-of-2 `--factor N` (default 2) or to a `--target-mag M`,
 **preserving the source container** (SVS→SVS, OME-TIFF→OME-TIFF, generic
-TIFF→generic TIFF, COG-WSI→COG-WSI, DICOM→DICOM). Regenerates the full pyramid
+TIFF→generic TIFF, COG-WSI→COG-WSI, DICOM→DICOM, BIF→BIF). Regenerates the full pyramid
 from the new base, scales MPP ×N / magnification ÷N, and copies associated
 images byte-faithfully.
 
@@ -253,7 +253,8 @@ Extract a rectangular region (`--rect X,Y,W,H`, level-0 coordinates) into the
 **same container** as the source. The default re-encodes the exact extent;
 `--lossless` snaps the rect to the source tile grid and copies L0 tiles verbatim
 (byte-identical L0 — the output is a tile-aligned superset of the requested
-rect). Lower pyramid levels are rebuilt from the cropped base; the thumbnail is
+rect). `--lossless` is refused for a source with overlapping tiles (a Ventana
+BIF), which must be composited. Lower pyramid levels are rebuilt from the cropped base; the thumbnail is
 regenerated from the crop region (label/macro/overview pass through).
 
 ```sh
@@ -342,8 +343,13 @@ sources are tile-copied verbatim; non-JPEG sources re-encode with `--codec jpeg`
 Each level's `PhotometricInterpretation` and `YCbCrSubSampling` describe the
 tiles it holds: copied Aperio tiles stay 4:4:4 RGB, re-encoded tiles are
 YCbCr 4:2:0. The source's ICC profile is written on level 0, as a DP 200 does.
-Output renders in bio-formats / QuPath and libtiff-based readers. Limitations: single-AOI, no Z; no
-separate label/thumbnail or probability map; no `--factor`/`--target-mag`.
+Output renders in bio-formats / QuPath and libtiff-based readers.
+`--factor`/`--target-mag`/`--rect` (and `downsample`/`crop` of a BIF) write the
+reduced or cropped pyramid through a temporary JPEG TIFF whose tiles are then
+copied, so a Ventana scan's overlapping tiles are composited. Plain
+`convert --to bif` of a Ventana scan is refused (its overlapping tiles can't be
+copied as-is). Limitations: single-AOI, no Z; no separate label/thumbnail or
+probability map.
 
 ---
 

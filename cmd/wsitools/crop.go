@@ -180,11 +180,27 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		target = srcTarget
 	}
 
+	if target == "bif" {
+		if err := checkBIFCodec(codecName); err != nil {
+			return err
+		}
+	}
 	if factor < 1 {
 		factor = 1
 	}
 	if factor != 1 && lossless {
 		return fmt.Errorf("--lossless cannot be combined with downsampling")
+	}
+	// A lossless crop copies source tiles verbatim onto a clean grid, which is
+	// only right when the tiles don't overlap. A stitched source (a Ventana BIF)
+	// must be composited, i.e. re-encoded.
+	if lossless {
+		for _, l := range src.Levels() {
+			if l.Overlapping {
+				return fmt.Errorf("--lossless can't crop %s: its tiles overlap (a stitched scan, e.g. a Ventana BIF), "+
+					"so they can't be copied verbatim; drop --lossless to re-encode the crop", input)
+			}
+		}
 	}
 
 	srcL0 := src.Levels()[0]
@@ -292,6 +308,17 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		return cropToCOGWSI(p)
 	case "dicom":
 		return cropToDICOM(p)
+	case "bif":
+		// Crop into a temporary TIFF, then copy its tiles into the BIF
+		// (wsitools#12; see bif_reduce.go).
+		_, err := viaTempTIFF(output, true, workers, func(tmp string) error {
+			p.output = tmp
+			return cropToTIFF(p)
+		})
+		if err == nil {
+			reportWrote(output, start)
+		}
+		return err
 	default:
 		return fmt.Errorf("crop: target %q not implemented", target)
 	}

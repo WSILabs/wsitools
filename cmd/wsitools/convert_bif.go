@@ -30,38 +30,75 @@ import (
 // The overview ("Label_Image") carries through the source's whole-slide
 // overview/macro when present (oriented to portrait), else it is synthesized
 // from the tissue (see buildBIFOverview). Re-encode runs on a worker pool
-// (--workers / GOMAXPROCS). Limitations (Phase 1): no separate label/thumbnail
-// or probability map carried; no --factor/--target-mag.
+// (--workers / GOMAXPROCS). --factor/--target-mag reduce first (reduceToBIF,
+// wsitools#11). Limitation: no separate label/thumbnail or probability map.
 func runConvertBIF(cmd *cobra.Command, input string, start time.Time) error {
+	if err := checkBIFCodec(cvCodec); err != nil {
+		return err
+	}
+	var nLevels int
+	var err error
 	if cvFactor != 1 || cvTargetMag != 0 {
-		return fmt.Errorf("--factor/--target-mag is not yet supported for --to bif")
+		knobs, kerr := factorKnobs(input, "jpeg", cvQuality)
+		if kerr != nil {
+			return kerr
+		}
+		workers := cvWorkers
+		if workers == 0 {
+			workers = runtime.NumCPU()
+		}
+		nLevels, err = reduceToBIF(cmd.Context(), input, cvOutput, cvFactor, cvTargetMag,
+			qFromKnobs(knobs), workers, cvTileOrder, cvForce, cvNoAssociated, cvQuality)
+	} else {
+		nLevels, err = writeBIF(bifJob{input: input, output: cvOutput, force: cvForce,
+			reencode: cvCodec == "jpeg", quality: cvQuality, workers: cvWorkers})
 	}
-	if _, err := os.Stat(input); err != nil {
-		return fmt.Errorf("input %s: %w", input, err)
+	if err != nil {
+		return err
 	}
-	if !cvForce {
-		if _, err := os.Stat(cvOutput); err == nil {
-			return fmt.Errorf("output %s already exists (use --force)", cvOutput)
+	if !flagQuiet {
+		fmt.Fprintf(cmd.OutOrStdout(), "wrote %s (bif, %d levels) in %s\n",
+			cvOutput, nLevels, time.Since(start).Round(time.Millisecond))
+	}
+	return nil
+}
+
+// bifJob is one BIF write: copy (or, with reencode, JPEG re-encode) input's
+// pyramid into a BIF at output.
+type bifJob struct {
+	input, output string
+	force         bool
+	reencode      bool
+	quality       string // --quality knobs for the re-encode
+	workers       int
+}
+
+// writeBIF writes j.input's full pyramid as a BIF at j.output and returns the
+// number of pyramid levels written.
+func writeBIF(j bifJob) (int, error) {
+	if _, err := os.Stat(j.input); err != nil {
+		return 0, fmt.Errorf("input %s: %w", j.input, err)
+	}
+	if !j.force {
+		if _, err := os.Stat(j.output); err == nil {
+			return 0, fmt.Errorf("output %s already exists (use --force)", j.output)
 		}
 	}
 
-	src, err := source.Open(input)
+	src, err := source.Open(j.input)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return 0, fmt.Errorf("open source: %w", err)
 	}
 	defer src.Close()
 
 	levels := src.Levels()
 	if len(levels) == 0 {
-		return fmt.Errorf("source has no pyramid levels")
+		return 0, fmt.Errorf("source has no pyramid levels")
 	}
 	// BIF is a JPEG container. Verbatim tile-copy when the source is JPEG;
 	// --codec jpeg re-encodes (handles non-JPEG sources, and forces re-encode of
 	// JPEG sources). No other codec is valid — no silent codec assumptions.
-	if cvCodec != "" && cvCodec != "jpeg" {
-		return fmt.Errorf("convert --to bif: --codec %q not supported; BIF is a JPEG container (only --codec jpeg)", cvCodec)
-	}
-	reencode := cvCodec == "jpeg"
+	reencode := j.reencode
 
 	md := src.Metadata()
 	baseMag := md.Magnification
@@ -82,14 +119,14 @@ func runConvertBIF(cmd *cobra.Command, input string, start time.Time) error {
 	}()
 	for i, lvl := range levels {
 		if lvl.Compression() != source.CompressionJPEG && !reencode {
-			return fmt.Errorf("convert --to bif: source level %d is %s, not JPEG; "+
+			return 0, fmt.Errorf("convert --to bif: source level %d is %s, not JPEG; "+
 				"pass --codec jpeg to re-encode (BIF is a JPEG container)", lvl.Index(), lvl.Compression())
 		}
 		var ts bifwriter.TileSource
 		if reencode {
-			rs, err := newParallelReencodeSource(lvl, cvQuality, cvWorkers)
+			rs, err := newParallelReencodeSource(lvl, j.quality, j.workers)
 			if err != nil {
-				return fmt.Errorf("jpeg re-encoder for level %d: %w", lvl.Index(), err)
+				return 0, fmt.Errorf("jpeg re-encoder for level %d: %w", lvl.Index(), err)
 			}
 			reencoders = append(reencoders, rs)
 			ts = rs
@@ -100,9 +137,9 @@ func runConvertBIF(cmd *cobra.Command, input string, start time.Time) error {
 		if l0w > 0 && baseMag > 0 {
 			mag = baseMag * float64(lvl.Size().X) / float64(l0w)
 		}
-		photometric, sub, err := bifLevelColorTags(lvl, reencode)
+		photometric, sub, err := bifLevelColorTags(lvl, reencode, j.quality)
 		if err != nil {
-			return fmt.Errorf("level %d color tags: %w", lvl.Index(), err)
+			return 0, fmt.Errorf("level %d color tags: %w", lvl.Index(), err)
 		}
 		plevels[i] = bifwriter.PyramidLevel{Src: ts, Mag: mag, Photometric: photometric, YCbCrSubSampling: sub}
 	}
@@ -111,7 +148,7 @@ func runConvertBIF(cmd *cobra.Command, input string, start time.Time) error {
 
 	ov, err := buildBIFOverview(src)
 	if err != nil {
-		return fmt.Errorf("build overview: %w", err)
+		return 0, fmt.Errorf("build overview: %w", err)
 	}
 
 	magInt := int(math.Round(baseMag))
@@ -121,10 +158,10 @@ func runConvertBIF(cmd *cobra.Command, input string, start time.Time) error {
 	meta := bifwriter.IScanMeta{Magnification: magInt, ScanRes: mpp}
 
 	// Atomic write: temp → fsync → rename.
-	tmp := cvOutput + ".tmp"
+	tmp := j.output + ".tmp"
 	f, err := os.Create(tmp)
 	if err != nil {
-		return fmt.Errorf("create %s: %w", tmp, err)
+		return 0, fmt.Errorf("create %s: %w", tmp, err)
 	}
 	var totalTiles int64
 	for _, pl := range plevels {
@@ -137,28 +174,24 @@ func runConvertBIF(cmd *cobra.Command, input string, start time.Time) error {
 		f.Close()
 		os.Remove(tmp)
 		bar.Wait()
-		return fmt.Errorf("write bif: %w", err)
+		return 0, fmt.Errorf("write bif: %w", err)
 	}
 	bar.Wait()
 	if err := f.Sync(); err != nil {
 		f.Close()
 		os.Remove(tmp)
-		return err
+		return 0, err
 	}
 	if err := f.Close(); err != nil {
 		os.Remove(tmp)
-		return err
+		return 0, err
 	}
-	if err := os.Rename(tmp, cvOutput); err != nil {
+	if err := os.Rename(tmp, j.output); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("rename to %s: %w", cvOutput, err)
+		return 0, fmt.Errorf("rename to %s: %w", j.output, err)
 	}
 
-	if !flagQuiet {
-		fmt.Fprintf(cmd.OutOrStdout(), "wrote %s (bif, %d levels) in %s\n",
-			cvOutput, len(levels), time.Since(start).Round(time.Millisecond))
-	}
-	return nil
+	return len(levels), nil
 }
 
 // buildBIFOverview generates the whole-slide overview (Label_Image) from a
@@ -510,13 +543,13 @@ func newBIFJPEGEncoder(tw, th int, quality string) (standaloneJPEG, error) {
 // Copied tiles are probed from tile (0,0), the same bytes WritePyramid copies
 // (an Aperio SVS stores 4:4:4 RGB, a DP 200 4:2:0 YCbCr); re-encoded tiles get
 // wsitools' JPEG encoder output: YCbCr at the encoder's subsampling.
-func bifLevelColorTags(lvl source.Level, reencode bool) (uint16, [2]uint16, error) {
+func bifLevelColorTags(lvl source.Level, reencode bool, quality string) (uint16, [2]uint16, error) {
 	if reencode {
 		fac, err := codec.Lookup("jpeg")
 		if err != nil {
 			return 0, [2]uint16{}, err
 		}
-		knobs, err := parseQualityKnobs(cvQuality)
+		knobs, err := parseQualityKnobs(quality)
 		if err != nil {
 			return 0, [2]uint16{}, err
 		}
