@@ -19,6 +19,7 @@ import (
 	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff/bifwriter"
+	"github.com/wsilabs/wsitools/internal/tissue"
 )
 
 // runConvertBIF writes a Ventana/Roche DP 200-shaped BIF from any
@@ -71,6 +72,7 @@ type bifJob struct {
 	reencode      bool
 	quality       string // --quality knobs for the re-encode
 	workers       int
+	assocInput    string // source of the overview/label/tissue map; "" = input
 }
 
 // writeBIF writes j.input's full pyramid as a BIF at j.output and returns the
@@ -146,7 +148,18 @@ func writeBIF(j bifJob) (int, error) {
 	// A DP 200 carries the scanner ICC profile on the level-0 pyramid IFD.
 	plevels[0].ICCProfile = md.ICCProfile
 
-	ov, err := buildBIFOverview(src)
+	// The overview, label and tissue map come from j.assocInput when set (the
+	// original slide, when the pyramid comes from a temporary TIFF).
+	assocSrc := src
+	if j.assocInput != "" && j.assocInput != j.input {
+		a, err := source.Open(j.assocInput)
+		if err != nil {
+			return 0, fmt.Errorf("open %s: %w", j.assocInput, err)
+		}
+		defer a.Close()
+		assocSrc = a
+	}
+	ov, err := buildBIFOverview(assocSrc)
 	if err != nil {
 		return 0, fmt.Errorf("build overview: %w", err)
 	}
@@ -207,44 +220,146 @@ const (
 )
 
 // buildBIFOverview produces the IFD-0 overview ("Label_Image", uncompressed RGB,
-// 1251×3685 portrait). It CARRIES THROUGH a source whole-slide image when a good
-// match exists — a source associated image of type "overview"/"macro", oriented
-// to portrait and letterboxed onto the slide canvas — OTHERWISE it SYNTHESIZES a
-// macro-style image: a white slide with the tissue (smallest pyramid level)
-// placed in the bottom 2/3 (the tissue region; the top 1/3 is the blank label
-// band the reader crops as the "label"). A tissue thumbnail is NOT used (it is
-// not a whole-slide match), so it falls through to synthesis.
+// 1251×3685 portrait) and, where it can be right, its Probability_Image tissue
+// map (wsitools#13).
+//
+// It CARRIES THROUGH a source whole-slide image when one exists (a source
+// associated image of type "overview"/"macro", oriented to portrait and
+// letterboxed onto the slide canvas). A BIF source's own tissue map describes
+// that same image, so it is carried through the same rotation and fit; any
+// other source gets no tissue map, since where its scanned tissue sits in a
+// camera photo isn't recorded (and detecting it in the photo trips on holders,
+// drawn scan boxes and compression noise).
+//
+// OTHERWISE it SYNTHESIZES a macro-style image: a white slide with the tissue
+// (smallest pyramid level) in the bottom 2/3, the top 1/3 being the label band
+// the reader crops as the "label". The tissue map is then exact: the tissue
+// detector runs on that pyramid thumbnail (its designed input) and is placed
+// where the thumbnail is drawn.
+//
+// The source's label image, when it has one, is fitted into the label band, so a
+// reader's label crop shows the real label (an Aperio macro leaves it dark or
+// out of frame). A BIF source's label is already that band, so it's left as is.
 func buildBIFOverview(src source.Source) (bifwriter.Overview, error) {
 	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	black := color.RGBA{A: 255}
+	bandH := bifOverviewH / 3 // 25 mm label band of the 75 mm slide
 
+	var canvas *image.RGBA
+	var prob []byte
 	// 1. Carry through a source whole-slide overview/macro.
 	if a := pickOverviewAssoc(src); a != nil {
 		if di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB}); err == nil {
 			img := decoderToRGBA(di)
-			if img.Bounds().Dx() > img.Bounds().Dy() {
+			rotate := img.Bounds().Dx() > img.Bounds().Dy()
+			if rotate {
 				img = rotate90CW(img) // landscape (e.g. Aperio macro) → portrait
 			}
-			return packOverview(fitTo(img, bifOverviewW, bifOverviewH, white)), nil
+			canvas = fitTo(img, bifOverviewW, bifOverviewH, white)
+			if p := sourceProbability(src, a, rotate); p != nil {
+				prob = grayOf(fitTo(p, bifOverviewW, bifOverviewH, black))
+			}
 		}
 		// decode failed → fall through to synthesis
 	}
 
 	// 2. Synthesize: white label band (top 1/3) + tissue (bottom 2/3).
-	levels := src.Levels()
-	tissue, err := decodeLevelToRGBA(levels[len(levels)-1], 2048)
-	if err != nil {
-		return bifwriter.Overview{}, fmt.Errorf("decode overview tissue: %w", err)
+	if canvas == nil {
+		levels := src.Levels()
+		thumb, err := decodeLevelToRGBA(levels[len(levels)-1], 2048)
+		if err != nil {
+			return bifwriter.Overview{}, fmt.Errorf("decode overview tissue: %w", err)
+		}
+		canvas = image.NewRGBA(image.Rect(0, 0, bifOverviewW, bifOverviewH))
+		stddraw.Draw(canvas, canvas.Bounds(), &image.Uniform{C: white}, image.Point{}, stddraw.Src)
+		tissueArea := image.Rect(0, bandH, bifOverviewW, bifOverviewH)
+		stddraw.Draw(canvas, tissueArea, fitTo(thumb, tissueArea.Dx(), tissueArea.Dy(), white), image.Point{}, stddraw.Src)
+
+		mask := maskImage(thumb)
+		probImg := image.NewRGBA(canvas.Bounds())
+		stddraw.Draw(probImg, probImg.Bounds(), &image.Uniform{C: black}, image.Point{}, stddraw.Src)
+		stddraw.Draw(probImg, tissueArea, fitTo(mask, tissueArea.Dx(), tissueArea.Dy(), black), image.Point{}, stddraw.Src)
+		prob = grayOf(probImg)
 	}
-	canvas := image.NewRGBA(image.Rect(0, 0, bifOverviewW, bifOverviewH))
-	stddraw.Draw(canvas, canvas.Bounds(), &image.Uniform{C: white}, image.Point{}, stddraw.Src)
-	bandH := bifOverviewH / 3 // 25 mm label band of the 75 mm slide
-	fitted := fitTo(tissue, bifOverviewW, bifOverviewH-bandH, white)
-	stddraw.Draw(canvas, image.Rect(0, bandH, bifOverviewW, bifOverviewH), fitted, image.Point{}, stddraw.Src)
-	return packOverview(canvas), nil
+
+	// 3. The real label in the label band.
+	if src.Format() != "bif" {
+		if l := pickAssoc(src, "label"); l != nil {
+			if di, err := l.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB}); err == nil {
+				band := image.Rect(0, 0, bifOverviewW, bandH)
+				stddraw.Draw(canvas, band, fitTo(decoderToRGBA(di), band.Dx(), band.Dy(), white), image.Point{}, stddraw.Src)
+			}
+		}
+	}
+
+	ov := packOverview(canvas)
+	ov.Probability = prob
+	return ov, nil
+}
+
+// sourceProbability returns the source's own tissue map (a BIF's
+// Probability_Image) as an image in the overview's orientation, or nil. It must
+// match the overview's size: it is a per-pixel map of that image.
+func sourceProbability(src source.Source, overview source.AssociatedImage, rotate bool) *image.RGBA {
+	p := pickAssoc(src, "probability")
+	if p == nil || p.Size() != overview.Size() {
+		return nil
+	}
+	di, err := p.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	if err != nil {
+		return nil
+	}
+	img := decoderToRGBA(di)
+	if rotate {
+		img = rotate90CW(img)
+	}
+	return img
+}
+
+// maskImage runs the tissue detector on img and returns its mask as an image.
+func maskImage(img *image.RGBA) *image.RGBA {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	rgb := make([]byte, w*h*3)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			o := img.PixOffset(b.Min.X+x, b.Min.Y+y)
+			copy(rgb[(y*w+x)*3:], img.Pix[o:o+3])
+		}
+	}
+	m, _ := tissue.Mask(rgb, w, h)
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i, v := range m {
+		out.Pix[i*4], out.Pix[i*4+1], out.Pix[i*4+2], out.Pix[i*4+3] = v, v, v, 255
+	}
+	return out
+}
+
+// grayOf returns the red channel of a grayscale RGBA image as packed bytes.
+func grayOf(img *image.RGBA) []byte {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	g := make([]byte, w*h)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			g[y*w+x] = img.Pix[img.PixOffset(b.Min.X+x, b.Min.Y+y)]
+		}
+	}
+	return g
 }
 
 // pickOverviewAssoc returns the first source associated image that is a
 // whole-slide overview/macro (not a tissue thumbnail), or nil.
+// pickAssoc returns src's associated image of type typ, or nil.
+func pickAssoc(src source.Source, typ string) source.AssociatedImage {
+	for _, a := range src.Associated() {
+		if a.Type() == typ {
+			return a
+		}
+	}
+	return nil
+}
+
 func pickOverviewAssoc(src source.Source) source.AssociatedImage {
 	for _, a := range src.Associated() {
 		switch a.Type() {

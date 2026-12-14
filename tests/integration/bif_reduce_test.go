@@ -98,7 +98,8 @@ func TestBIFFormatPreserving(t *testing.T) {
 		out := filepath.Join(dir, name+".bif")
 		runWSI(t, bin, append(append(c.args, "-q", "-f", "-o", out), src)...)
 		info := runWSI(t, bin, "info", out)
-		for _, want := range []string{"Format:  bif", "Magnification: " + c.mag, "ICC:     present"} {
+		// The overview and Roche's tissue map come from the original slide.
+		for _, want := range []string{"Format:  bif", "Magnification: " + c.mag, "ICC:     present", "probability"} {
 			if !strings.Contains(info, want) {
 				t.Errorf("%s: info missing %q:\n%s", name, want, info)
 			}

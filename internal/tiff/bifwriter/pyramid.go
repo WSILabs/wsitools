@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/wsilabs/wsitools/internal/codec/lzw"
 	"github.com/wsilabs/wsitools/internal/tiff"
 )
 
@@ -34,7 +35,15 @@ type PyramidLevel struct {
 type Overview struct {
 	W, H int
 	RGB  []byte
+	// Probability, when set, is the W×H 8-bit tissue map aligned with the
+	// overview (0 = no tissue, 255 = tissue), written as IFD 1
+	// "Probability_Image" the way a DP 200 stores it: grayscale, LZW, 64-row
+	// strips (wsitools#13). len must be W*H.
+	Probability []byte
 }
+
+// probabilityRowsPerStrip matches Ventana-1.bif's Probability_Image.
+const probabilityRowsPerStrip = 64
 
 // WritePyramid writes a full DP 200-shaped BIF: IFD 0 = overview, IFD 1..N =
 // pyramid levels 0..N-1 (tiled JPEG, ROW-MAJOR storage, level=k mag=M
@@ -43,8 +52,11 @@ type Overview struct {
 // Roche tag-by-IFD layout). Tiles are copied verbatim from each level's
 // TileSource (BIF is a JPEG container; callers must ensure JPEG tiles).
 //
-// Layout: header | IFD0 | ext0 | IFD1 | ext1 | … | IFDn | extn | overview |
-// L0 tiles | L1 tiles | … . Tile data is read once and streamed to its computed
+// With ov.Probability set, IFD 1 is the "Probability_Image" tissue map and the
+// pyramid follows it (as on a DP 200).
+//
+// Layout: header | IFD0 | ext0 | [tissue map IFD | ext] | level IFDs … |
+// overview | [tissue map strips] | L0 tiles | L1 tiles | … . Tile data is read once and streamed to its computed
 // offset (no whole-pyramid buffering).
 // onTile, if non-nil, is called once per tile written (used to drive a progress
 // bar). It is called from the single writing goroutine, so it need not be
@@ -55,6 +67,21 @@ func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta ISca
 	}
 	if len(ov.RGB) != ov.W*ov.H*3 {
 		return fmt.Errorf("bifwriter: overview RGB len %d != %d×%d×3", len(ov.RGB), ov.W, ov.H)
+	}
+	if len(ov.Probability) != 0 && len(ov.Probability) != ov.W*ov.H {
+		return fmt.Errorf("bifwriter: probability map len %d != %d×%d", len(ov.Probability), ov.W, ov.H)
+	}
+	// The tissue map's LZW strips (sizes are needed before layout).
+	var probStrips [][]byte
+	for y := 0; len(ov.Probability) > 0 && y < ov.H; y += probabilityRowsPerStrip {
+		rows := min(probabilityRowsPerStrip, ov.H-y)
+		probStrips = append(probStrips, lzw.Encode(nil, ov.Probability[y*ov.W:(y+rows)*ov.W]))
+	}
+	probCounts := make([]uint64, len(probStrips))
+	var probBytes uint64
+	for i, st := range probStrips {
+		probCounts[i] = uint64(len(st))
+		probBytes += uint64(len(st))
 	}
 
 	// Per-level grid geometry.
@@ -95,6 +122,17 @@ func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta ISca
 	extLen = append(extLen, len(ovExtA))
 	cursor += uint64(len(ovIFDa) + len(ovExtA))
 
+	var probOff uint64
+	var probIFDLen, probExtLen int
+	if len(probStrips) > 0 {
+		ifd, ext, err := buildProbabilityIFD(cursor, ov.W, ov.H, make([]uint64, len(probStrips)), probCounts)
+		if err != nil {
+			return err
+		}
+		probOff, probIFDLen, probExtLen = cursor, len(ifd), len(ext)
+		cursor += uint64(len(ifd) + len(ext))
+	}
+
 	for i, l := range levels {
 		zero := make([]uint64, g[i].n)
 		ifd, ext, err := buildPyramidIFD(cursor, l, g[i].cols, g[i].rows, i, zero, zero, pyramidXMP(i))
@@ -108,7 +146,8 @@ func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta ISca
 	}
 
 	ovOff := cursor
-	tilesStart := ovOff + uint64(len(ov.RGB))
+	probDataOff := ovOff + uint64(len(ov.RGB))
+	tilesStart := probDataOff + probBytes
 
 	// Stream tile data to disk (single read per tile), recording offsets/counts.
 	offsets := make([][]uint64, len(levels))
@@ -146,7 +185,11 @@ func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta ISca
 	if len(ovIFD) != ifdLen[0] || len(ovExt) != extLen[0] {
 		return fmt.Errorf("bifwriter: overview IFD size unstable between passes")
 	}
-	binary.LittleEndian.PutUint64(ovIFD[len(ovIFD)-8:], ifdOff[1]) // → IFD 1
+	afterOverview := ifdOff[1] // → level 0, or the tissue map when present
+	if len(probStrips) > 0 {
+		afterOverview = probOff
+	}
+	binary.LittleEndian.PutUint64(ovIFD[len(ovIFD)-8:], afterOverview)
 
 	if err := tiff.WriteHeader(out, true, hdr); err != nil {
 		return err
@@ -156,6 +199,31 @@ func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta ISca
 	}
 	if _, err := out.WriteAt(ovExt, int64(ifdOff[0])+int64(len(ovIFD))); err != nil {
 		return err
+	}
+	if len(probStrips) > 0 {
+		offs := make([]uint64, len(probStrips))
+		cur := probDataOff
+		for i, st := range probStrips {
+			offs[i] = cur
+			if _, err := out.WriteAt(st, int64(cur)); err != nil {
+				return err
+			}
+			cur += uint64(len(st))
+		}
+		ifd, ext, err := buildProbabilityIFD(probOff, ov.W, ov.H, offs, probCounts)
+		if err != nil {
+			return err
+		}
+		if len(ifd) != probIFDLen || len(ext) != probExtLen {
+			return fmt.Errorf("bifwriter: probability IFD size unstable between passes")
+		}
+		binary.LittleEndian.PutUint64(ifd[len(ifd)-8:], ifdOff[1]) // → level 0
+		if _, err := out.WriteAt(ifd, int64(probOff)); err != nil {
+			return err
+		}
+		if _, err := out.WriteAt(ext, int64(probOff)+int64(len(ifd))); err != nil {
+			return err
+		}
 	}
 	for i, l := range levels {
 		ifd, ext, err := buildPyramidIFD(ifdOff[i+1], l, g[i].cols, g[i].rows, i, offsets[i], counts[i], pyramidXMP(i))
@@ -221,5 +289,28 @@ func buildPyramidIFD(off uint64, l PyramidLevel, cols, rows, level int, offsets,
 	if xmp != nil {
 		b.AddBytes(uint16(700), append(append([]byte(nil), xmp...), 0))
 	}
+	return b.Encode(off)
+}
+
+// buildProbabilityIFD builds the "Probability_Image" tissue-map IFD: w×h 8-bit
+// BlackIsZero grayscale in LZW strips of probabilityRowsPerStrip rows, the
+// layout of Ventana-1.bif's IFD 1.
+func buildProbabilityIFD(off uint64, w, h int, offsets, counts []uint64) (ifd, ext []byte, err error) {
+	b := tiff.NewEntryBuilder(true)
+	b.AddLong(tiff.TagImageWidth, []uint32{uint32(w)})
+	b.AddLong(tiff.TagImageLength, []uint32{uint32(h)})
+	b.AddShort(tiff.TagBitsPerSample, []uint16{8})
+	b.AddShort(tiff.TagCompression, []uint16{lzw.TIFFCompressionLZW})
+	b.AddShort(tiff.TagPhotometricInterpretation, []uint16{1}) // BlackIsZero
+	b.AddASCII(tiff.TagImageDescription, "Probability_Image")
+	if err := b.AddTileOffsets(tiff.TagStripOffsets, offsets); err != nil {
+		return nil, nil, err
+	}
+	b.AddShort(tiff.TagSamplesPerPixel, []uint16{1})
+	b.AddLong(tiff.TagRowsPerStrip, []uint32{probabilityRowsPerStrip})
+	if err := b.AddTileOffsets(tiff.TagStripByteCounts, counts); err != nil {
+		return nil, nil, err
+	}
+	b.AddShort(tiff.TagPlanarConfiguration, []uint16{1})
 	return b.Encode(off)
 }
