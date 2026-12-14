@@ -4,6 +4,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **`convert --to cog-wsi` no longer fails on BigTIFF output with a thumbnail
+  or overview** ("assoc N IFD+external … exceeds reserved … (layout sizing
+  bug)"). The layout planner assumed every associated image's `WSIImageType`
+  string fits inline in BigTIFF, but `thumbnail` and `overview` don't, so
+  large outputs (e.g. CMU-2 with `--codec lzw`) aborted at finalize.
+
 ## [0.29.0] - 2026-12-13
 
 ### Fixed
