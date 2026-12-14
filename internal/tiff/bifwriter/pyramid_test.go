@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -82,5 +83,77 @@ func TestWritePyramidRejectsNoLevels(t *testing.T) {
 	var w bufAt
 	if err := WritePyramid(&w, nil, Overview{}, IScanMeta{}, nil); err == nil {
 		t.Fatal("expected error for zero levels")
+	}
+}
+
+// TestWritePyramidProbability (wsitools#13): Overview.Probability is written as
+// IFD 1 "Probability_Image" (LZW, multi-strip) and reads back through wsireader
+// as the "probability" associated image with exactly the written pixels; the
+// chain still reaches the pyramid. Without it there's no such image.
+func TestWritePyramidProbability(t *testing.T) {
+	src, err := source.Open(filepath.Join(fixtureDir(t), "svs", "CMU-1-Small-Region.svs"))
+	if err != nil {
+		t.Skipf("open source: %v", err)
+	}
+	defer src.Close()
+	const w, h = 40, 150 // 3 strips of 64 rows
+	prob := make([]byte, w*h)
+	for i := range prob {
+		prob[i] = byte(i * 7 % 256)
+	}
+	for _, withProb := range []bool{true, false} {
+		ov := Overview{W: w, H: h, RGB: make([]byte, w*h*3)}
+		if withProb {
+			ov.Probability = prob
+		}
+		out := filepath.Join(t.TempDir(), "p.bif")
+		f, err := os.Create(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = WritePyramid(f, []PyramidLevel{{Src: FromLevel(src.Levels()[0]), Mag: 20}}, ov, IScanMeta{Magnification: 20, ScanRes: 0.5}, nil)
+		f.Close()
+		if err != nil {
+			t.Fatalf("WritePyramid: %v", err)
+		}
+		got, err := source.Open(out)
+		if err != nil {
+			t.Fatalf("reopen: %v", err)
+		}
+		if n := len(got.Levels()); n != 1 {
+			t.Errorf("withProb=%v: %d pyramid levels, want 1", withProb, n)
+		}
+		var pa source.AssociatedImage
+		for _, a := range got.Associated() {
+			if a.Type() == "probability" {
+				pa = a
+			}
+		}
+		if !withProb {
+			if pa != nil {
+				t.Error("probability image present without Overview.Probability")
+			}
+			got.Close()
+			continue
+		}
+		if pa == nil {
+			got.Close()
+			t.Fatal("no probability associated image")
+		}
+		di, err := pa.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+		got.Close()
+		if err != nil {
+			t.Fatalf("decode probability: %v", err)
+		}
+		if di.Width != w || di.Height != h {
+			t.Fatalf("probability %dx%d, want %dx%d", di.Width, di.Height, w, h)
+		}
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				if v := di.Pix[y*di.Stride+x*3]; v != prob[y*w+x] {
+					t.Fatalf("probability px (%d,%d) = %d, want %d", x, y, v, prob[y*w+x])
+				}
+			}
+		}
 	}
 }

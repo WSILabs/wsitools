@@ -4,6 +4,19 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **BIF output carries the real label and a tissue map** (wsitools#13). A
+  DP 200 has no separate label image: readers crop it from the overview's top
+  third. That band now holds the source's label image; before, it showed the
+  label end of an Aperio macro, which is dark or out of frame. The
+  `Probability_Image` tissue map (IFD 1 on a DP 200) is written where it can
+  be exact: a BIF source's own map is carried through `convert`/`downsample`/
+  `crop`, and a synthesized overview gets one from tissue detection on the
+  pyramid thumbnail (`internal/tissue`, a port of openscope-qt's detector;
+  Dice 0.98 against Roche's map on Ventana-1). An overview taken from another
+  vendor's photo gets none.
+
 ## [0.30.0] - 2026-12-14
 
 ### Added

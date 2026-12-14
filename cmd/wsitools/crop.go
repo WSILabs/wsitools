@@ -311,7 +311,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	case "bif":
 		// Crop into a temporary TIFF, then copy its tiles into the BIF
 		// (wsitools#12; see bif_reduce.go).
-		_, err := viaTempTIFF(output, true, workers, func(tmp string) error {
+		_, err := viaTempTIFF(input, output, true, workers, func(tmp string) error {
 			p.output = tmp
 			return cropToTIFF(p)
 		})

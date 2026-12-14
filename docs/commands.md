@@ -348,8 +348,17 @@ Output renders in bio-formats / QuPath and libtiff-based readers.
 reduced or cropped pyramid through a temporary JPEG TIFF whose tiles are then
 copied, so a Ventana scan's overlapping tiles are composited. Plain
 `convert --to bif` of a Ventana scan is refused (its overlapping tiles can't be
-copied as-is). Limitations: single-AOI, no Z; no separate label/thumbnail or
-probability map.
+copied as-is).
+
+The overview ("Label_Image") is the source's whole-slide photo when it has one,
+else a synthesized slide showing the tissue. The source's label image is placed
+in its top third, where BIF readers crop the label (a DP 200 has no separate
+label or thumbnail image). The `Probability_Image` tissue map is written where
+it can be exact: a BIF source's own map is carried, and a synthesized overview
+gets one from tissue detection on the pyramid thumbnail (a port of
+openscope-qt's detector). An overview taken from another vendor's photo gets
+none, since where the scanned tissue sits in that photo isn't recorded.
+Limitations: single-AOI, no Z.
 
 ---
 
