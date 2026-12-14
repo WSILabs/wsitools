@@ -174,8 +174,8 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	if target == "" {
 		srcTarget, ok := downsampleTargetForFormat(string(src.Format()))
 		if !ok {
-			return fmt.Errorf("crop: cannot infer an output format for source %q; "+
-				"pass --to {svs|ome-tiff|tiff|cog-wsi|dicom}", src.Format())
+			return fmt.Errorf("crop keeps the source format, which isn't supported for %s; "+
+				"use 'convert --to <target> --rect X,Y,W,H' to crop into another container", src.Format())
 		}
 		target = srcTarget
 	}

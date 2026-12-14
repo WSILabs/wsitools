@@ -37,7 +37,8 @@ them for structural conformance.
       codec is compatible with the target.
       → `convert --to {cog-wsi, svs, tiff, ome-tiff, dzi, szi, dicom, bif, ife}`
     - *Transcode* the pyramid to a different codec.
-      → `convert --codec {jpeg, jpeg2000, jpegxl, avif, webp, htj2k}`
+      → `convert --codec {jpeg, jpeg2000, jpegxl, avif, webp, htj2k}`, or
+      lossless `{lzw, deflate, none}`
     - *Downsample* to a lower magnification — during a convert, or in place
       (same container out).
       → `convert --factor N` / `--target-mag M`, or `downsample`
@@ -68,12 +69,12 @@ SZI · BIF · IFE
 | SVS           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | Philips-TIFF  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | — | — | — |
 | OME-TIFF      | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ (lossy) |
-| BIF           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | — | — | — |
+| BIF           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | — |
 | generic-TIFF  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | NDPI          | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | Leica SCN     | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | COG-WSI       | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
-| IFE           | ✓ | ✓ | — | ✓ | ✓ | ✓  | — | — | ✓ |
+| IFE           | ✓ | ✓ | — | ✓ | ✓ | ✓  | ✓ | — | ✓ |
 | DICOM-WSI     | ✓ | ✓ | — | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ (surgical) |
 
 <sub>**✓\*** stripped source — decoded and re-encoded into reproducible JPEG tiles
@@ -130,7 +131,7 @@ wsitools info slide.svs
 wsitools region --x 10000 --y 8000 --w 1024 --h 1024 --level 0 -o tile.png slide.svs
 
 # Remove the label image — pyramid bytes untouched, no re-encode
-wsitools label remove slide.svs            # → slide_relabeled.svs
+wsitools label remove slide.svs            # → slide_edited.svs
 
 # Re-container into COG-WSI (lossless tile-copy when the source codec fits the target)
 wsitools convert --to cog-wsi -o slide.cog.tiff slide.svs

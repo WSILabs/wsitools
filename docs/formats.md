@@ -21,7 +21,7 @@ OME-OneFrame · Leica SCN (single-image) · COG-WSI · DICOM-WSI.
 | OME-OneFrame  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | Leica SCN     | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | COG-WSI       | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
-| IFE           | ✓ | ✓ | — | ✓ | ✓ | ✓  | — | — | ✓ |
+| IFE           | ✓ | ✓ | — | ✓ | ✓ | ✓  | ✓ | — | ✓ |
 | DICOM-WSI     | ✓ | ✓ | — | ✓ | ✓⁸ | ✓ | ✓⁹ | ✓⁹ | ✓¹⁰ |
 
 ## Convert targets
