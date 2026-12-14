@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-14
+
 ### Added
 
 - **`downsample` and `crop` of an IFE write an IFE**, like the other formats
