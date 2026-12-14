@@ -106,7 +106,7 @@ func dispatchDownsampleByTarget(
 			q = strconv.Itoa(quality)
 		}
 		_, _, err := writeIFE(ctx, ifeJob{input: input, output: output, force: force, codec: codecName,
-			quality: q, factor: factor, targetMag: targetMag, workers: workers})
+			quality: q, factor: factor, targetMag: targetMag, workers: workers, tileOrder: tileOrderName})
 		return err
 	case "bif":
 		if err := checkBIFCodec(codecName); err != nil {

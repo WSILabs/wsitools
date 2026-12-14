@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"os"
+
+	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // Options configures a Writer at Create time.
@@ -17,7 +19,18 @@ type Options struct {
 	CodecMajor    uint16
 	CodecMinor    uint16
 	CodecBuild    uint16
+	// Order is the tile layout within each level (nil = row-major). It changes
+	// only where tile data sits in the file, not TILE_OFFSETS' indexing.
+	Order tileorder.OrderStrategy
+	// HeldCap is how many early tiles wait in memory before spilling to disk
+	// (0 = defaultHeldCap).
+	HeldCap int
 }
+
+// defaultHeldCap bounds the early tiles held in memory: well above the retile
+// engine's out-of-order window, so row-major never spills (≈60MB of typical
+// JPEG tiles).
+const defaultHeldCap = 1024
 
 type tileRec struct {
 	offset uint64
@@ -43,6 +56,9 @@ type Writer struct {
 	levels  []levelGrid
 	// frontier is the first level not yet all in the file (order.go).
 	frontier int
+	order    tileorder.OrderStrategy
+	heldCap  int // early frontier tiles held in memory before spilling
+	memHeld  int // early tiles currently held in memory
 	icc      []byte
 	assoc    []assocImage
 	attrs    [][2]string
@@ -72,7 +88,15 @@ func Create(path string, opts Options) (*Writer, error) {
 		os.Remove(tmp)
 		return nil, fmt.Errorf("ife: reserve header: %w", err)
 	}
-	return &Writer{f: f, path: path, tmpPath: tmp, opts: opts, pos: fileHeaderSize}, nil
+	w := &Writer{f: f, path: path, tmpPath: tmp, opts: opts, pos: fileHeaderSize,
+		order: opts.Order, heldCap: opts.HeldCap}
+	if w.order == nil {
+		w.order = tileorder.RowMajor
+	}
+	if w.heldCap <= 0 {
+		w.heldCap = defaultHeldCap
+	}
+	return w, nil
 }
 
 // AddLevel registers a pyramid level's tile-grid dimensions. Call native-first.
@@ -95,7 +119,7 @@ func (w *Writer) WriteTile(apiLevel, col, row int, blob []byte) error {
 	if col < 0 || row < 0 || col >= int(g.xTiles) || row >= int(g.yTiles) {
 		return fmt.Errorf("ife: tile %d,%d,%d outside the %dx%d grid", apiLevel, col, row, g.xTiles, g.yTiles)
 	}
-	return w.placeTile(apiLevel, row*int(g.xTiles)+col, blob)
+	return w.placeTile(apiLevel, col, row, blob)
 }
 
 // SetICCProfile records the ICC blob to emit (nil/empty => no ICC_PROFILE block).

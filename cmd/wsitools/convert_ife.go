@@ -20,6 +20,7 @@ import (
 	"github.com/wsilabs/wsitools/internal/ife"
 	"github.com/wsilabs/wsitools/internal/retile"
 	"github.com/wsilabs/wsitools/internal/source"
+	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // ifeSink adapts ife.Writer to retile.TileSink. The engine emits (level,col,row)
@@ -43,6 +44,7 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 	j := ifeJob{
 		input: input, output: cvOutput, force: cvForce, codec: cvCodec, quality: cvQuality,
 		tileSize: cvTileSize, factor: cvFactor, targetMag: cvTargetMag, workers: cvWorkers,
+		tileOrder: cvTileOrder,
 	}
 	if rectFlagsSet(cmd) {
 		rx, ry, rw, rh, err := resolveRectValues(cmd, cvRect, cvRectX, cvRectY, cvRectW, cvRectH)
@@ -84,6 +86,9 @@ type ifeJob struct {
 	// re-encoded in the source's codec.
 	lossless bool
 	workers  int
+	// tileOrder is the --tile-order name ("" = row-major): where tile data
+	// sits in the file within each level.
+	tileOrder string
 }
 
 // writeIFE writes j as an IFE and returns its level count and whether the
@@ -115,6 +120,14 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	if j.factor == 0 {
 		j.factor = 1
 	}
+	orderName := j.tileOrder
+	if orderName == "" {
+		orderName = "row-major"
+	}
+	order, err := tileorder.ByName(orderName)
+	if err != nil {
+		return 0, false, fmt.Errorf("--tile-order: %w", err)
+	}
 
 	slide, err := wsireader.OpenFile(j.input)
 	if err != nil {
@@ -132,7 +145,7 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	// Verbatim fast path: a 256px-tiled JPEG/AVIF source with no transform copies
 	// tile-for-tile into the IFE (byte-identical, no decode/re-encode).
 	if !j.lossless && ifeVerbatimEligible(src, j.codec, j.factor, j.targetMag, j.rect != nil) {
-		n, err := writeIFEFromVerbatim(src, slide, j.output)
+		n, err := writeIFEFromVerbatim(src, slide, j.output, order)
 		return n, true, err
 	}
 
@@ -204,6 +217,7 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 		YExtent:       uint32(outL0.H),
 		MPP:           outMPP,
 		Magnification: outMag,
+		Order:         order,
 	})
 	if err != nil {
 		return 0, false, fmt.Errorf("create ife: %w", err)
@@ -219,7 +233,7 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	// engine still computes it (to feed the smaller levels) but doesn't emit it.
 	emitted := levels
 	if j.lossless {
-		if err := writeIFELevel0Verbatim(w, srcL0, rx/256, ry/256, levels[0].Cols, levels[0].Rows); err != nil {
+		if err := writeIFELevel0Verbatim(w, srcL0, rx/256, ry/256, levels[0].Cols, levels[0].Rows, order); err != nil {
 			w.Abort()
 			return 0, false, err
 		}
@@ -283,20 +297,21 @@ func ifeLosslessEligible(srcL0 source.Level, codecName string, factor, rx, ry in
 }
 
 // writeIFELevel0Verbatim copies the cols×rows block of srcL0's compressed tiles
-// starting at tile (tx0, ty0) into IFE level 0, byte for byte.
-func writeIFELevel0Verbatim(w *ife.Writer, srcL0 source.Level, tx0, ty0, cols, rows int) error {
+// starting at tile (tx0, ty0) into IFE level 0, byte for byte, reading them in
+// the writer's tile order so none has to wait.
+func writeIFELevel0Verbatim(w *ife.Writer, srcL0 source.Level, tx0, ty0, cols, rows int, order tileorder.OrderStrategy) error {
 	buf := make([]byte, srcL0.TileMaxSize())
-	for row := 0; row < rows; row++ {
-		for col := 0; col < cols; col++ {
-			n, err := srcL0.TileInto(tx0+col, ty0+row, buf)
-			if err != nil {
-				return fmt.Errorf("ife lossless: level 0 tile %d,%d: %w", tx0+col, ty0+row, err)
-			}
-			blob := make([]byte, n)
-			copy(blob, buf[:n]) // buf is reused across tiles
-			if err := w.WriteTile(0, col, row, blob); err != nil {
-				return fmt.Errorf("ife lossless: level 0 tile %d,%d: %w", col, row, err)
-			}
+	for i := 0; i < cols*rows; i++ {
+		c, r := order.IndexToXY(uint32(i), uint32(cols), uint32(rows))
+		col, row := int(c), int(r)
+		n, err := srcL0.TileInto(tx0+col, ty0+row, buf)
+		if err != nil {
+			return fmt.Errorf("ife lossless: level 0 tile %d,%d: %w", tx0+col, ty0+row, err)
+		}
+		blob := make([]byte, n)
+		copy(blob, buf[:n]) // buf is reused across tiles
+		if err := w.WriteTile(0, col, row, blob); err != nil {
+			return fmt.Errorf("ife lossless: level 0 tile %d,%d: %w", col, row, err)
 		}
 	}
 	return nil
@@ -337,7 +352,7 @@ func ifeVerbatimEligible(src source.Source, codecOverride string, factor, target
 // its level count. The Encoding byte comes from the source L0 codec; L0 extents
 // are the source L0 size (no downsample/padding). Metadata assembly
 // (ICC/associated/attributes) is shared with the engine path.
-func writeIFEFromVerbatim(src source.Source, slide *wsireader.Slide, output string) (int, error) {
+func writeIFEFromVerbatim(src source.Source, slide *wsireader.Slide, output string, order tileorder.OrderStrategy) (int, error) {
 	srcLevels := src.Levels()
 	// Encoding byte from the source L0 codec → wsitools codec name → IFE encoding.
 	var srcCodecName string
@@ -360,12 +375,13 @@ func writeIFEFromVerbatim(src source.Source, slide *wsireader.Slide, output stri
 		YExtent:       uint32(l0.Y),
 		MPP:           md.MPP.X,
 		Magnification: md.Magnification,
+		Order:         order,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("create ife: %w", err)
 	}
 
-	if err := writeIFEVerbatim(w, src); err != nil {
+	if err := writeIFEVerbatim(w, src, order); err != nil {
 		w.Abort()
 		return 0, err
 	}
@@ -382,22 +398,25 @@ func writeIFEFromVerbatim(src source.Source, slide *wsireader.Slide, output stri
 // writeIFEVerbatim copies every source level's compressed tiles verbatim into the
 // IFE writer. Levels are registered native-first (matching ife.Writer's and the
 // engine's convention).
-func writeIFEVerbatim(w *ife.Writer, src source.Source) error {
+//
+// Tiles are read in order (the writer's tile order, as passed to ife.Create), so
+// none has to wait in the writer.
+func writeIFEVerbatim(w *ife.Writer, src source.Source, order tileorder.OrderStrategy) error {
 	for _, lvl := range src.Levels() {
 		grid := lvl.Grid()
 		w.AddLevel(uint32(grid.X), uint32(grid.Y)) // native-first; matches engine ordering
 		buf := make([]byte, lvl.TileMaxSize())
-		for row := 0; row < grid.Y; row++ {
-			for col := 0; col < grid.X; col++ {
-				n, err := lvl.TileInto(col, row, buf)
-				if err != nil {
-					return fmt.Errorf("ife verbatim: level %d tile %d,%d: %w", lvl.Index(), col, row, err)
-				}
-				blob := make([]byte, n)
-				copy(blob, buf[:n]) // buf is reused across tiles
-				if err := w.WriteTile(lvl.Index(), col, row, blob); err != nil {
-					return fmt.Errorf("ife verbatim: level %d tile %d,%d: %w", lvl.Index(), col, row, err)
-				}
+		for i := 0; i < grid.X*grid.Y; i++ {
+			c, r := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
+			col, row := int(c), int(r)
+			n, err := lvl.TileInto(col, row, buf)
+			if err != nil {
+				return fmt.Errorf("ife verbatim: level %d tile %d,%d: %w", lvl.Index(), col, row, err)
+			}
+			blob := make([]byte, n)
+			copy(blob, buf[:n]) // buf is reused across tiles
+			if err := w.WriteTile(lvl.Index(), col, row, blob); err != nil {
+				return fmt.Errorf("ife verbatim: level %d tile %d,%d: %w", lvl.Index(), col, row, err)
 			}
 		}
 	}

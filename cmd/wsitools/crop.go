@@ -312,7 +312,8 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		// IFE has its own engine-backed writer; a lossless crop copies the
 		// snapped L0 tile block verbatim (see writeIFE).
 		_, _, err := writeIFE(ctx, ifeJob{input: input, output: output, force: true, codec: codecName,
-			quality: strconv.Itoa(q), factor: factor, rect: &[4]int{ex, ey, ew, eh}, lossless: lossless, workers: workers})
+			quality: strconv.Itoa(q), factor: factor, rect: &[4]int{ex, ey, ew, eh}, lossless: lossless, workers: workers,
+			tileOrder: order.Name()})
 		if err == nil {
 			reportWrote(output, start)
 		}
