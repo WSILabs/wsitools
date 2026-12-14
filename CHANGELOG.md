@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-14
+
 ### Added
 
 - **BIF output carries the real label and a tissue map** (wsitools#13). A
