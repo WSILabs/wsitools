@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-14
+
 ### Added
 
 - **BIF as a reduce and crop target** (wsitools#11, #12): `convert --to bif`
@@ -30,6 +32,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 - The BIF writer's early prototype writers (`WriteSingleLevel`,
   `WriteSpecShaped`), superseded by `WritePyramid` (wsitools#15). Internal
   only.
+
+### Changed
+
+- The `--target-mag` errors say "source magnification" instead of "source
+  AppMag" (the downsample emitters now share one preamble, wsitools#6).
 
 ## [0.29.1] - 2026-12-13
 
