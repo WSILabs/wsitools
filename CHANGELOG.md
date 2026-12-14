@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-13
+
 ### Fixed
 
 - **`convert --to cog-wsi` no longer fails on BigTIFF output with a thumbnail
