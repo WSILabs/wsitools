@@ -28,6 +28,9 @@ type imageEntry struct {
 
 	// IFD chain bookkeeping (populated during Close).
 	pyramidLevelIndex int
+
+	// tiled: deterministic-layout state (spool.go).
+	spoolState
 }
 
 // Writer writes a streaming WSI TIFF file. Construct via Create.
@@ -44,6 +47,11 @@ type Writer struct {
 	// Close, patchOffset) runs single-threaded after the drains join in finish().
 	appendMu sync.Mutex
 	off      int64 // current write offset (end of file); guarded by appendMu during drains
+
+	// tiled lists the pyramid levels in AddLevel order; tiled[frontier] is the
+	// level whose tiles are written directly (spool.go). Guarded by appendMu.
+	tiled    []*imageEntry
+	frontier int
 
 	imgs    []*imageEntry
 	handles map[*imageEntry]*LevelHandle // populated in AddLevel; used for synchronous drain
@@ -146,6 +154,11 @@ func (w *Writer) appendBytes(p []byte) (uint64, error) {
 	// this — an unsynchronized write here interleaves tile bodies and races off.
 	w.appendMu.Lock()
 	defer w.appendMu.Unlock()
+	return w.writeLocked(p)
+}
+
+// writeLocked appends p at the end of the output file; appendMu must be held.
+func (w *Writer) writeLocked(p []byte) (uint64, error) {
 	off := uint64(w.off)
 	n, err := w.f.Write(p)
 	if err != nil {
@@ -213,6 +226,7 @@ func (w *Writer) Close() (err error) {
 			_ = w.f.Close()
 			os.Remove(w.tmpPath)
 			w.f = nil
+			w.removeSpools()
 		}
 	}()
 
@@ -355,6 +369,7 @@ func (w *Writer) Abort() error {
 		w.f = nil
 	}
 	_ = os.Remove(w.tmpPath)
+	w.removeSpools()
 	return nil
 }
 
