@@ -101,6 +101,12 @@ func (w *Writer) AddLevel(s LevelSpec) (*LevelHandle, error) {
 		tilesY:      tilesY,
 	}
 	w.imgs = append(w.imgs, entry)
+	w.appendMu.Lock()
+	err := w.registerTiledLocked(entry)
+	w.appendMu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	h := &LevelHandle{w: w, entry: entry, buf: buf, order: order}
 	if w.handles == nil {
 		w.handles = make(map[*imageEntry]*LevelHandle)
@@ -127,12 +133,9 @@ func (h *LevelHandle) WriteTile(x, y uint32, compressed []byte) error {
 // the Sink-side ordered-drain loop or the synchronous drain fallback;
 // never from worker goroutines.
 func (h *LevelHandle) writeTileAtIndex(idx uint32, compressed []byte) error {
-	off, err := h.w.appendBytes(compressed)
-	if err != nil {
+	if err := h.w.appendTile(h.entry, idx, compressed); err != nil {
 		return fmt.Errorf("streamwriter: write tile at index %d: %w", idx, err)
 	}
-	h.entry.tileOffsets[idx] = off
-	h.entry.tileCounts[idx] = uint64(len(compressed))
 	return nil
 }
 
@@ -184,6 +187,11 @@ func (w *Writer) buildLevelEntries(entry *imageEntry, isL0 bool) (*tiff.EntryBui
 				return nil, err
 			}
 		}
+	}
+	// Every tile of this level is now recorded: put any spooled ones in the
+	// file before its offsets are serialized.
+	if err := w.finalizeLevel(entry); err != nil {
+		return nil, err
 	}
 
 	s := entry.levelSpec

@@ -12,6 +12,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   string fits inline in BigTIFF, but `thumbnail` and `overview` don't, so
   large outputs (e.g. CMU-2 with `--codec lzw`) aborted at finalize.
 
+### Changed
+
+- **TIFF, SVS and OME-TIFF output is byte-reproducible** (wsitools#3): the same
+  input and flags now give an identical file. `convert --factor`, `downsample`
+  and re-encoding `crop` encode all pyramid levels at once, and the levels'
+  tiles used to land in the file in whatever order they finished. Each level
+  is now stored contiguously, in level order; tiles that arrive early wait in
+  a temporary spool file next to the output. Pixels are unchanged; COG-WSI
+  output was already reproducible.
+
 ## [0.29.0] - 2026-12-13
 
 ### Fixed
