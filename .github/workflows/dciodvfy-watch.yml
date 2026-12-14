@@ -2,7 +2,7 @@ name: dciodvfy-watch
 
 # Proactively watches the upstream dicom3tools snapshot that the DICOM
 # conformance gate (ci.yml) is pinned to. The binary is mirrored on
-# WSILabs/dicom3tools-mirror (release v1), so CI never depends on dclunie.com
+# WSILabs/dicom3tools-mirror (one release per snapshot), so CI never depends on dclunie.com
 # directly — but neither the pin nor the mirror tells us when David Clunie
 # MOVES/PRUNES the pinned snapshot or publishes a NEWER one. This weekly job
 # opens a tracking issue on either event so we can refresh the mirror asset and
