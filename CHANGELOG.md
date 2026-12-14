@@ -17,6 +17,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   than row-major. Output decodes to the same pixels as row-major and is the
   same bytes run to run.
 
+### Fixed
+
+- **`--tile-order hilbert|morton` is now rejected for targets that store
+  tiles only in row-major order.** DICOM, BIF, DZI and SZI used to ignore the
+  option without a warning. SVS rejected it only after the first level was
+  opened; it now fails before any work starts, like the others. DICOM is
+  row-major because the writer emits TILED_FULL instances, whose frame order
+  is implicitly row-major (Dimension Organization Type (0020,9311)). Another
+  order would need TILED_SPARSE with a Plane Position (Slide) per frame.
+
 ## [0.32.0] - 2026-12-14
 
 ### Added

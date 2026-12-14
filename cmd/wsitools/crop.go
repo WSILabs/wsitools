@@ -75,7 +75,7 @@ func init() {
 	cropCmd.Flags().StringVarP(&cropOutput, "output", "o", "", "Output path, same container as source (required)")
 	cropCmd.Flags().IntVar(&cropQuality, "quality", 0, "JPEG quality 1-100 (default: per-codec, 85 for jpeg)")
 	cropCmd.Flags().IntVar(&cropWorkers, "workers", 0, "Encode workers (default: NumCPU)")
-	cropCmd.Flags().StringVar(&cropTileOrder, "tile-order", "row-major", "Tile order: row-major|hilbert|morton")
+	cropCmd.Flags().StringVar(&cropTileOrder, "tile-order", "row-major", "Tile order: row-major|hilbert|morton (SVS, DICOM and BIF: row-major only)")
 	cropCmd.Flags().StringVar(&cropBigTIFF, "bigtiff", "auto", "BigTIFF mode: auto|on|off")
 	cropCmd.Flags().BoolVarP(&cropForce, "force", "f", false, "Overwrite existing output")
 	cropCmd.Flags().BoolVar(&cropNoAssoc, "no-associated", false, "Skip label/macro/thumbnail/overview")
@@ -178,6 +178,9 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 				"use 'convert --to <target> --rect X,Y,W,H' to crop into another container", src.Format())
 		}
 		target = srcTarget
+	}
+	if err := checkTileOrderForTarget(target, tileOrderName); err != nil {
+		return err
 	}
 
 	if target == "bif" {
