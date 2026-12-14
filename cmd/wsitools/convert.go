@@ -89,7 +89,7 @@ func init() {
 	convertCmd.Flags().StringVar(&cvQuality, "quality", "", "codec quality (codec-specific; comma-separated k=v knobs accepted)")
 	convertCmd.Flags().IntVar(&cvWorkers, "workers", 0, "pipeline workers (0 = GOMAXPROCS)")
 	convertCmd.Flags().BoolVar(&cvLossless, "lossless", false, "lossless --to dzi|szi: copy source JPEG base tiles verbatim (no re-encode)")
-	convertCmd.Flags().IntVar(&cvFactor, "factor", 1, "downsample factor for svs|tiff|ome-tiff|cog-wsi|dicom|dzi|szi|ife (1 = no scaling; one of {2,4,8,16})")
+	convertCmd.Flags().IntVar(&cvFactor, "factor", 1, "downsample factor for any --to target (1 = no scaling; one of {2,4,8,16})")
 	convertCmd.Flags().IntVar(&cvTargetMag, "target-mag", 0, "alternative to --factor: derive factor from source AppMag")
 	convertCmd.Flags().IntVar(&cvTileSize, "tile-size", 0, "output tile size in pixels (0 = match source)")
 	convertCmd.Flags().IntVar(&cvDZIOverlap, "dzi-overlap", 1, "DZI/SZI tile overlap pixels on each side")
@@ -181,9 +181,13 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	}
 
 	// Refuse overlapping/stitched sources (BIF) → per-tile targets, which can't
-	// composite them (dzi/szi exempt — they use the streaming descent).
-	if err := guardStitchedSource(input, cvTo); err != nil {
-		return err
+	// composite them (dzi/szi exempt — they use the streaming descent). A reduce
+	// to bif composites through its temporary TIFF (bif_reduce.go), so it's exempt.
+	bifReduce := cvTo == "bif" && (cvFactor != 1 || cvTargetMag != 0)
+	if !bifReduce {
+		if err := guardStitchedSource(input, cvTo); err != nil {
+			return err
+		}
 	}
 
 	switch cvTo {

@@ -15,7 +15,7 @@ OME-OneFrame · Leica SCN (single-image) · COG-WSI · DICOM-WSI.
 | SVS           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | Philips-TIFF  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | — | — | — |
 | OME-TIFF      | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓⁷ |
-| BIF           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | — | — | — |
+| BIF           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | — |
 | generic-TIFF  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | NDPI          | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | OME-OneFrame  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
@@ -27,12 +27,11 @@ OME-OneFrame · Leica SCN (single-image) · COG-WSI · DICOM-WSI.
 ## Convert targets
 
 The full output target set is `cog-wsi`, `svs`, `tiff` (→ generic-TIFF),
-`ome-tiff`, `dicom`, `dzi`, `szi`, `bif`, `ife`. **DZI, SZI, BIF, and IFE** are
-output-only pyramid formats (they are not readable sources).
+`ome-tiff`, `dicom`, `dzi`, `szi`, `bif`, `ife`. **DZI and SZI** are output-only
+pyramid formats (they are not readable sources).
 
-All targets except `dzi`, `szi`, and `bif` also accept `--factor N` /
-`--target-mag M` to downsample during conversion (scaling MPP ×N /
-magnification ÷N).
+Every target also accepts `--factor N` / `--target-mag M` to downsample during
+conversion (scaling MPP ×N / magnification ÷N).
 
 ## SVS codecs
 
@@ -81,7 +80,9 @@ M`; `crop` extracts `--rect X,Y,W,H` (level-0 coordinates), default re-encoding
 the exact extent or `--lossless` snapping to the tile grid and copying L0 tiles
 verbatim (byte-identical L0). Sources with no matching writer error with a
 pointer to `convert --to … --factor`. To transform *into a different* container,
-use `convert --to <target> --factor N`.
+use `convert --to <target> --factor N`. A **BIF** downsamples or crops to a BIF
+(re-encoded, compositing a Ventana scan's overlapping tiles); `--lossless` is
+refused for a scan with overlapping tiles, which can't be copied verbatim.
 
 **⁶ edit (label/macro/thumbnail/overview remove|replace|rotate)** — pyramid tile
 bytes are copied verbatim (no decode/re-encode); only the associated image
