@@ -210,3 +210,31 @@ func TestConvertToIFE_FactorScalesMetadata(t *testing.T) {
 		t.Errorf("Magnification = %v, want %v (src %v ÷2)", md.Magnification, want, srcMag)
 	}
 }
+
+// TestConvertToIFE_JPEGTilesDecode: a re-encoded JPEG IFE must decode, and to
+// the same pixels as the same re-encode into TIFF (same encoder, knobs, source
+// chroma subsampling, 256px tiles). IFE has no shared JPEGTables tag, so each
+// tile must carry its own tables; abbreviated tiles failed every decode
+// ("Quantization table 0x00 was not defined").
+func TestConvertToIFE_JPEGTilesDecode(t *testing.T) {
+	src := filepath.Join(testdir(t), "svs", "CMU-1-Small-Region.svs")
+	if _, err := os.Stat(src); err != nil {
+		t.Skipf("fixture missing: %v", err)
+	}
+	bin := buildOnce(t)
+	for _, extra := range [][]string{nil, {"--factor", "2"}, {"--rect", "300,200,1500,1100"}} {
+		dir := t.TempDir()
+		ifeOut, tifOut := filepath.Join(dir, "o.iris"), filepath.Join(dir, "o.tiff")
+		args := append([]string{"convert", "--to", "ife", "-q", "-f", "-o", ifeOut}, extra...)
+		if b, err := exec.Command(bin, append(args, src)...).CombinedOutput(); err != nil {
+			t.Fatalf("convert --to ife %v: %v\n%s", extra, err, b)
+		}
+		args = append([]string{"convert", "--to", "tiff", "--codec", "jpeg", "--tile-size", "256", "-q", "-f", "-o", tifOut}, extra...)
+		if b, err := exec.Command(bin, append(args, src)...).CombinedOutput(); err != nil {
+			t.Fatalf("convert --to tiff %v: %v\n%s", extra, err, b)
+		}
+		if got, want := pixelHash(t, bin, ifeOut), pixelHash(t, bin, tifOut); got != want {
+			t.Errorf("%v: IFE pixel hash %s, want the TIFF re-encode's %s", extra, got, want)
+		}
+	}
+}

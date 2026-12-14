@@ -4,6 +4,20 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **`convert --to ife` with JPEG tiles wrote files that couldn't be read**
+  ("Quantization table 0x00 was not defined"). IFE has no shared
+  JPEG-tables tag, but the re-encode path wrote abbreviated tiles that rely on
+  one; every tile now carries its own tables. This hit the default codec
+  whenever the pyramid was re-encoded (any source not already in 256px
+  JPEG/AVIF tiles, and every `--factor`/`--rect`); verbatim copies and AVIF
+  were unaffected. Present since v0.23.0; files written this way must be
+  converted again.
+- **`convert --to ife` keeps the source's JPEG chroma subsampling** (e.g.
+  4:4:4) instead of always writing 4:2:0, as the TIFF-family targets already
+  did.
+
 ## [0.31.0] - 2026-12-14
 
 ### Added

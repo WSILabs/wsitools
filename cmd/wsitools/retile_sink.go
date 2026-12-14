@@ -21,15 +21,25 @@ import (
 // corrupts the slide. So partial tiles are edge-replicated up to the full size
 // before encoding. DZI/SZI legitimately use partial edge tiles and go through
 // internal/dzi's own encoders, not this type, so they are unaffected.
+//
+// standalone asks for self-contained tiles (each JPEG carries its own DQT/DHT)
+// for containers with no shared-tables tag, such as IFE. Codecs without an
+// abbreviated form (AVIF, JPEG 2000, …) are always self-contained.
 type codecTileEncoder struct {
 	enc          codec.Encoder
 	tileW, tileH int
+	standalone   bool
 }
 
 func (e *codecTileEncoder) EncodeTile(rgb []byte, w, h int) ([]byte, error) {
 	if e.tileW > 0 && e.tileH > 0 && (w < e.tileW || h < e.tileH) {
 		rgb = padRGBTileReplicate(rgb, w, h, e.tileW, e.tileH)
 		w, h = e.tileW, e.tileH
+	}
+	if e.standalone {
+		if s, ok := e.enc.(standaloneJPEG); ok {
+			return s.EncodeStandalone(rgb, w, h)
+		}
 	}
 	return e.enc.EncodeTile(rgb, w, h, nil)
 }
