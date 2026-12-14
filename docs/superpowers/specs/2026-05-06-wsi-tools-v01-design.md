@@ -35,7 +35,7 @@ A future GUI front-end and the absorption of `cornish/wsi-label-tools` are expli
 - **CLI shape = single binary, cobra subcommands.** `wsi-tools downsample`, `wsi-tools transcode`, `wsi-tools doctor`, `wsi-tools version`. Strong `--help` from day one.
 - **Compression-tag policy = pragmatic.** Use the closest existing TIFF Compression value where one exists (jpegli=7, JPEG-LS=34712, JPEG-XL=50002 draft, WebP=50001 Adobe-allocated, HTJ2K via JP2 codestream reusing 33005 or a private code, JPEG-XR via Microsoft's allocated values). Invent private codes (≥32768) for AVIF, HEIF, Basis Universal. Document the full mapping in `docs/compression-tags.md`. Exact tag numbers verified against libtiff at implementation time, not asserted from memory.
 - **JPEG-on-SVS writer must produce abbreviated tiles + per-level shared `JPEGTables`.** Mirrors what opentile-go reads; mismatch breaks every Aperio-aware viewer.
-- **Aperio APP14 marker.** SVS JPEG tiles carry an Adobe-style APP14 marker declaring RGB-not-YCbCr colourspace; opentile-go has the canonical bytes in `internal/jpeg.adobeAPP14`. Writer mirrors that constant.
+- **Aperio APP14 marker.** SVS JPEG tiles carry an Adobe-style APP14 marker declaring RGB-not-YCbCr colorspace; opentile-go has the canonical bytes in `internal/jpeg.adobeAPP14`. Writer mirrors that constant.
 - **Atomic output.** Every write goes to `<output>.tmp` and renames on success; partial outputs are never visible.
 - **Quality flag.** Single `--quality 1..100` knob across codecs (mapped per-codec inside the wrapper); `--codec-opt key=value` repeatable for codec-specific tuning.
 - **BigTIFF.** Auto-promote to BigTIFF when the source was BigTIFF or predicted output >2 GB; `--bigtiff auto|on|off`.
@@ -150,7 +150,7 @@ type LevelSpec struct {
     PhotometricInterpretation uint16   // typically YCbCr for JPEG, RGB for JXL/AVIF/etc.
     JPEGTables                []byte   // tables-only JPEG (SOI+DQT+DHT+EOI), per-level
     JPEGAbbreviatedTiles      bool     // tiles omit DQT/DHT when true
-    ICCProfile                []byte   // optional, externalised when codec doesn't carry it
+    ICCProfile                []byte   // optional, externalized when codec doesn't carry it
     ExtraTags                 []TIFFTag
 }
 func (w *Writer) AddLevel(LevelSpec) (*LevelHandle, error)
@@ -247,7 +247,7 @@ When v0.2 expands source-format coverage, this package grows. v0.1 is intentiona
 
 ### Component: `internal/pipeline`
 
-Worker pool plumbing: tile-coordinate producer → N worker goroutines (decode/process/encode) → single sink goroutine (writer). Cancellation via `context.Context`. Shared `sync.Pool` of byte buffers sized to `Level.TileMaxSize()`. First per-tile error cancels the context; sink finalises by removing the `.tmp` file.
+Worker pool plumbing: tile-coordinate producer → N worker goroutines (decode/process/encode) → single sink goroutine (writer). Cancellation via `context.Context`. Shared `sync.Pool` of byte buffers sized to `Level.TileMaxSize()`. First per-tile error cancels the context; sink finalizes by removing the `.tmp` file.
 
 ## CLI surface
 
@@ -277,7 +277,7 @@ FLAGS:
         --log-format FORMAT   text|json. Default: text.
 ```
 
-**Behaviour:**
+**Behavior:**
 
 - `--factor` and `--target-mag` are mutually exclusive; if neither is set, default = `--factor 2`.
 - v0.1 rejects any factor that isn't a power of 2 (∈ {2, 4, 8, 16}). `--target-mag` derives the factor from `source AppMag ÷ target-mag` and errors out if the result isn't an integer power of 2.
@@ -309,7 +309,7 @@ FLAGS:
         --log-format FORMAT   text|json. Default: text.
 ```
 
-**Behaviour:**
+**Behavior:**
 
 - Container defaults: `--codec jpeg|jpegli` keeps SVS shape (Aperio convention supports it). All other codecs default to `--container tiff` (generic pyramidal TIFF), since SVS's `ImageDescription` and viewer ecosystem don't expect them. `--container svs` can be forced for any codec; we'll write the Aperio header but tile bytes will be in the chosen codec — useful only for testing your viewer.
 - `--codec-opt` keys are namespaced by codec (`jxl.distance`, `avif.speed`, `webp.lossless`, etc.). Unknown keys error early.
@@ -397,7 +397,7 @@ Prints version, git SHA, Go version, and which codec build tags were active.
 - Exact Aperio NewSubfileType values for label / macro / thumbnail / overview (pin against a real SVS fixture; opentile-go's reader is canonical).
 - Whether to compute per-level standard JPEG tables (libjpeg-turbo defaults) or extract them from a throwaway encoded tile. Pick whichever produces cleaner abbreviated tiles when round-tripped through opentile-go.
 - Default `--quality` per codec. 90 for libjpeg-turbo / jpegli is the common "transparent" point; codec-specific defaults (e.g., AVIF speed 6) tuned during integration tests.
-- Whether to expose a `--strip-icc` flag for codecs that embed colour profiles. Probably yes; defer until first real use case.
+- Whether to expose a `--strip-icc` flag for codecs that embed color profiles. Probably yes; defer until first real use case.
 
 ## Future work (out of scope for v0.1)
 

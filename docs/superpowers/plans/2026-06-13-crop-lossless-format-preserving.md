@@ -66,11 +66,11 @@ Add the `cogwsiwriter` import to `crop_lossless.go` if not present. `levelPhotom
 
 ---
 
-## Task 2: `cropEmitParams` struct refactor (no behaviour change)
+## Task 2: `cropEmitParams` struct refactor (no behavior change)
 
 **File:** `cmd/wsitools/crop_formats.go` (+ `crop.go` dispatch).
 
-Replace the three emitters' positional params with a struct, so Task 3 can add mode+coords without a 20-param signature. **Re-encode behaviour unchanged.**
+Replace the three emitters' positional params with a struct, so Task 3 can add mode+coords without a 20-param signature. **Re-encode behavior unchanged.**
 
 - [ ] **Step 1: Define the struct** (in `crop_formats.go`):
 
@@ -294,7 +294,7 @@ func TestCropLossless_FormatPreserving(t *testing.T) {
 
 ## Notes / risks
 
-- **`cropEmitParams` refactor (Task 2) is no-behaviour-change** — guarded by the Phase-2a re-encode/thumbnail integration tests.
+- **`cropEmitParams` refactor (Task 2) is no-behavior-change** — guarded by the Phase-2a re-encode/thumbnail integration tests.
 - **cog-wsi verbatim correctness** — Task 4's `CMU-1_cog-wsi.tiff` + `JP2K-33003-1_cog-wsi.tiff` byte-identity cases are the empirical proof of `writeLosslessL0COGWSI`.
 - **J2K nil-TilePrefix** — `levelJPEGTables` returns nil for J2K (no tag 347), `levelPhotometric` falls back to 2; the SVS lossless already proved this path; the cog-wsi J2K case confirms it for cog-wsi.
 - **SVS lossless unchanged** — `cropEmitSVS` is not touched.

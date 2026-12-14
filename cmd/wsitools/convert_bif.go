@@ -155,7 +155,7 @@ func runConvertBIF(cmd *cobra.Command, input string, start time.Time) error {
 }
 
 // buildBIFOverview generates the whole-slide overview (Label_Image) from a
-// source level, nearest-neighbour subsampled so its longest side is <= 2048 px
+// source level, nearest-neighbor subsampled so its longest side is <= 2048 px
 // (bounded memory: one decoded tile + the output buffer). Returns packed RGB888.
 // bifOverviewW/H are the DP 200 canonical overview ("Label_Image") dimensions.
 // All BIF fixtures' overviews are ~1:3 portrait (the whole 25×75 mm slide);
@@ -246,7 +246,7 @@ func rotate90CW(s *image.RGBA) *image.RGBA {
 	return d
 }
 
-// decodeLevelToRGBA decodes a pyramid level into an RGBA image, nearest-neighbour
+// decodeLevelToRGBA decodes a pyramid level into an RGBA image, nearest-neighbor
 // subsampled so its longest side is <= capDim (bounded memory).
 func decodeLevelToRGBA(lvl source.Level, capDim int) (*image.RGBA, error) {
 	sw, sh := lvl.Size().X, lvl.Size().Y
@@ -330,7 +330,7 @@ var errReencodeClosed = errors.New("re-encode source closed")
 // level's tiles to self-contained JPEG concurrently (one encoder per worker).
 // It exploits WritePyramid's strict row-major TileInto order: workers run ahead
 // up to a bounded window of the consumed index, so memory is capped (~window
-// encoded tiles) regardless of level size, and CPU is fully utilised. Used under
+// encoded tiles) regardless of level size, and CPU is fully utilized. Used under
 // --codec jpeg for non-JPEG sources.
 type parallelReencodeSource struct {
 	lvl        source.Level

@@ -24,7 +24,7 @@ The analysis documents three strategies (A re-encode / B tile-snap-lossless /
 C snap+edge-reencode). v1 ships **A** because it:
 
 - reproduces what ImageScope itself does (exact requested extent, clean `(0,0)`
-  origin), so existing Aperio users get familiar behaviour;
+  origin), so existing Aperio users get familiar behavior;
 - works for any crop origin (no tile-alignment constraint) and any source codec;
 - reuses the existing `convert`/`downsample` decode→pyramid machinery almost
   verbatim;
@@ -88,10 +88,10 @@ not exist unless `--force`; input and output absolute paths must differ.
 | File | Responsibility | Change |
 |---|---|---|
 | `cmd/wsitools/coords.go` (new) | Shared `--rect` / `--x/--y/--w/--h` parsing + resolution | Lift `parseRect`/`resolveRect` out of `region.go` |
-| `cmd/wsitools/region.go` | (existing) flat-PNG region extract | Use the shared `coords` helpers (behaviour unchanged) |
+| `cmd/wsitools/region.go` | (existing) flat-PNG region extract | Use the shared `coords` helpers (behavior unchanged) |
 | `cmd/wsitools/crop.go` (new) | `crop` cobra command + `runCrop` orchestration | New |
 | `internal/downscale/crop.go` (new) | `MaterializeCroppedL0` — tile-by-tile region decode + offset paste | New |
-| `cmd/wsitools/downsample.go` | `buildPyramid` halving loop | Refactor: extract `buildPyramidFromRaster` (in-memory L0 → pyramid); `buildPyramid` materialises then delegates |
+| `cmd/wsitools/downsample.go` | `buildPyramid` halving loop | Refactor: extract `buildPyramidFromRaster` (in-memory L0 → pyramid); `buildPyramid` materializes then delegates |
 | `cmd/wsitools/svs_imagedesc.go` | Aperio `ImageDescription` mutation | Add `MutateForCrop` |
 | `cmd/wsitools/crop_thumbnail.go` (new) | Regenerate the thumbnail from the cropped raster | New |
 
@@ -182,7 +182,7 @@ func buildPyramidFromRaster(ctx context.Context, w *streamwriter.Writer, l0 []by
 
 `buildPyramid` (the `downsample` path) keeps its current outer responsibilities
 (progress-bar total, `MaterializeReducedL0`) and then calls
-`buildPyramidFromRaster`. Behaviour for `downsample` must be **unchanged**.
+`buildPyramidFromRaster`. Behavior for `downsample` must be **unchanged**.
 
 **Level-count policy:** halve while `min(levelW, levelH) >= outputTileSize`
 (`256`). Concretely: emit L0, then keep emitting halved levels until the level
@@ -201,7 +201,7 @@ not level spacing).
 > depth from `l0W/l0H` using the policy above. (`buildPyramid` for `downsample`
 > passes its raster in and the same dimension-driven policy applies — verify in
 > a test that `downsample` output level counts are unchanged for the CMU
-> fixtures; if the policy would change them, gate the old behaviour behind the
+> fixtures; if the policy would change them, gate the old behavior behind the
 > caller. See Risks.)
 
 ### 3. `AperioDescription.MutateForCrop`
@@ -229,7 +229,7 @@ i.e. the function:
 
 1. Emits a header line `Aperio Image Library v<VER>`. **`VER` must keep the
    literal `Aperio Image Library v` prefix** — opentile-go's SVS classifier
-   keys on it, so dropping it would make the output unrecognisable as SVS.
+   keys on it, so dropping it would make the output unrecognizable as SVS.
    Use the wsitools version (e.g. `Aperio Image Library v<Version>`); the plan
    may instead mirror the source's `VER` if the wsitools string trips the SVS
    version parser — verify against opentile-go during planning.
@@ -373,7 +373,7 @@ refactor (level counts + L0 dims unchanged for the CMU fixtures).
 
 1. **`buildPyramid` refactor changing `downsample` output.** The dimension-driven
    level-count policy must not alter `downsample`'s existing output level counts.
-   If it would, keep `downsample`'s "one level per source level" behaviour by
+   If it would, keep `downsample`'s "one level per source level" behavior by
    passing the desired level count into `buildPyramidFromRaster` (or keep two
    small loop callers). Decide in the plan after reading the current counts the
    integration tests assert.

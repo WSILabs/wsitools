@@ -360,7 +360,7 @@ func TestLevelBuilderEmitRowRespectsContext(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(100 * time.Millisecond):
-		t.Fatalf("emitRow blocked despite cancelled context")
+		t.Fatalf("emitRow blocked despite canceled context")
 	}
 	select {
 	case j := <-jobs:
@@ -715,7 +715,7 @@ type writeJob struct {
 
 // encoderWorker pulls encodeJobs, encodes via enc, and pushes writeJobs. The
 // tile's RGB buffer is released back to the pool after encoding. Exits cleanly
-// when jobs is closed or ctx is cancelled.
+// when jobs is closed or ctx is canceled.
 func encoderWorker(ctx context.Context, jobs <-chan encodeJob, out chan<- writeJob, enc TileEncoder) {
 	for {
 		select {

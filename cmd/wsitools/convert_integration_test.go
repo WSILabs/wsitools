@@ -116,7 +116,7 @@ func runConvertBitExactTest(t *testing.T, formatSubdir string) {
 
 			out2, err := source.Open(out)
 			if err != nil {
-				// wsireader may not recognise the COG-WSI output for some
+				// wsireader may not recognize the COG-WSI output for some
 				// source formats (e.g. IFE → generic TIFF not detected as IFE).
 				// Log and skip the per-tile comparison rather than a hard fail.
 				t.Logf("reopen output skipped (wsireader limitation): %v", err)

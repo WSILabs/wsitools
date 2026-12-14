@@ -4,7 +4,7 @@
 
 **Goal:** Ship `wsi-tools transcode` end-to-end with 5 new codec wrappers (JPEG-XL, jpegli, AVIF, WebP, HTJ2K), 6 sane source formats (SVS, Philips-TIFF, OME-TIFF tiled, BIF, IFE, generic-TIFF), streaming pyramid build, self-describing TIFF tags (`WSIImageType` + level/source/version block), and a bundled fix for v0.1 downsample's associated-image IFD ordering bug.
 
-**Architecture:** Per-tile streaming end-to-end: source bytes → decode (libjpeg-turbo or OpenJPEG, both already shipped) → identity pixel pass → encode (5 new codec wrappers via cgo) → write (existing `wsiwriter` plus new WSI metadata tags). No raster materialisation. Memory ceiling: workers × tile_bytes × 2, independent of slide size.
+**Architecture:** Per-tile streaming end-to-end: source bytes → decode (libjpeg-turbo or OpenJPEG, both already shipped) → identity pixel pass → encode (5 new codec wrappers via cgo) → write (existing `wsiwriter` plus new WSI metadata tags). No raster materialization. Memory ceiling: workers × tile_bytes × 2, independent of slide size.
 
 **Tech Stack:** Go 1.26+, `github.com/cornish/opentile-go` v0.12.0 (the read side), `spf13/cobra` (CLI), libjxl (jpegli + jpegxl), libavif, libwebp, OpenJPH (cgo), libjpeg-turbo (encode/decode, already shipped), OpenJPEG (decode, already shipped), `vbauerster/mpb/v8` (progress), stdlib `log/slog`.
 
@@ -1491,7 +1491,7 @@ func TestJPEGXLEncoderRoundTrip(t *testing.T) {
 	hasJxlSignature := (tile[0] == 0xFF && tile[1] == 0x0A) ||
 		(len(tile) >= 12 && string(tile[4:8]) == "JXL ")
 	if !hasJxlSignature {
-		t.Errorf("tile bytes don't start with a recognised JPEG-XL signature: % X", tile[:min(16, len(tile))])
+		t.Errorf("tile bytes don't start with a recognized JPEG-XL signature: % X", tile[:min(16, len(tile))])
 	}
 }
 
@@ -2730,7 +2730,7 @@ func photometricFor(compression uint16) uint16 {
 	// Aperio convention: JPEG-in-TIFF → PhotometricInterpretation=2 (RGB)
 	// because we use raw-RGB-storage JPEGs with APP14 marker. Other codecs
 	// generally also accept PhotometricInterpretation=2 since the codec
-	// stream carries its own colour model.
+	// stream carries its own color model.
 	return 2 // RGB
 }
 

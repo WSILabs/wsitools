@@ -27,7 +27,7 @@ type writeJob struct {
 // encoderWorker pulls encodeJobs, encodes via enc, and pushes writeJobs. The
 // tile's RGB buffer is released back to the pool after encoding. On an encode
 // error it reports via onErr (which records the first error and cancels the run)
-// and exits. Exits cleanly when jobs is closed or ctx is cancelled.
+// and exits. Exits cleanly when jobs is closed or ctx is canceled.
 func encoderWorker(ctx context.Context, jobs <-chan encodeJob, out chan<- writeJob, enc TileEncoder, onErr func(error)) {
 	for {
 		select {

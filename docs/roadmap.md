@@ -1,6 +1,6 @@
 # wsitools utilities roadmap
 
-Tracks the full set of CLI utilities planned for wsitools, organised
+Tracks the full set of CLI utilities planned for wsitools, organized
 into "shipped" and "planned" sections. The shipped section is updated
 as releases land; the planned section is the source of truth for what's
 queued, deferred, or under consideration.
@@ -46,11 +46,11 @@ queued, deferred, or under consideration.
 - `convert --to dzi` — DeepZoom pyramid output (OpenSeadragon-compatible). Defaults: 256×256 tiles, 1px overlap, JPEG Q=85.
 - `convert --to szi` — Smart Zoom Image output: DZI pyramid wrapped in a store-method ZIP with optional `scan-properties.xml` populated from source metadata.
 - `convert --to {svs,tiff,ome-tiff}` — re-encode + tile-copy targets that subsume the removed `transcode` subcommand.
-- Tile-copy fast path generalised: applies to all TIFF-based targets when `--codec` is absent and the source is natively-tiled.
+- Tile-copy fast path generalized: applies to all TIFF-based targets when `--codec` is absent and the source is natively-tiled.
 - BREAKING: `transcode` subcommand removed. Migration is mechanical; see CHANGELOG.
 
 ### v0.17
-- (no new utilities — performance: `convert --to dzi|szi` rewritten as a pyramid-descent generator with parallel libjpeg-turbo encoder pool. CMU-1.ndpi DZI went from 35 minutes → 14 seconds (~150× faster); now faster than libvips `dzsave` on that fixture. JPEG codec reorganised: vanilla YCbCr default; Aperio APP14 quirk preserved in `internal/codec/aperioapp14`. New `make bench-dzi` target for ongoing libvips comparison.)
+- (no new utilities — performance: `convert --to dzi|szi` rewritten as a pyramid-descent generator with parallel libjpeg-turbo encoder pool. CMU-1.ndpi DZI went from 35 minutes → 14 seconds (~150× faster); now faster than libvips `dzsave` on that fixture. JPEG codec reorganized: vanilla YCbCr default; Aperio APP14 quirk preserved in `internal/codec/aperioapp14`. New `make bench-dzi` target for ongoing libvips comparison.)
 
 ### v0.18
 - (no new utilities — cooperative SIGINT shutdown for `convert --to dzi|szi`. Ctrl-C now produces a clean process exit in ~100-500 ms instead of requiring SIGKILL. v0.17's deferred `TestConvertDZICtxCancel` re-enabled.)
@@ -277,7 +277,7 @@ queued, deferred, or under consideration.
 ## Architectural
 
 ### Deferred from v0.2
-- Streaming retrofit for `downsample` — currently materialises full L0 raster.
+- Streaming retrofit for `downsample` — currently materializes full L0 raster.
 
 ### Deferred from v0.21 (added 2026-05-31)
 - **Constant-memory `convert --to dzi|szi` cascade.** The pyramid-descent generator holds full-width strip buffers across every level, so peak RSS scales with slide width (~3.5 GB on CMU-1.ndpi, ~5.4 GB on OS-2.ndpi). The v0.21 soft memory cap prevents host OOM but trades throughput under pressure; a true fix needs the cascade to process the source in column bands (or the opentile-go read path to bound its per-frame caches by bytes — partially addressed by v0.30's `OPENTILE_READ_MEMORY_BUDGET`). Tier 2 of the memory work; see `docs/superpowers/specs/2026-05-30-memory-safety-cap-design.md`.

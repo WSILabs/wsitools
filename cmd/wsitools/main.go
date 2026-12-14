@@ -124,7 +124,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	defer func() {
-		// Always finalise CPU profile on exit so SIGINT mid-run still writes data.
+		// Always finalize CPU profile on exit so SIGINT mid-run still writes data.
 		if cpuProfileFile != nil {
 			pprof.StopCPUProfile()
 			cpuProfileFile.Close()

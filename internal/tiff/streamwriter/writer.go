@@ -212,7 +212,7 @@ func (w *Writer) emitIFD(entry *imageEntry, isL0 bool, subIFDs []uint64) (ifdSta
 	return ifdStart, nextPatchAt, nil
 }
 
-// Close finalises the TIFF: emits all IFDs with correct chaining, patches
+// Close finalizes the TIFF: emits all IFDs with correct chaining, patches
 // the first-IFD offset in the header, fsyncs, closes, and renames the
 // tmp file to the final path. Idempotent. On error the tmp file is removed.
 func (w *Writer) Close() (err error) {

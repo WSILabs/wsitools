@@ -82,7 +82,7 @@ split: one binary core, two feed paths.
 | `microns_per_pixel` / `magnification` | `source.Metadata().MPP.X` / `.Magnification` | `f32`; 0.0 when unknown |
 | `codec_major/minor/build` | wsitools version | stamps wsitools as encoder |
 | `ICC_PROFILE` | `source.ICCProfile()` | write the blob; METADATA pointer NULL when the source has no ICC |
-| `IMAGE_ARRAY`/`IMAGE_BYTES` | `source.AssociatedImages()` | one entry per label/macro/thumbnail/overview; **title = the associated type string** (round-trips via opentile's `normaliseAssociatedType`; exact title strings pinned at plan time) |
+| `IMAGE_ARRAY`/`IMAGE_BYTES` | `source.AssociatedImages()` | one entry per label/macro/thumbnail/overview; **title = the associated type string** (round-trips via opentile's `normalizeAssociatedType`; exact title strings pinned at plan time) |
 | `ATTRIBUTES` | source vendor Properties + wsitools provenance | free-text k/v: pass through opentile-exposed Properties (e.g. `aperio.*`/`tiff.*`); add `source-format`, `wsitools-version` |
 
 **Associated-image encoding policy:** verbatim-copy the blob as `encoding=2`

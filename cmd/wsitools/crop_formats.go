@@ -265,7 +265,7 @@ func cropToSVS(p cropEmitParams) error {
 	}
 
 	// SVS bigtiff auto-detects from the crop extent (l0W×l0H), not the
-	// downsampled output dims, matching the old cropEmitSVS behaviour.
+	// downsampled output dims, matching the old cropEmitSVS behavior.
 	bigtiffMode := streamwriterBigTIFF(p.bigtiffFlag, p.l0W, p.l0H)
 
 	wtr, err := streamwriter.Create(p.output, streamwriter.Options{

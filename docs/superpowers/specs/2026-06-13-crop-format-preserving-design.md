@@ -41,7 +41,7 @@ Crop reuses that machinery, swapping "materialize **reduced** L0" for
 
 ## CLI
 
-No new flags. Existing `crop` flags apply. Behaviour by source format:
+No new flags. Existing `crop` flags apply. Behavior by source format:
 
 | Source format | `crop` (re-encode) | `crop --lossless` |
 |---|---|---|
@@ -120,7 +120,7 @@ func buildPyramidFromRasterCOGWSI(ctx context.Context, w *cogwsiwriter.Writer, l
 mirroring the `buildPyramidFromRaster` extraction (Phase-1/lossless work) — and
 reuse the shared `halveRaster` helper for the inter-level reduction.
 `buildPyramidCOGWSI` becomes: materialize reduced L0 → call the from-raster
-builder. **Behaviour-preserving for `downsample` — guarded by the downsample
+builder. **Behavior-preserving for `downsample` — guarded by the downsample
 integration regression test.** `cropToCOGWSI` calls the from-raster builder with
 the cropped L0 and `cropPyramidLevels`-derived level count.
 

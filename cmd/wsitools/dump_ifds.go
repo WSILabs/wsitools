@@ -27,7 +27,7 @@ WSI-tags section listing wsitools' private tags 65080–65084 if present.
 
 Use --raw for a full per-tag dump (tiffinfo analog): every tag with
 name, type, count, value, and enum interpretation. Long arrays and
-binary blobs are summarised; use --raw-full to disable that truncation.
+binary blobs are summarized; use --raw-full to disable that truncation.
 
 Use --json to emit machine-readable JSON instead of human-readable text.
 --json composes with --raw.`,

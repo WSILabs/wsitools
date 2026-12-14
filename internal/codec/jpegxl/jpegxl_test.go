@@ -51,6 +51,6 @@ func TestJPEGXLEncoderRoundTrip(t *testing.T) {
 		if end > len(tile) {
 			end = len(tile)
 		}
-		t.Errorf("tile bytes don't start with a recognised JPEG-XL signature: % X", tile[:end])
+		t.Errorf("tile bytes don't start with a recognized JPEG-XL signature: % X", tile[:end])
 	}
 }

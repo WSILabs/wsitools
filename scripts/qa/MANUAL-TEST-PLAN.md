@@ -43,7 +43,7 @@ against them:
 
 | # | Symptom | What it means |
 |---|---------|---------------|
-| R1 | **Colours wrong** (blue/orange swapped, oversaturated) | Photometric/Subsampling tag vs JPEG framing mismatch |
+| R1 | **Colors wrong** (blue/orange swapped, oversaturated) | Photometric/Subsampling tag vs JPEG framing mismatch |
 | R2 | **Black blocks / garbled stripes at right or bottom edges** | Edge tiles not padded to full tile size (TIFF/DICOM) |
 | R3 | **A pyramid/zoom level missing** (big jump in zoom detail) | SVS thumbnail not at IFD 1 → ImageScope ate a level |
 | R4 | **Wrong physical scale** (scale bar / µm wrong) | MPP / magnification metadata dropped or mis-scaled |
@@ -143,4 +143,4 @@ Bio-Formats openability and a lossless round-trip. Outputs `report.md` under
 `$OUT` (default `/Volumes/Ext/tmp/wsitools-audit`); per-case outputs are deleted
 as it goes to bound disk. `--big` adds the NDPI/IFE sources. The invariant rules
 are unit-tested (`scripts/qa/tests/`, `python3 -m pytest`). Triage `report.md` by
-hand — the harness catalogues discrepancies, it does not file issues.
+hand — the harness catalogs discrepancies, it does not file issues.

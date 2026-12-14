@@ -231,7 +231,7 @@ func formatValueText(e source.RawEntry, bo binary.ByteOrder, fullValues bool) st
 	return fmt.Sprintf("%v", v)
 }
 
-// interpretScalar returns "<name> (<num>)" for enum-recognised scalar
+// interpretScalar returns "<name> (<num>)" for enum-recognized scalar
 // integer values, or "" otherwise.
 func interpretScalar(tag uint16, v any) string {
 	var n uint64

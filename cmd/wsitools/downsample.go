@@ -229,7 +229,7 @@ func countTilesForLevel(w, h, outTile int) int {
 	return tilesX * tilesY
 }
 
-// buildPyramid materialises the output L0 raster from the source L0 (with
+// buildPyramid materializes the output L0 raster from the source L0 (with
 // 1/factor fast-scale decode), then iteratively encodes + writes each output
 // pyramid level. L1+ rasters are computed in-memory from the previous level
 // via 2x2 area-average.

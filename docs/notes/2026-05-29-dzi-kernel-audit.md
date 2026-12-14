@@ -93,7 +93,7 @@ libvips dzsave and produces identical decoded output. Close the TODO.
 
 This was tested on a small natively-tiled SVS. The cascade algorithm
 (2×2 box averaging on RGB pixel data) is identical regardless of source
-format, so the result generalises to NDPI, OME-TIFF, etc. — but
+format, so the result generalizes to NDPI, OME-TIFF, etc. — but
 synthesized-tile sources (NDPI strips → reconstructed JPEG tiles) may
 show differences arising from the *L0 source-tile* path, not the
 cascade. That's a different audit (source synthesis fidelity, not
@@ -183,7 +183,7 @@ That's a non-starter as default.
 The audit plan's "default matches libvips lanczos3" framing was wrong —
 matching libvips' general-resize default would make wsitools 200× slower
 than today. Box is the right default until opentile-go's Lanczos3 is
-optimised. The flag exists for users who want maximum sharpness on
+optimized. The flag exists for users who want maximum sharpness on
 non-batch jobs and can wait minutes per slide.
 
 Revised flag design vs the plan:
@@ -191,13 +191,13 @@ Revised flag design vs the plan:
 | `--kernel` value | opentile-go enum | Notes |
 |---|---|---|
 | `box` (default) | `Box` | Current behavior; matches libvips `dzsave` cascade default. |
-| `lanczos3` | `Lanczos` | +7% edge energy; ~200× slower until opentile-go optimises. |
+| `lanczos3` | `Lanczos` | +7% edge energy; ~200× slower until opentile-go optimizes. |
 | `nearest` | `Nearest` | Fastest; debug aid only (visible aliasing). |
 
 **Drop `bilinear` / `linear` from the value set** — strictly worse than
 box at 4× downsample on tissue.
 
-### Follow-up: opentile-go Lanczos optimisation
+### Follow-up: opentile-go Lanczos optimization
 
 Filed as a separate concern for the inbound opentile-go updates:
 **separable 2-pass Lanczos3 with precomputed 1-D weight tables**. Would

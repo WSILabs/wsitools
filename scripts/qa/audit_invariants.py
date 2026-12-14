@@ -64,7 +64,7 @@ def check_codec(case: Case, src_info: dict, out_info: dict) -> list[Finding]:
 
 def _codec_matches(info_codec: str, requested: str) -> bool:
     """info prints codec names like jpeg, jpeg2000, htj2k, avif, webp, jpeg-xl, png.
-    Normalise both sides for comparison."""
+    Normalize both sides for comparison."""
     norm = lambda s: s.lower().replace("-", "").replace("_", "")
     return norm(info_codec) == norm(requested)
 

@@ -20,7 +20,7 @@ on the streaming pipeline avoids one allocation per tile.
 
 ## Non-goals
 
-- **Splice-prefix optimisation.** v0.13's `TilePrefix` / `TileBodyInto` /
+- **Splice-prefix optimization.** v0.13's `TilePrefix` / `TileBodyInto` /
   `SpliceJPEGTile` are bandwidth-deduplication helpers for client-server
   byte-passthrough scenarios. Our transcode pipeline decodes every tile, so
   it needs the complete spliced JPEG. `TileInto` is the right hot path for
@@ -57,8 +57,8 @@ unchanged and remain the canonical decode-this-tile-now path.
   34712 (registered JP2K), 50001 (WebP), 50002 (JPEG XL), 60001 (AVIF),
   60003 (HTJ2K).
 - Validator whitelist accepts the same five tag values.
-- A wsi-tools-flavoured `ImageDescription` parser
-  (`formats/generictiff/wsitools.go`) that recognises the
+- A wsi-tools-flavored `ImageDescription` parser
+  (`formats/generictiff/wsitools.go`) that recognizes the
   `wsi-tools/<version>` ASCII envelope our v0.2 writer emits and populates
   `Metadata.Magnification` / `ScannerManufacturer` / `AcquisitionDateTime` /
   `MicronsPerPixel` from it. Lenient on missing or malformed values;
@@ -68,7 +68,7 @@ The opentile-go contract for novel codecs is **byte-passthrough**: the
 reader reports `Compression()` correctly but does not decode tiles.
 Consumers bring their own libwebp / libjxl / libavif / OpenJPH. That's
 fine for our round-trip integration test — we only need the reader to
-parse the structure and recognise the compression tag.
+parse the structure and recognize the compression tag.
 
 ## Current shape (relevant pieces)
 
@@ -370,7 +370,7 @@ to v0.3.0.
 - **TileMaxSize variability.** `TileMaxSize()` is an upper bound. For
   pathological compressed-tile sizes (rare), it could be substantially
   larger than the typical tile. We accept the over-allocation; the pool
-  reuses across many tiles, amortising.
+  reuses across many tiles, amortizing.
 
 ## Migration sequencing
 

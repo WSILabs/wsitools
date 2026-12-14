@@ -25,7 +25,7 @@ func photometricOf(t *testing.T, bin, file string) string {
 	return ""
 }
 
-// TestConvertPhotometricMatchesJPEGFraming guards the colour-correctness fix: a TIFF
+// TestConvertPhotometricMatchesJPEGFraming guards the color-correctness fix: a TIFF
 // wrapping YCbCr JPEG tiles must tag Photometric=YCbCr(6) so Aperio-ecosystem
 // readers (OpenSlide, ImageScope) apply YCbCr→RGB; an Aperio-framed (bare) JPEG
 // keeps Photometric=RGB(2). Covers re-encode AND both verbatim tile-copy cases,

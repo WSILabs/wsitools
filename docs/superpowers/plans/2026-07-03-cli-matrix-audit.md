@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a rerunnable `scripts/qa/` harness that exercises a tiered matrix of wsitools CLI commands (inputs → outputs × options) and automatically catalogues discrepancies by checking invariants over `--json` output plus external-tool openability.
+**Goal:** Build a rerunnable `scripts/qa/` harness that exercises a tiered matrix of wsitools CLI commands (inputs → outputs × options) and automatically catalogs discrepancies by checking invariants over `--json` output plus external-tool openability.
 
 **Architecture:** Pure-Python (stdlib only) modules under `scripts/qa/`: dataclasses (`audit_model.py`) → invariant rules (`audit_invariants.py`, unit-tested) → matrix enumeration (`audit_cases.py`) → orchestrator that runs cases + checks + disk-guard cleanup (`audit_run.py`) → external oracle (reuse `check-openslide.sh`/`check-bioformats.sh`) → report (`audit_report.py`), wired by `audit.sh`. The invariant checker consumes `wsitools info --json` and `dump-ifds --json` (both already exist); `info.levels[].quality.chroma_subsampling` is the SOF-derived (bytes) subsampling and `dump-ifds` gives the `YCbCrSubSampling` tag, so tag≠bytes is a direct JSON compare.
 
@@ -286,7 +286,7 @@ def check_codec(case: Case, src_info: dict, out_info: dict) -> list[Finding]:
 
 def _codec_matches(info_codec: str, requested: str) -> bool:
     """info prints codec names like jpeg, jpeg2000, htj2k, avif, webp, jpeg-xl, png.
-    Normalise both sides for comparison."""
+    Normalize both sides for comparison."""
     norm = lambda s: s.lower().replace("-", "").replace("_", "")
     return norm(info_codec) == norm(requested)
 ```
@@ -1187,7 +1187,7 @@ auto-checks invariants (geometry, pyramid, codec, subsampling tag-vs-bytes,
 metadata sanity + cross-command/cross-container consistency) plus OpenSlide/
 Bio-Formats openability. Outputs `report.md` under `$OUT` (default
 `/Volumes/Ext/tmp/wsitools-audit`). Outputs are deleted per-case to bound disk.
-Triage `report.md` by hand — it catalogues, it does not file issues.
+Triage `report.md` by hand — it catalogs, it does not file issues.
 ```
 
 ```bash

@@ -78,7 +78,7 @@ func sourceHasThumbnail(src *opentile.Slide) bool
   4. In the write loop, **skip** the source thumbnail passthrough; for the others
      emit via `writeOneAssociated`. Then emit the regenerated thumbnail via
      `regenCropThumbnail`.
-  (If the source has no thumbnail, behaviour is unchanged.)
+  (If the source has no thumbnail, behavior is unchanged.)
 
 > The Photometric on the regenerated thumbnail is `6` (YCbCr, stdlib JFIF) —
 > cosmetic for opentile's decode-via-libjpeg path, same as the SVS thumbnail.

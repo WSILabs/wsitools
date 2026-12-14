@@ -297,13 +297,13 @@ wrote macro.jpg (87 KB)
 - `-o PATH` (required) — output file path.
 - `--format {png|jpeg}` (default `png`).
 
-#### Behaviour
+#### Behavior
 
 For `--format png`:
 - Decode the associated image's bytes via `internal/decoder` (jpeg or
   jpeg2000). LZW (sometimes used for labels) decodes via Go's
   `golang.org/x/image/tiff` package, already a transitive dep through
-  `golang.org/x/image v0.39.0`. If a label uses an unrecognised
+  `golang.org/x/image v0.39.0`. If a label uses an unrecognized
   compression, error cleanly with the codec's name.
 - Re-encode to PNG via Go stdlib `image/png`.
 
@@ -337,7 +337,7 @@ sha256-pixel:9f8e7d... slide.svs
 
 - `--mode {file|pixel}` (default `file`).
 
-#### Behaviour
+#### Behavior
 
 **`--mode file`** (default): `io.Copy(hasher, f)` over the input file →
 SHA-256 hex. Works for every format. Cheap.

@@ -7,6 +7,12 @@ szi, svs, tiff, ome-tiff, dicom, bif}`, `downsample`, `crop`), associated-image
 editing (`label|macro|thumbnail|overview remove|replace`), and diagnostics
 (`doctor`, `version`).
 
+## Spelling
+
+American English everywhere: code, comments, docs, CHANGELOG, commit
+messages, PRs and issues (color, behavior, normalize, canceled, gray). Keep
+external names as they are (e.g. a `LICENCE` filename glob).
+
 ## Module path
 
 `github.com/wsilabs/wsitools`

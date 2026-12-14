@@ -43,7 +43,7 @@ slower) instead of OOM-ing the machine. This spec covers only that.
 - No conversion-pipeline / cascade redesign (Tier 2).
 - No reliance on the operator exporting anything — the default is
   automatic and internal.
-- The cap is a **soft** limit: it does not change behaviour on slides
+- The cap is a **soft** limit: it does not change behavior on slides
   whose footprint stays below it (the common case). It only engages
   under memory pressure.
 
@@ -176,7 +176,7 @@ Suppressed when source is `unset`.
 ## 5. Edge cases & invariants
 
 - **RAM undetectable, no flag/env:** no limit set; debug-log it; proceed
-  (today's behaviour). Never fatal.
+  (today's behavior). Never fatal.
 - **Subcommand shadowing:** cobra runs only the most specific
   `PersistentPreRunE`. Guard test (§6) asserts no subcommand defines
   its own, so the global hook always fires.
@@ -184,7 +184,7 @@ Suppressed when source is `unset`.
   runtime limit — they call `Describe`, not `Apply`.
 - **Idempotence:** `Apply` runs once per process (single
   `PersistentPreRunE`); no re-entrancy concern.
-- **Very low `--max-memory`:** honoured as requested; GC may thrash —
+- **Very low `--max-memory`:** honored as requested; GC may thrash —
   the user's explicit choice; noted in flag help.
 - **GOGC interaction:** none required; the soft limit coexists with
   `GOGC`. We never disable GC.
@@ -215,7 +215,7 @@ Suppressed when source is `unset`.
   `--max-memory` on a large fixture and observing peak RSS ≤ cap with
   the job still completing.
 - `--max-memory off` and `GOMEMLIMIT=off` both yield the pre-Tier-1
-  (unlimited) behaviour.
+  (unlimited) behavior.
 - `doctor` reports the active cap and its source.
 
 ---

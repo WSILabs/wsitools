@@ -348,7 +348,7 @@ func TestConvertDZICtxCancel(t *testing.T) {
 		t.Fatalf("convert did not terminate within 30s of SIGINT (wsitools#25: cancellation not honored); stderr:\n%s", stderr.String())
 	}
 	if waitErr == nil {
-		t.Fatalf("convert exited 0: it ran to completion instead of being cancelled")
+		t.Fatalf("convert exited 0: it ran to completion instead of being canceled")
 	}
 	at := <-sent // fires at 100ms even if the process already exited
 	if exited.Before(at) {
