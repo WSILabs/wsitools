@@ -27,10 +27,12 @@ type tileRec struct {
 type levelGrid struct {
 	xTiles, yTiles uint32
 	tiles          map[[2]int]tileRec // [col,row] -> rec; absent = sparse
+	levelOrder
 }
 
 // Writer emits one IFE v1.0 file. Levels are added native-first; the file stores
-// them coarsest-first. Not safe for concurrent use; the engine drains tiles serially.
+// them coarsest-first. Tiles may be written in any order; the file layout is the
+// same (see order.go). Not safe for concurrent use; the engine drains tiles serially.
 // Callers MUST call either Finalize or Abort to release the file and remove the temp file; dropping a Writer without calling either leaks both.
 type Writer struct {
 	f       *os.File
@@ -39,10 +41,12 @@ type Writer struct {
 	opts    Options
 	pos     int64
 	levels  []levelGrid
-	icc     []byte
-	assoc   []assocImage
-	attrs   [][2]string
-	closed  bool
+	// frontier is the first level not yet all in the file (order.go).
+	frontier int
+	icc      []byte
+	assoc    []assocImage
+	attrs    [][2]string
+	closed   bool
 }
 
 type assocImage struct {
@@ -73,11 +77,13 @@ func Create(path string, opts Options) (*Writer, error) {
 
 // AddLevel registers a pyramid level's tile-grid dimensions. Call native-first.
 func (w *Writer) AddLevel(xTiles, yTiles uint32) {
-	w.levels = append(w.levels, levelGrid{xTiles: xTiles, yTiles: yTiles, tiles: map[[2]int]tileRec{}})
+	w.levels = append(w.levels, levelGrid{xTiles: xTiles, yTiles: yTiles, tiles: map[[2]int]tileRec{},
+		levelOrder: levelOrder{held: map[int]heldTile{}}})
 }
 
-// WriteTile appends a compressed tile blob and records its offset/size. apiLevel
-// is native-first (0 = native).
+// WriteTile records a compressed tile blob; its place in the file depends only on
+// (apiLevel, col, row), not on call order. apiLevel is native-first (0 = native).
+// The writer keeps blob (it may hold it until the tile's turn); don't reuse it.
 func (w *Writer) WriteTile(apiLevel, col, row int, blob []byte) error {
 	if apiLevel < 0 || apiLevel >= len(w.levels) {
 		return fmt.Errorf("ife: WriteTile level %d out of range", apiLevel)
@@ -85,15 +91,11 @@ func (w *Writer) WriteTile(apiLevel, col, row int, blob []byte) error {
 	if len(blob) > 0xFFFFFF {
 		return fmt.Errorf("ife: tile %d,%d,%d is %d bytes (>16MB 24-bit cap)", apiLevel, col, row, len(blob))
 	}
-	if w.pos+int64(len(blob)) > int64(nullTile) {
-		return fmt.Errorf("ife: file exceeds 40-bit offset cap")
+	g := &w.levels[apiLevel]
+	if col < 0 || row < 0 || col >= int(g.xTiles) || row >= int(g.yTiles) {
+		return fmt.Errorf("ife: tile %d,%d,%d outside the %dx%d grid", apiLevel, col, row, g.xTiles, g.yTiles)
 	}
-	if _, err := w.f.WriteAt(blob, w.pos); err != nil {
-		return fmt.Errorf("ife: write tile: %w", err)
-	}
-	w.levels[apiLevel].tiles[[2]int{col, row}] = tileRec{offset: uint64(w.pos), size: uint32(len(blob))}
-	w.pos += int64(len(blob))
-	return nil
+	return w.placeTile(apiLevel, row*int(g.xTiles)+col, blob)
 }
 
 // SetICCProfile records the ICC blob to emit (nil/empty => no ICC_PROFILE block).
@@ -122,6 +124,7 @@ func (w *Writer) Finalize() (err error) {
 		if err == nil && cerr != nil {
 			err = cerr
 		}
+		w.removeSpools()
 		if err != nil {
 			os.Remove(w.tmpPath)
 			return
@@ -130,6 +133,10 @@ func (w *Writer) Finalize() (err error) {
 			os.Remove(w.tmpPath)
 		}
 	}()
+
+	if err = w.flushAll(); err != nil {
+		return err
+	}
 
 	n := len(w.levels)
 	fileOrder := make([]int, n) // fileOrder[fileIdx] = apiLevel (coarsest-first)
@@ -278,6 +285,7 @@ func (w *Writer) Abort() {
 	w.closed = true
 	w.f.Close()
 	os.Remove(w.tmpPath)
+	w.removeSpools()
 }
 
 // blockHeaderValidation is the 16-byte "validation + recovery + entry_size +

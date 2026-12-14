@@ -29,8 +29,8 @@ type ifeSink struct{ w *ife.Writer }
 
 func (s ifeSink) WriteTile(level, col, row int, encoded []byte) error {
 	// Copy: the engine may reuse encoded's backing array after WriteTile returns,
-	// and ife.Writer.WriteTile writes synchronously but does not retain the slice —
-	// however the sink drainer is single-threaded so a copy is the safe contract.
+	// and ife.Writer.WriteTile may hold the blob until the tile's turn in the
+	// file's fixed layout.
 	blob := make([]byte, len(encoded))
 	copy(blob, encoded)
 	return s.w.WriteTile(level, col, row, blob)

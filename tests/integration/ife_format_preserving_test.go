@@ -4,6 +4,7 @@ package integration
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,5 +80,37 @@ func TestIFELosslessCrop(t *testing.T) {
 				t.Error("lossless crop's level 0 differs from the source region")
 			}
 		})
+	}
+}
+
+// TestIFEDeterministic: the re-encode paths give byte-identical IFE files run to
+// run (the encoder pool finishes tiles out of order; the writer's layout must
+// not depend on that).
+func TestIFEDeterministic(t *testing.T) {
+	bin := buildOnce(t)
+	src := ifeFrom(t, bin, "avif")
+	dir := t.TempDir()
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"convert-jpeg", []string{"convert", "--to", "ife", "--codec", "jpeg"}},
+		{"downsample", []string{"downsample", "--factor", "2"}},
+		{"crop-lossless", []string{"crop", "--lossless", "--rect", "300,200,1500,1100"}},
+	} {
+		var first []byte
+		for run := 0; run < 3; run++ {
+			out := filepath.Join(dir, fmt.Sprintf("%s-%d.iris", c.name, run))
+			runWSI(t, bin, append(append(c.args, "-q", "-f", "-o", out), src)...)
+			b, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if run == 0 {
+				first = b
+			} else if !bytes.Equal(b, first) {
+				t.Errorf("%s: run %d differs from run 0", c.name, run)
+			}
+		}
 	}
 }

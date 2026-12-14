@@ -29,6 +29,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 - **`convert --to ife` keeps the source's JPEG chroma subsampling** (e.g.
   4:4:4) instead of always writing 4:2:0, as the TIFF-family targets already
   did.
+- **IFE output is reproducible**: running the same re-encoding `convert --to
+  ife`, `downsample` or `crop` twice gives byte-identical files. Tiles were
+  written in the order the encoder workers finished them, so each run laid the
+  file out differently (the pixels were the same). Tiles are now laid out level
+  by level, row-major, as the TIFF writers already do.
 
 ## [0.31.0] - 2026-12-14
 
