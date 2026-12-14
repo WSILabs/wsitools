@@ -83,8 +83,8 @@ func init() {
 	convertCmd.Flags().BoolVar(&cvNoAssociated, "no-associated", false, "skip label/macro/thumbnail/overview")
 	convertCmd.Flags().StringVar(&cvTileOrder, "tile-order", "row-major",
 		"Tile emission order within each level (row-major|hilbert|morton). "+
-			"Format-restricted: SVS accepts row-major only; COG-WSI / TIFF / OME-TIFF "+
-			"accept all three.")
+			"Format-restricted: SVS accepts row-major only; COG-WSI / TIFF / OME-TIFF / "+
+			"IFE accept all three.")
 	convertCmd.Flags().StringVar(&cvCodec, "codec", "", "output tile codec (jpeg|jpeg2000|jpegxl|avif|webp|htj2k, or lossless lzw|deflate|none; jpeg|png for dzi|szi); absent = tile-copy when eligible")
 	convertCmd.Flags().StringVar(&cvQuality, "quality", "", "codec quality (codec-specific; comma-separated k=v knobs accepted)")
 	convertCmd.Flags().IntVar(&cvWorkers, "workers", 0, "pipeline workers (0 = GOMAXPROCS)")

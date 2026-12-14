@@ -4,6 +4,19 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **`--tile-order hilbert|morton` for IFE output** (`convert --to ife`, and
+  `downsample`/`crop` of an IFE; #85). The option used to be silently ignored
+  for IFE. Tile data within each level is laid out along the curve
+  (TILE_OFFSETS stays indexed by grid position), so readers fetching byte
+  ranges get 2-D locality. Copies that need no re-encoding (IFE→IFE, the
+  lossless-crop level 0) read source tiles in curve order. Re-encoding paths
+  hold at most 1024 early tiles in memory and spill the rest to a temporary
+  file. On CMU-1, Hilbert used about 60 MB more peak memory and 1.6 s more
+  than row-major. Output decodes to the same pixels as row-major and is the
+  same bytes run to run.
+
 ## [0.32.0] - 2026-12-14
 
 ### Added

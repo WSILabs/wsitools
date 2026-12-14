@@ -10,6 +10,7 @@ import (
 
 	"github.com/wsilabs/wsitools/internal/ife"
 	"github.com/wsilabs/wsitools/internal/source"
+	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // runAssociatedRemoveForIFE removes an associated image from an IFE slide via
@@ -110,7 +111,8 @@ func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 	}
 
 	// Copy pyramid tiles verbatim (byte-identical).
-	if err := writeIFEVerbatim(w, src); err != nil {
+	// Row-major: the source's own order isn't detected yet (wsitools#86).
+	if err := writeIFEVerbatim(w, src, tileorder.RowMajor); err != nil {
 		w.Abort()
 		os.Remove(tmpPath)
 		return err
