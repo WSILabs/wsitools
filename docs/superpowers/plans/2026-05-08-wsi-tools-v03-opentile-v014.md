@@ -45,7 +45,7 @@ No new packages. No file moves. No deletions.
 ## Conventions for the executor
 
 - **Don't reason about WSI byte layout from first principles.** When unsure
-  about TIFF / Aperio / opentile-go behaviour, read the reference source.
+  about TIFF / Aperio / opentile-go behavior, read the reference source.
   This is project policy from `CLAUDE.md`.
 - **Frequent commits.** One commit per task unless a step explicitly says
   otherwise.
@@ -311,7 +311,7 @@ feat(source): extend Compression enum with WebP, JPEGXL, HTJ2K
 
 Mirrors opentile-go v0.14's three new Compression constants. AVIF
 already mapped via the existing CompressionAVIF (v0.8). Iris-proprietary
-remains the only opentile-go compression we recognise but cannot decode.
+remains the only opentile-go compression we recognize but cannot decode.
 EOF
 )"
 ```
@@ -754,7 +754,7 @@ EOF
 - Modify: `tests/integration/transcode_test.go`
 
 The current test shells out to `tiffinfo` for the WebP / JPEGXL / AVIF /
-HTJ2K cases because opentile-go v0.12 couldn't recognise their
+HTJ2K cases because opentile-go v0.12 couldn't recognize their
 compression tags. v0.14 fixes that. This task replaces the tiffinfo path
 with a proper opentile-go round-trip that asserts (a) the output opens,
 (b) the format classifier picks `FormatGenericTIFF`, (c) `Compression()`
@@ -954,7 +954,7 @@ Find this paragraph in the `[0.2.0]` section's "Deferred to v0.2.x or later":
 Replace with:
 
 ```markdown
-- ~~**opentile-go decoders for JXL / AVIF / WebP / HTJ2K compression tags**~~: **landed in v0.3.0** via opentile-go v0.14's new `Compression` enum values + generic-TIFF tag mappings. opentile-go does not decode the tile bytes (byte-passthrough contract — consumers bring their own codec libraries) but recognises the compression tags and parses the wsi-tools `ImageDescription`.
+- ~~**opentile-go decoders for JXL / AVIF / WebP / HTJ2K compression tags**~~: **landed in v0.3.0** via opentile-go v0.14's new `Compression` enum values + generic-TIFF tag mappings. opentile-go does not decode the tile bytes (byte-passthrough contract — consumers bring their own codec libraries) but recognizes the compression tags and parses the wsi-tools `ImageDescription`.
 ```
 
 - [ ] **Step 3: Verify the file is clean Markdown**

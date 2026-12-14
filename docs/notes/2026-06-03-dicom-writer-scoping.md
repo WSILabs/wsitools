@@ -172,9 +172,9 @@ YCbCr, `YBR_FULL` for 4:4:4 YCbCr. The marker probe rejects non-8-bit precision.
   the gate keys on the *codec* (JPEG); a *progressive*-JPEG source would pass the
   gate but is not baseline (not expected for WSI tiles, not separately rejected —
   the marker probe does reject non-8-bit precision).
-- **ImageType ORIGINAL on level 0.** Level 0 of a non-DICOM source is labelled
+- **ImageType ORIGINAL on level 0.** Level 0 of a non-DICOM source is labeled
   `ImageType ORIGINAL` (assumes the level is the native acquisition); a source
-  whose level 0 is itself a derivative would be mislabelled — no general way to
+  whose level 0 is itself a derivative would be mislabeled — no general way to
   know provenance from the pyramid alone.
 - **Identity is anonymous/synthetic** (carried over from Phase 0).
 
@@ -270,7 +270,7 @@ unchanged because their values were already short).
 
 `dciodvfy` reports **0 errors** on **every** level of the JP2K-33003-1.svs full
 pyramid (RGB / `.91` / lossy), and a pixel round-trip confirms the **RGB** path
-is colour-correct (decode the emitted DICOM honoring its photometric →
+is color-correct (decode the emitted DICOM honoring its photometric →
 byte-correct RGB). The **`YBR_ICT` / `YBR_RCT` (MCT=1)** and **`.90` / lossless**
 branches are **unit-tested only** — there is no MCT=1 / lossless JP2K fixture to
 e2e-validate them yet.

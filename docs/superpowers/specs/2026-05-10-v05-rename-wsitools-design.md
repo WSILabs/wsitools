@@ -11,7 +11,7 @@ path, repo URL, binary name, CLI `Use` string, version-output label, and
 prose in README / `docs/roadmap.md` / `CLAUDE.md`. Project, repo, module,
 and binary all align on the single name `wsitools`.
 
-This milestone is **purely cosmetic**. No behavioural changes to output
+This milestone is **purely cosmetic**. No behavioral changes to output
 files; no functional changes to any subcommand. The TIFF-level provenance
 emission still says `wsi-tools/<version>` in v0.5.0; that switch is queued
 as a follow-up (v0.5.1) coordinated with an opentile-go v0.14.1 patch the
@@ -101,7 +101,7 @@ bumped here, v0.5.1 ships the wsi-tools emission swap.
 No architectural changes. Every package keeps its boundaries, its public
 surface, and its tests. The rename is a pure substitution exercise:
 
-- Source tree organisation unchanged.
+- Source tree organization unchanged.
 - Public APIs unchanged (just module-path-prefix changes for importers).
 - Internal package structure unchanged.
 - Integration test surface unchanged.

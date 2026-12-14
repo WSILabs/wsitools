@@ -15,7 +15,7 @@ Ship `wsi-tools transcode` end-to-end on a useful subset of WSI source formats a
 - `wsi-tools transcode` subcommand (cobra).
 - **4 new codec wrappers**: **JPEG-XL** (libjxl), **AVIF** (libavif), **WebP** (libwebp), **HTJ2K** (OpenJPH). The `jpeg` codec from v0.1 also becomes available as a transcode target for free (re-encode at a different `--quality`), bringing the transcode CLI's `--codec` flag to 5 accepted values total. **jpegli was originally part of v0.2.0** but Homebrew's `jpeg-xl 0.11.2` bottle ships libjxl without jpegli (upstream disables it to avoid libjpeg symbol-conflicts); deferred to v0.2.1+ when we either get an upstream re-enable or stand up a build-from-source path.
 - 6 sane source formats: **SVS, Philips-TIFF, OME-TIFF (tiled SubIFD path), BIF, IFE, generic-TIFF**. NDPI, OME-OneFrame, and Leica SCN reject cleanly with `ErrUnsupportedFormat` (Leica SCN's multi-image + multi-channel structure is out of scope for v0.2.0's single-pyramid streaming model).
-- **Streaming pyramid build** — per-tile decode → encode → write, no L0 raster materialisation. Memory ceiling drops three orders of magnitude vs. v0.1 downsample.
+- **Streaming pyramid build** — per-tile decode → encode → write, no L0 raster materialization. Memory ceiling drops three orders of magnitude vs. v0.1 downsample.
 - New private TIFF tags `WSIImageType` (65080) + `WSILevelIndex` (65081) + `WSILevelCount` (65082) + `WSISourceFormat` (65083) + `WSIToolsVersion` (65084) for self-describing output.
 - Standard TIFF metadata tags (Make / Model / Software / DateTime) populated from opentile-go's cross-format metadata.
 - v0.1 downsample IFD-ordering bug fix bundled in (associated images currently land in the wrong order for opentile-go's SVS classifier; corrected as part of the v0.2 writer changes).
@@ -31,7 +31,7 @@ Ship `wsi-tools transcode` end-to-end on a useful subset of WSI source formats a
 
 - libjpeg `longjmp` error recovery.
 - Linux CI lane.
-- NDPI + OME-OneFrame source support (would need a virtual-tile materialisation path; out of scope for v0.2's "preserve source tile geometry" model).
+- NDPI + OME-OneFrame source support (would need a virtual-tile materialization path; out of scope for v0.2's "preserve source tile geometry" model).
 - GUI front-end.
 - `cornish/wsi-label-tools` absorption.
 
@@ -45,8 +45,8 @@ Ship `wsi-tools transcode` end-to-end on a useful subset of WSI source formats a
 ## Constraints / decisions made during brainstorming
 
 - **Reader = `github.com/cornish/opentile-go` v0.12.x.** v0.12 renames the `philips` and `ome` format strings to disambiguate variants (now `philips-tiff` and `ome-tiff`). v0.11 also added `FormatLeicaSCN`. wsi-tools references opentile-go's exported `Format*` constants (`opentile.FormatSVS`, `opentile.FormatPhilipsTIFF`, `opentile.FormatOMETIFF`, `opentile.FormatBIF`, `opentile.FormatIFE`, `opentile.FormatGenericTIFF`, `opentile.FormatNDPI`, `opentile.FormatLeicaSCN`) rather than literal strings, so future renames stay mechanical.
-- **Source-format sanity gate** lives in a new `internal/source` package. Reject NDPI outright (no source tile geometry — striped MCU streams). Reject OME-TIFF when the OneFrame path is detected (same shape as NDPI's striped layout — synthesised tiles, not stored ones). Reject Leica SCN at v0.2.0 (multi-image + multi-channel structure requires per-Image / per-channel pipeline plumbing we don't ship until v0.2.x).
-- **BIF is in.** Serpentine remap + L0 horizontal overlap are real but opentile-go normalises the read interface; we just preserve the source's tile geometry verbatim.
+- **Source-format sanity gate** lives in a new `internal/source` package. Reject NDPI outright (no source tile geometry — striped MCU streams). Reject OME-TIFF when the OneFrame path is detected (same shape as NDPI's striped layout — synthesized tiles, not stored ones). Reject Leica SCN at v0.2.0 (multi-image + multi-channel structure requires per-Image / per-channel pipeline plumbing we don't ship until v0.2.x).
+- **BIF is in.** Serpentine remap + L0 horizontal overlap are real but opentile-go normalizes the read interface; we just preserve the source's tile geometry verbatim.
 - **Streaming end-to-end.** Transcode has no inter-level dependency, so each level is a streamed tile pass: decode → encode → write. No raster intermediate. Memory ceiling: `~workers × tile_bytes × 2` (decoded + encoded buffers per worker), independent of slide size.
 - **Output container per source/codec:**
   - **SVS source + jpeg or jpegli codec** → SVS-shaped output (Aperio convention; jpegli output is standard JPEG bitstream so opentile-go's SVS reader picks it up unchanged).
@@ -127,7 +127,7 @@ source.Tile bytes ──► decode ──► (no-op pixels) ──► encode ─
 Each source level transcodes one-to-one to the corresponding output level. **No inter-level dependency** (transcode is identity in the pixel domain), so:
 
 - v0.2.0 serializes levels (one `pipeline.Run` per level). Simpler bookkeeping; level 0 dominates total work; per-tile worker-pool parallelism within a level is sufficient.
-- All-levels-at-once parallelism is a v0.3 optimisation if profiling justifies it.
+- All-levels-at-once parallelism is a v0.3 optimization if profiling justifies it.
 
 #### Concurrency
 
@@ -149,7 +149,7 @@ For SVS-shaped output, slot the associated images into Aperio's exact ordering: 
 
 ### Component: `internal/source`
 
-A thin adapter between the CLI and opentile-go. Encapsulates the sanity gate, normalises the streaming interface, and is the single place where "what counts as a sane source" lives.
+A thin adapter between the CLI and opentile-go. Encapsulates the sanity gate, normalizes the streaming interface, and is the single place where "what counts as a sane source" lives.
 
 ```go
 package source
@@ -280,7 +280,7 @@ All 5 follow the v0.1 `codec.Encoder` interface (`LevelHeader`, `EncodeTile`, `T
 
 - **Library:** `libavif`. `pkg-config: libavif`.
 - **API:** `avifEncoder` per tile. Encode RGB via `avifRGBImageSetDefaults` + `avifImageRGBToYUV` (libavif handles the conversion internally) + `avifEncoderAddImage` + `avifEncoderFinish`.
-- **Output:** AVIF still per tile (TIFF Compression=60001, wsi-tools-private — no standardised TIFF tag for AVIF).
+- **Output:** AVIF still per tile (TIFF Compression=60001, wsi-tools-private — no standardized TIFF tag for AVIF).
 - **Quality:** `--quality 1..100` → AVIF quantizer (lower quantizer = higher quality; libavif provides a quality→quantizer helper). Codec-opts: `avif.speed=0..10`, `avif.quality-alpha=N`.
 
 #### `webp`
@@ -353,7 +353,7 @@ EXAMPLES:
     wsi-tools transcode --codec webp --codec-opt webp.lossless=true -o out.tiff in.svs
 ```
 
-**Behaviour:**
+**Behavior:**
 
 - Source format gate: open via `internal/source.Open(input)`. If it returns `ErrUnsupportedFormat`, exit with a clear message naming the source format and pointing at the v0.2 sanity policy.
 - Container resolution: per the policy above, with `--container` overriding.
@@ -466,9 +466,9 @@ Identical surface to v0.1 plus:
 
 - v0.2.1: add HEIF, JPEG-LS, JPEG-XR codecs (HEIF via libheif; JPEG-LS via CharLS; JPEG-XR via jxrlib source build). Also add `--re-encode-associated` flag if a use case surfaces.
 - v0.2.2: add Basis Universal codec (basis_universal source build + KTX2 wrapping). Add jpeg + jpeg2000 as transcode targets (decoders already shipped at v0.1).
-- v0.2.3: streaming retrofit for `downsample` — eliminate the full L0 raster materialisation by interleaving decode + resample + encode into a single streaming pass per output level.
+- v0.2.3: streaming retrofit for `downsample` — eliminate the full L0 raster materialization by interleaving decode + resample + encode into a single streaming pass per output level.
 - v0.2.x: Leica SCN source support — single-image single-channel SCNs first (the simplest subset), then multi-image (per-`Image` parallel pyramids) and multi-channel (`SizeC > 1` fluorescence) as separate steps.
-- v0.3: NDPI + OME-OneFrame source support via virtual-tile materialisation; libjpeg `longjmp` error recovery; Linux CI; cross-codec round-trip tests.
+- v0.3: NDPI + OME-OneFrame source support via virtual-tile materialization; libjpeg `longjmp` error recovery; Linux CI; cross-codec round-trip tests.
 - v0.4: GUI front-end; absorption of `cornish/wsi-label-tools`.
 
 ## References

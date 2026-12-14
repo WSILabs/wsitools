@@ -17,7 +17,7 @@ original tiles. It accepts one JPEG re-encode generation as the price of an
 exact-pixel crop with a clean tile-aligned output and a trivial origin story.
 
 This matters for wsitools: if we want **lossless** cropping we cannot match
-Aperio's exact-pixel behaviour — we must either snap to tile boundaries
+Aperio's exact-pixel behavior — we must either snap to tile boundaries
 (lossless, approximate extent) or re-encode at least the edge tiles
 (exact, partially lossy). See [Design implications](#design-implications-for-wsitools).
 

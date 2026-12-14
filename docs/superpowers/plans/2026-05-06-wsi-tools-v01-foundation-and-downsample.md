@@ -331,7 +331,7 @@ tag value.
 | JPEG 2000 (Aperio) | 33003 / 33005 | Aperio | 33003 = YCbCr; 33005 = RGB. Aperio-private. |
 | JPEG-LS | 34712 | ISO/IEC 14495 | Standard. |
 | WebP | 50001 | Adobe | Adobe-allocated; libtiff supports. |
-| JPEG-XL | 50002 | Adobe (draft) | Allocated; spec finalising. |
+| JPEG-XL | 50002 | Adobe (draft) | Allocated; spec finalizing. |
 
 ## wsi-tools private (≥ 32768)
 
@@ -837,7 +837,7 @@ type LevelSpec struct {
 	// SamplesPerPixel defaults to 3 if zero.
 	SamplesPerPixel uint16
 
-	// SubfileType / NewSubfileType for pyramid level signalling.
+	// SubfileType / NewSubfileType for pyramid level signaling.
 	//
 	// CORRECTION (discovered Task 11): opentile-go's SVS classifier
 	// (formats/svs/series.go:classifyPages) walks pyramid levels as
@@ -1604,7 +1604,7 @@ func TestSyntheticSVSRoundTrip(t *testing.T) {
 go test ./internal/wsiwriter/ -run TestSyntheticSVSRoundTrip -race -count=1 -v
 ```
 
-Expected: opentile-go either fails to recognise as SVS, or recognises 0 levels, or panics on the IFD layout. Each failure mode is a writer bug to fix.
+Expected: opentile-go either fails to recognize as SVS, or recognizes 0 levels, or panics on the IFD layout. Each failure mode is a writer bug to fix.
 
 Common failure modes + fixes:
 - `format: generic-tiff` (not `svs`): we forgot to write `ImageDescription` on the **first** IFD, or the description doesn't start with `Aperio`. Check `tiffinfo`.
@@ -2169,7 +2169,7 @@ import (
 )
 
 // adobeAPP14 is the marker bytes Aperio prepends to declare RGB-not-YCbCr
-// colourspace. Mirrors opentile-go's internal/jpeg.adobeAPP14 verbatim.
+// colorspace. Mirrors opentile-go's internal/jpeg.adobeAPP14 verbatim.
 //
 // Source: github.com/cornish/opentile-go/internal/jpeg/jpeg.go
 // Copy the byte literal from there at implementation time; do NOT transcribe.
@@ -3371,7 +3371,7 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 	//          chain == source ratio chain).
 	//    For v0.1 simplicity, we re-decode source L0 once per output level
 	//    rather than caching, since the worker pool is the bottleneck.
-	//    Optimisation can come later.
+	//    Optimization can come later.
 	if err := buildPyramid(cmd.Context(), src, w, dsFactor, dsQuality, dsJobs); err != nil {
 		w.Close() // tmp removed by Close
 		return err
@@ -3438,7 +3438,7 @@ func buildPyramid(ctx context.Context, src opentile.Tiler, w *wsiwriter.Writer, 
 	//         Sink: levelHandle.WriteTile(tx, ty, encoded),
 	//     })
 	//
-	// L1+ generation needs the L0 raster materialised. For v0.1, hold L0
+	// L1+ generation needs the L0 raster materialized. For v0.1, hold L0
 	// fully in memory (RAM ceiling: a 20x slide is ~50K x 50K x 3 = 7.5 GB
 	// max, which is tight but typically fits on a dev machine). v0.2 adds
 	// streaming or disk-backed level chaining.
@@ -3466,9 +3466,9 @@ var _ codec.Encoder
 
 The `buildPyramid` function is the most important piece of the tool. Its v0.1 implementation:
 
-1. Pyramid is built top-down (L0 first), each level fully materialised in memory before writing.
+1. Pyramid is built top-down (L0 first), each level fully materialized in memory before writing.
 2. For L0: decode each source-L0 tile via `decoder.NewJPEG().DecodeTile(src, dst, 1, factor)` (using libjpeg-turbo's 1/N fast scale where applicable; falls back to full decode + `resample.Area2x2` otherwise). The decoded RGB is placed at the appropriate position in an in-memory L0 raster.
-3. Once L0 raster is fully materialised, run a second pipeline pass over it: split into 256x256 tiles, encode each via the JPEG encoder, write via `levelHandle.WriteTile`.
+3. Once L0 raster is fully materialized, run a second pipeline pass over it: split into 256x256 tiles, encode each via the JPEG encoder, write via `levelHandle.WriteTile`.
 4. For L1+: treat the previous output level's raster as the "source", apply 2x2 area average to produce the next level's raster, then encode + write tiles.
 
 The exact code is too long to inline fully; commit it incrementally in Tasks 22a, 22b if needed (sub-tasks). For this plan's purposes, the unit of work is: "implement `buildPyramid` such that the integration test in Task 23 passes."

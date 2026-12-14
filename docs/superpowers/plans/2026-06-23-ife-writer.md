@@ -62,7 +62,7 @@ IMAGE_BYTES (16B hdr + title + img):
   @0 u64 validation  @8 u16 recovery=0x550B  @10 u16 title_size  @12 u32 image_size
   then title UTF-8 (title_size bytes), then compressed image (image_size bytes)
   TITLE = the associated type string ("label","macro","thumbnail","overview") — round-trips
-  via the reader's case-insensitive normaliseAssociatedType.
+  via the reader's case-insensitive normalizeAssociatedType.
 
 ATTRIBUTES (29B):
   @0 u64 validation  @8 u16 recovery=0x5505  @10 u8 format=1(FreeText)  @11 u16 version=0
@@ -304,7 +304,7 @@ func TestWriterBarePyramid(t *testing.T) {
 }
 ```
 
-> **Step 1 note on `testJPEG256`:** add a tiny helper file `internal/ife/testdata_test.go` that builds a 256×256 RGB JPEG once via the repo's existing JPEG encoder (`internal/codec/jpeg`), e.g. `jpeg.Factory{}.NewEncoder(...).EncodeStandalone(blackRGB)`, stored in a package-level `var testJPEG256 []byte` initialised in `TestMain`. Use the same encoder the writer's callers use so the bytes are valid. (Exact: mirror how `internal/dicomwriter` test helpers build tiles.)
+> **Step 1 note on `testJPEG256`:** add a tiny helper file `internal/ife/testdata_test.go` that builds a 256×256 RGB JPEG once via the repo's existing JPEG encoder (`internal/codec/jpeg`), e.g. `jpeg.Factory{}.NewEncoder(...).EncodeStandalone(blackRGB)`, stored in a package-level `var testJPEG256 []byte` initialized in `TestMain`. Use the same encoder the writer's callers use so the bytes are valid. (Exact: mirror how `internal/dicomwriter` test helpers build tiles.)
 
 - [ ] **Step 2: Run — FAIL** (`undefined: Create`, `Options`, etc.)
 

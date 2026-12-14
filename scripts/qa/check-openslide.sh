@@ -74,5 +74,5 @@ done
 
 echo
 echo "OpenSlide: $pass OK, $fail FAIL, $na N/A.  Rendered PNGs + error logs in $DEST"
-echo "Eyeball $DEST/*.png: colours correct, no black/garbled edges, full tissue extent."
+echo "Eyeball $DEST/*.png: colors correct, no black/garbled edges, full tissue extent."
 [[ "$fail" -gt 0 ]] && exit 1 || exit 0

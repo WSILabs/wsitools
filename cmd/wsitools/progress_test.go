@@ -39,7 +39,7 @@ func TestTileSpeedDecoratorTracksPlainIncrements(t *testing.T) {
 // escape-codes into a non-terminal sink. mpb itself suppresses output when the
 // writer is not a terminal, and our progressEnabled() gate adds --quiet/TTY
 // checks on top — so piped/CI output stays clean. (Live rendering on a real
-// terminal is mpb's own, terminal-gated behaviour and can't be exercised against
+// terminal is mpb's own, terminal-gated behavior and can't be exercised against
 // an in-memory buffer.)
 func TestTileProgressNonTTYWritesNothing(t *testing.T) {
 	var buf bytes.Buffer

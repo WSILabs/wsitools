@@ -388,7 +388,7 @@ with background.
   Consumers see only the concrete `*Slide` struct.
 - **No streaming/iterator API for tiles.** `for _, lvl := range slide.Levels()`
   + nested tile loops handle the use case. Add iterators if a real
-  consumer materialises.
+  consumer materializes.
 - **No `DetectVendor(filename)` pre-open helper.** Just call `OpenFile`
   and check `s.Format()` / `s.Metadata().Vendor`. openslide exposed
   this for fast pre-open dispatch in C; Go's open-then-inspect pattern
@@ -717,7 +717,7 @@ Before flipping the transfer:
 
 ### Naming the organization
 
-A few candidate flavours, depending on the identity you want to project:
+A few candidate flavors, depending on the identity you want to project:
 
 - **Personal-shaped**: `cornish-labs`, `tcornish`. Reads as "this is
   one person's work, housed in an org for tidiness." Lowest friction;
@@ -727,7 +727,7 @@ A few candidate flavours, depending on the identity you want to project:
   the same banner.
 - **Domain-tied**: institutional name (`jhpathology`, `jhu-pathology`,
   etc.). Useful if you intend to associate the work with an
-  organisation officially.
+  organization officially.
 
 The "right" choice depends on whether you imagine handing off
 maintainership to someone else, or attracting collaborators outside your

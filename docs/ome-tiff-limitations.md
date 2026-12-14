@@ -22,7 +22,7 @@ Every OME-TIFF written or rebuilt by wsitools contains:
 - Pyramid sub-resolutions stored as SubIFDs (tag 330) of L0, as required
   by the OME-TIFF spec.
 
-### What is NOT modelled
+### What is NOT modeled
 
 - Multiple `<Image>` series / multi-well plates.
 - `<Instrument>` / `<Objective>` / `<Detector>`.

@@ -37,7 +37,7 @@ func (e *codecTileEncoder) EncodeTile(rgb []byte, w, h int) ([]byte, error) {
 // padRGBTileReplicate copies a w×h tightly-packed RGB tile into a tw×th buffer,
 // replicating the last valid column and row across the padding. Edge replication
 // (rather than a constant fill) keeps the padded pixels close to the content so
-// the JPEG MCUs straddling the boundary don't bleed an alien colour back into
+// the JPEG MCUs straddling the boundary don't bleed an alien color back into
 // the visible edge. Requires w>0, h>0, tw>=w, th>=h.
 func padRGBTileReplicate(src []byte, w, h, tw, th int) []byte {
 	dst := make([]byte, tw*th*3)

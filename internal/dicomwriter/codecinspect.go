@@ -9,7 +9,7 @@ import (
 
 // codecinspect.go maps a source codestream's codec-domain metadata — obtained
 // from wsireader's header-only decoder.CodestreamInspector (GH opentile-go#41)
-// — onto the DICOM codec/colour attributes for a verbatim frame-copy. It
+// — onto the DICOM codec/color attributes for a verbatim frame-copy. It
 // replaces wsitools' former hand-rolled jpegmeta/jp2kmeta marker parsers: the
 // upstream inspector already parses the JPEG SOF / J2K SIZ+COD / HTJ2K / JXL
 // headers (and exposes ColorEncoding + ChromaSubsampling + Lossless), so the

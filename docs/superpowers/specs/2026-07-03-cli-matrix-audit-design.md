@@ -7,9 +7,9 @@
 
 A one-off (rerunnable) harness, extending `scripts/qa/`, that exercises a
 **tiered representative matrix** of every wsitools CLI command across
-inputs → outputs × option combinations, then **automatically catalogues
+inputs → outputs × option combinations, then **automatically catalogs
 discrepancies** by checking invariants over the commands' `--json` output plus
-external-tool openability. The end product is a triaged catalogue of *new* issues
+external-tool openability. The end product is a triaged catalog of *new* issues
 (the human triages the report with the agent at the end; the harness does not
 auto-file issues).
 
@@ -135,7 +135,7 @@ expected/actual. Plus a coverage summary (matrix cells run / skipped / errored).
 - No new fixtures — use the existing pool.
 - Invariant rules target the known bug classes + obvious sane-value properties +
   the metadata sanity/consistency emphasis; **not** a formal spec of every TIFF tag.
-- The harness catalogues; it does **not** auto-file issues. Final step: triage
+- The harness catalogs; it does **not** auto-file issues. Final step: triage
   `report.md` with the human, dedup against #24 / #25 and the shipped fixes, and
   surface the genuinely new problems.
 

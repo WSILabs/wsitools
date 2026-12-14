@@ -134,7 +134,7 @@ open /tmp/wsitools-region.png /tmp/libvips-region.png
 
 Look specifically at:
 - Cell membrane sharpness — Lanczos3 should be visibly crisper than box at the same scale.
-- Aliasing artefacts — box averaging can introduce blocky transitions on diagonal features.
+- Aliasing artifacts — box averaging can introduce blocky transitions on diagonal features.
 - Overall perceived "softness" — box looks slightly smudgy, Lanczos3 looks more like the original.
 
 - [ ] **Step B6: Decide**

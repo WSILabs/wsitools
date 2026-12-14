@@ -344,8 +344,8 @@ and tile numbering follow.
 - **opentile-go must be fixed** to read row-major/Frame-honoring before it can
   read real Roche DP 200 *or* our output correctly. Tracked as the next upstream
   issue.
-- Lower-priority colour note: re-encoded/verbatim Aperio-SVS JPEG tiles (APP14/
-  RGB) in a YCbCr-declared BIF can render with off colours in some readers — a
+- Lower-priority color note: re-encoded/verbatim Aperio-SVS JPEG tiles (APP14/
+  RGB) in a YCbCr-declared BIF can render with off colors in some readers — a
   Phase-1+ color-space concern for true origination, not a placement issue.
 
 ## 7. Risks & open questions
@@ -455,9 +455,9 @@ pass is owed. Known rough edges:
 - **Only the overview is carried.** No separate `label`/`thumbnail` IFD and no
   `Probability_Image` (DP 200 IFD 1) — the "label" is purely the reader's
   top-1/3 crop of the overview.
-- **Colour space.** Verbatim (and re-encoded) Aperio APP14/RGB JPEG tiles sit in
-  a `Photometric=YCbCr`-declared BIF; some readers may render off-colour. Decide
-  whether to normalise on re-encode / set photometric per actual tile framing.
+- **Color space.** Verbatim (and re-encoded) Aperio APP14/RGB JPEG tiles sit in
+  a `Photometric=YCbCr`-declared BIF; some readers may render off-color. Decide
+  whether to normalize on re-encode / set photometric per actual tile framing.
 - **Metadata is thin.** Hardcoded fallbacks (e.g. magnification → 40 when
   unknown), no ICC carried, `<EncodeInfo>` is a minimal single-AOI/zero-overlap
   stitch graph. Fine for the readers tested; not full DP 200 fidelity.
@@ -466,7 +466,7 @@ pass is owed. Known rough edges:
 - **Upstream dependency: RESOLVED.** opentile-go #57/#58/#59 fixed in **v0.45.3**
   — opentile now reads our output pixel-identically (round-trip test added).
 
-**Tracked as wsitools#11 (--factor/--target-mag), #12 (format-preserving downsample/crop), #13 (associated images + overview fidelity), #14 (ICC + colour-space), #15 (consolidate spike writers); CI round-trip via #2; read-side via opentile-go#57.**
+**Tracked as wsitools#11 (--factor/--target-mag), #12 (format-preserving downsample/crop), #13 (associated images + overview fidelity), #14 (ICC + color-space), #15 (consolidate spike writers); CI round-trip via #2; read-side via opentile-go#57.**
 
 None of these block the current use (bio-formats/QuPath read it correctly); they
 are the backlog for making `--to bif` production-grade.

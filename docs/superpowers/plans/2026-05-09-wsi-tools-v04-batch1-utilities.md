@@ -2094,7 +2094,7 @@ EOF
 ```markdown
 # wsi-tools utilities roadmap
 
-Tracks the full set of CLI utilities planned for wsi-tools, organised
+Tracks the full set of CLI utilities planned for wsi-tools, organized
 into "shipped" and "planned" sections. The shipped section is updated
 as releases land; the planned section is the source of truth for what's
 queued, deferred, or under consideration.
@@ -2151,7 +2151,7 @@ queued, deferred, or under consideration.
 ## Architectural
 
 ### Deferred from v0.2
-- Streaming retrofit for `downsample` — currently materialises full L0 raster.
+- Streaming retrofit for `downsample` — currently materializes full L0 raster.
 
 ### Deferred from v0.3
 - TilePrefix / TileBodyInto / SpliceJPEGTile adoption — only valuable if `tile-server` is built.

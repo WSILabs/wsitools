@@ -210,7 +210,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   RGB+MCT); `crop`'s reduced-level encoder now matches the source's subsampling,
   so every level is 4:2:2/33003 like the verbatim L0. Non-subsampled (4:4:4)
   sources are unchanged (RGB+MCT/33005, #44-correct). Verified round-trip through
-  opentile-go's reader (no read-side change needed) and L0-vs-reduced colour
+  opentile-go's reader (no read-side change needed) and L0-vs-reduced color
   parity within ±1/channel.
 
 ## [0.26.12] - 2026-07-17
@@ -751,12 +751,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
-- **Wrong colours in Aperio-ecosystem viewers (ImageScope, OpenSlide) for
+- **Wrong colors in Aperio-ecosystem viewers (ImageScope, OpenSlide) for
   re-encoded / tile-copied JPEG output.** A TIFF wrapping YCbCr JPEG tiles was
   tagged `PhotometricInterpretation=RGB(2)`, so spec-following readers skipped the
-  YCbCr→RGB conversion and rendered all colours wrong (opentile is lenient and
+  YCbCr→RGB conversion and rendered all colors wrong (opentile is lenient and
   decoded by the JPEG's own markers, which masked the bug). The photometric is now
-  derived from the actual tile colour model: re-encoded JPEG tiles (always YCbCr)
+  derived from the actual tile color model: re-encoded JPEG tiles (always YCbCr)
   are tagged `YCbCr(6)`, and verbatim tile-copies are tagged from the source JPEG's
   framing — JFIF/standard `Y,Cb,Cr` component IDs → `YCbCr(6)`, Aperio bare-JPEG
   framing → `RGB(2)`. Spans every re-encode/copy path (`convert --to
@@ -1039,7 +1039,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `YBR_ICT` / `YBR_RCT` (irreversible / reversible MCT), or **MONOCHROME2**
   (1 component). `dciodvfy` reports **0 errors** on **every** level of the
   JP2K-33003-1.svs full pyramid (RGB / `.91` / lossy) and a pixel round-trip
-  confirms the RGB path is colour-correct. Also fixes a general
+  confirms the RGB path is color-correct. Also fixes a general
   **DS-VR PixelSpacing length** bug (new `formatDS` helper): non-power-of-2
   level ratios combined with a non-round MPP previously produced 21-char
   `PixelSpacing` values that exceeded DICOM's DS VR 16-char limit and `dciodvfy`
@@ -1250,7 +1250,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 - `convert --to dzi|szi` now exits cleanly on SIGINT (Ctrl-C).
   Previously the descent stage's channel send blocked indefinitely
-  once encoder workers cancelled on `ctx.Done()` — the test
+  once encoder workers canceled on `ctx.Done()` — the test
   `TestConvertDZICtxCancel` had to be `t.Skip`'d in v0.17 because
   of this. Fixed by adding a `ctx` field to the level builders and
   making `emitRow`'s channel send selectable on `ctx.Done()`.
@@ -1414,7 +1414,7 @@ re-enabled with 120s budgets and pass.
   subsume the former `transcode` flows.
 - Tile-copy fast path now applies to `--to svs`, `--to tiff`,
   `--to ome-tiff` when no `--codec` is specified and the source is
-  natively-tiled. Previously this was a cog-wsi-only optimisation.
+  natively-tiled. Previously this was a cog-wsi-only optimization.
 
 ### Internal
 
@@ -1882,7 +1882,7 @@ Patch release. Fixes the v0.3.0 Windows build: `internal/codec/all`
 imported the htj2k codec unconditionally, but Windows CI builds with
 `-tags nohtj2k` (OpenJPH isn't packaged for msys2) and the dangling
 import broke compilation. Same fix unblocks any `-tags no<codec>`
-slim binary on any platform. macOS and Linux runtime behaviour is
+slim binary on any platform. macOS and Linux runtime behavior is
 unchanged.
 
 ### Fixed
@@ -1950,7 +1950,7 @@ The transcode milestone. Adds `wsi-tools transcode` with 4 new codec wrappers, e
 - **`wsi-tools transcode`** — re-encode the pyramid tiles in a different compression codec while preserving source tile geometry and metadata. Associated images (label, macro, thumbnail, overview) pass through verbatim.
   - **Codec targets**: `jpegxl` (libjxl, JPEG-XL codestream per tile), `avif` (libavif), `webp` (libwebp), `htj2k` (OpenJPH HTJ2K codestream). Plus the v0.1 `jpeg` codec available as a transcode target for re-encoding at a different quality. **Total: 5 `--codec` values accepted at v0.2.0.**
   - **Source formats**: SVS, Philips-TIFF, OME-TIFF (tiled SubIFD path), BIF (Ventana), IFE (Iris), generic-TIFF. NDPI, OME-OneFrame, and Leica SCN error cleanly with `ErrUnsupportedFormat`.
-  - **Streaming end-to-end**: per-tile decode → encode → write, no L0 raster materialisation. Memory ceiling drops three orders of magnitude vs. v0.1 downsample (≈ workers × tile_bytes × 2, independent of slide size).
+  - **Streaming end-to-end**: per-tile decode → encode → write, no L0 raster materialization. Memory ceiling drops three orders of magnitude vs. v0.1 downsample (≈ workers × tile_bytes × 2, independent of slide size).
   - **Output container**: SVS-shaped when source is SVS AND codec is `jpeg` (Aperio convention); generic pyramidal TIFF otherwise.
   - **Per-codec quality knobs**: single `--quality 1..100` mapped per-codec; `--codec-opt key=val` for codec-specific tuning (`jxl.distance`, `jxl.effort`, `avif.speed`, `webp.lossless`, etc.).
   - **Per-codec build tags**: `-tags nojxl noavif nowebp nohtj2k` produce slim binaries that skip selected codecs.
@@ -1981,10 +1981,10 @@ The transcode milestone. Adds `wsi-tools transcode` with 4 new codec wrappers, e
 - **`jpegli` codec**: was originally part of v0.2.0 but Homebrew's `jpeg-xl 0.11.2` bottle ships libjxl without `libjpegli` (upstream disables it to avoid libjpeg symbol-conflicts). Defer to v0.2.1+ once we either get an upstream re-enable or stand up a build-from-source path.
 - **HEIF, JPEG-LS, JPEG-XR, Basis Universal codecs**: queued for v0.2.x.
 - **`jpeg2000` as a transcode target**: decoder is shipped; encoder wrapper is queued for v0.2.x.
-- **Streaming retrofit for `downsample`**: v0.2.0 ships streaming for transcode only; downsample still materialises the full L0 raster. v0.2.x.
+- **Streaming retrofit for `downsample`**: v0.2.0 ships streaming for transcode only; downsample still materializes the full L0 raster. v0.2.x.
 - **Leica SCN source support**: SCN's multi-image + multi-channel structure requires per-`Image` and per-channel pipeline plumbing not in v0.2.0 scope.
 - **Visual-fidelity tests via mini decoders** (read raw tile bytes from opentile-go, decode via the matching codec library): v0.2.x follow-up to validate JPEG-XL / AVIF / WebP / HTJ2K outputs without depending on opentile-go to grow decoders for those compression IDs.
-- ~~**opentile-go decoders for JXL / AVIF / WebP / HTJ2K compression tags**~~: **landed in v0.3.0** via opentile-go v0.14's new `Compression` enum values + generic-TIFF tag mappings. opentile-go does not decode the tile bytes (byte-passthrough contract — consumers bring their own codec libraries) but recognises the compression tags and parses the wsi-tools `ImageDescription`.
+- ~~**opentile-go decoders for JXL / AVIF / WebP / HTJ2K compression tags**~~: **landed in v0.3.0** via opentile-go v0.14's new `Compression` enum values + generic-TIFF tag mappings. opentile-go does not decode the tile bytes (byte-passthrough contract — consumers bring their own codec libraries) but recognizes the compression tags and parses the wsi-tools `ImageDescription`.
 
 ## [0.1.0] — 2026-05-07
 

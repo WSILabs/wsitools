@@ -2,7 +2,7 @@
 #
 # check-bioformats.sh — auto-validate run-matrix.sh outputs with Bio-Formats
 # (showinf). Bio-Formats is what QuPath uses under the hood, so a clean parse
-# here is a good predictor of QuPath behaviour. For each readable output it:
+# here is a good predictor of QuPath behavior. For each readable output it:
 #   - parses metadata only (showinf -nopix) — catches structural/IFD/OME-XML errors,
 #   - reports series count + dimensions,
 #   - optionally decodes a small crop (bfconvert) to confirm pixels read.

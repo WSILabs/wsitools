@@ -3,7 +3,7 @@
 **Date:** 2026-06-27
 **Status:** Approved (brainstorming) — ready for implementation plan
 **Branch:** `feat/convert-tile-size` (stacked on `fix/reencode-jpeg-photometric`, which it
-shares convert/tiling code with; that colour fix should land first or merge together).
+shares convert/tiling code with; that color fix should land first or merge together).
 
 ## Problem
 

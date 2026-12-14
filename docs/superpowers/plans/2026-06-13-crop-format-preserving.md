@@ -30,7 +30,7 @@ Reused: `MaterializeCroppedL0`, `buildPyramidFromRaster`, `cropPyramidLevels`, `
 
 **Files:** `cmd/wsitools/convert_factor.go` (modify `buildPyramidCOGWSI`, ~lines 832-880).
 
-Mirror the `buildPyramidFromRaster` extraction: pull the in-memory-raster loop out of `buildPyramidCOGWSI` so `crop` can feed it a cropped L0. Behaviour-preserving for `downsample`.
+Mirror the `buildPyramidFromRaster` extraction: pull the in-memory-raster loop out of `buildPyramidCOGWSI` so `crop` can feed it a cropped L0. Behavior-preserving for `downsample`.
 
 - [ ] **Step 1: Read** `buildPyramidCOGWSI` in full (the materialize + per-level loop using `encodeAndWriteLevelCOGWSI` + the inter-level halve, which currently inlines the even-up + `otresample.ImageInto(Box)`).
 
@@ -93,7 +93,7 @@ git commit -m "refactor(convert): extract buildPyramidFromRasterCOGWSI for crop 
 
 **Files:** `cmd/wsitools/crop.go` (refactor `runCrop`, extract `cropEmitSVS`), `cmd/wsitools/crop_formats.go` (new: `cropToTIFF`, `cropToOMETIFF`).
 
-### Step 1: Extract `cropEmitSVS` (mechanical, behaviour-preserving)
+### Step 1: Extract `cropEmitSVS` (mechanical, behavior-preserving)
 
 In `crop.go`, the current `runCrop` body (everything from `srcL0 := src.Levels()[0]` through `wtr.Close()` + the final `fmt.Printf`) is the SVS emission. Move that body verbatim into:
 
@@ -392,7 +392,7 @@ func reportWrote(output string, start time.Time) {
 ### Step 4: Build + vet + existing SVS crop unit tests
 
 Run: `go build ./...` clean; `go vet ./cmd/wsitools/` clean.
-Run: `go test ./cmd/wsitools/ -run 'Crop|Snap|Halve|Thumb|Quality|BuildCrop|Rect' -count=1` → PASS (SVS extraction behaviour-preserving).
+Run: `go test ./cmd/wsitools/ -run 'Crop|Snap|Halve|Thumb|Quality|BuildCrop|Rect' -count=1` → PASS (SVS extraction behavior-preserving).
 Run: `go run ./cmd/wsitools crop --help` (unchanged flags).
 
 - [ ] **Step 5 (controller): SVS crop integration regression** — confirm the `cropEmitSVS` extraction didn't change SVS output:
@@ -609,7 +609,7 @@ git commit -m "test(crop): format-preserving re-encode matrix + lossless-non-SVS
 
 ## Notes / risks
 
-- **`cropEmitSVS` extraction is behaviour-preserving** — guarded by the SVS crop integration tests (parity oracle + byte-identity + smoke + variants).
+- **`cropEmitSVS` extraction is behavior-preserving** — guarded by the SVS crop integration tests (parity oracle + byte-identity + smoke + variants).
 - **`buildPyramidFromRasterCOGWSI` extraction** must not change downsample cog-wsi output — Task 1 Step 6 regression guard.
 - **Novel-codec generic-TIFF sources** (avif/jxl/htj2k `*-out.tiff`): re-encode requires a registered decoder; if absent the crop fails with a clear "no decoder" error. Out of the core matrix; not tested here.
 - **Stale thumbnail (MUST-ADDRESS, deferred):** associated passthrough means a cropped non-SVS thumbnail shows the whole slide. Tracked in the spec's must-address follow-ups + memory; Phase 2b or a dedicated task.

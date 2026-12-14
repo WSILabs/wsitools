@@ -106,7 +106,7 @@ func TestLevelBuilderEmitRowRespectsContext(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(100 * time.Millisecond):
-		t.Fatalf("emitRow blocked despite cancelled context")
+		t.Fatalf("emitRow blocked despite canceled context")
 	}
 	select {
 	case j := <-jobs:
