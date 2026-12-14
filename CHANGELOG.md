@@ -34,6 +34,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   written in the order the encoder workers finished them, so each run laid the
   file out differently (the pixels were the same). Tiles are now laid out level
   by level, row-major, as the TIFF writers already do.
+- **`--tile-order hilbert` and `morton` work for TIFF and OME-TIFF output**
+  (`convert`, `crop`, `downsample`, `transcode`). They were broken two ways
+  (#84):
+  - A level of more than 1024 tiles hung forever (e.g. any full-size slide).
+  - Smaller levels finished but recorded each tile at the wrong grid position,
+    scrambling the image.
+
+  Tiles that arrive far ahead of their turn now wait in a temporary file
+  instead of blocking, and each tile is recorded at its own position. The
+  output decodes to the same pixels as row-major and is the same bytes run to
+  run. Row-major output is unchanged. COG-WSI was not affected.
 
 ## [0.31.0] - 2026-12-14
 

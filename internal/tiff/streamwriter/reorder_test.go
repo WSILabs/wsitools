@@ -3,9 +3,9 @@ package streamwriter
 import (
 	"bytes"
 	"errors"
+	"os"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
@@ -21,7 +21,7 @@ func tileBytes(x, y uint32) []byte {
 
 func TestReorderBufferDrainsInStrategyOrder(t *testing.T) {
 	const W, H = uint32(3), uint32(3)
-	buf := newReorderBuffer(tileorder.RowMajor, W, H, 16)
+	buf := newReorderBuffer(tileorder.RowMajor, W, H, 16, t.TempDir(), "test.*.spill")
 
 	// Submit in reverse row-major order.
 	for y := int32(H - 1); y >= 0; y-- {
@@ -63,7 +63,7 @@ func TestReorderBufferDrainsInStrategyOrder(t *testing.T) {
 
 func TestReorderBufferConcurrentSubmit(t *testing.T) {
 	const W, H = uint32(8), uint32(8)
-	buf := newReorderBuffer(tileorder.RowMajor, W, H, W*H)
+	buf := newReorderBuffer(tileorder.RowMajor, W, H, W*H, t.TempDir(), "test.*.spill")
 
 	var wg sync.WaitGroup
 	for y := uint32(0); y < H; y++ {
@@ -105,94 +105,83 @@ func TestReorderBufferConcurrentSubmit(t *testing.T) {
 	}
 }
 
-// TestReorderBufferBackPressureBlocksSubmit verifies that Submit blocks when
-// the buffer is full and the submitted tile is not the head-of-queue.
-func TestReorderBufferBackPressureBlocksSubmit(t *testing.T) {
-	// capacity=1, 2×1 grid: idx 0 is head, idx 1 is non-head.
-	// Submit idx=1 (non-head, buffer now at capacity).
-	// Submit idx=1 again must block until NextReady drains idx=0 first,
-	// making room. We verify blocking by racing against a short timer.
-	const W, H = uint32(2), uint32(1)
-	buf := newReorderBuffer(tileorder.RowMajor, W, H, 1)
-
-	// Fill the buffer with idx=1 (non-head tile).
-	if err := buf.Submit(1, 0, tileBytes(1, 0)); err != nil {
-		t.Fatalf("first Submit(1,0): %v", err)
+// TestReorderBufferSpillsPastCapacity: past capacity, non-head tiles go to the
+// spill file instead of blocking Submit (blocking deadlocked hilbert/morton
+// levels, wsitools#84); they drain in strategy order and the spill is removed.
+func TestReorderBufferSpillsPastCapacity(t *testing.T) {
+	const W, H = uint32(8), uint32(8)
+	dir := t.TempDir()
+	buf := newReorderBuffer(tileorder.HilbertCurve, W, H, 4, dir, "test.*.spill")
+	// Row-major submission into a Hilbert level: the producer order that
+	// deadlocked. Done on this goroutine, before any drain: Submit must not block.
+	for y := uint32(0); y < H; y++ {
+		for x := uint32(0); x < W; x++ {
+			if err := buf.Submit(x, y, tileBytes(x, y)); err != nil {
+				t.Fatalf("Submit(%d,%d): %v", x, y, err)
+			}
+		}
 	}
-
-	// Now the buffer is at capacity (1 pending, capacity=1) and nextIdx=0,
-	// so a second Submit of any non-head tile must block.
-	blocked := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		close(blocked)
-		// Submit idx=1 again — should block until space opens.
-		_ = buf.Submit(1, 0, tileBytes(1, 0))
-		close(done)
-	}()
-
-	<-blocked
-	select {
-	case <-done:
-		t.Fatal("Submit returned immediately; back-pressure did not block")
-	case <-time.After(50 * time.Millisecond):
-		// Good: Submit is still blocking.
+	if ents, _ := os.ReadDir(dir); len(ents) != 1 {
+		t.Fatalf("spill files = %d, want 1", len(ents))
 	}
-
-	// Submit the head tile (idx=0) to unblock NextReady, then drain idx=0
-	// to free capacity for the blocked goroutine.
-	if err := buf.Submit(0, 0, tileBytes(0, 0)); err != nil {
-		t.Fatalf("Submit(0,0): %v", err)
+	buf.CloseInput()
+	for want := uint32(0); want < W*H; want++ {
+		idx, b, ok, err := buf.NextReady()
+		if err != nil || !ok {
+			t.Fatalf("NextReady #%d: ok=%v err=%v", want, ok, err)
+		}
+		x, y := tileorder.HilbertCurve.IndexToXY(idx, W, H)
+		if idx != want || !bytes.Equal(b, tileBytes(x, y)) {
+			t.Fatalf("NextReady #%d: idx %d, bytes %v", want, idx, b)
+		}
 	}
-	_, _, ok, err := buf.NextReady()
-	if !ok || err != nil {
-		t.Fatalf("NextReady for idx=0: ok=%v err=%v", ok, err)
+	if _, _, ok, err := buf.NextReady(); ok || err != nil {
+		t.Fatalf("trailing NextReady: ok=%v err=%v", ok, err)
 	}
-
-	select {
-	case <-done:
-		// Good: blocked Submit unblocked after space freed.
-	case <-time.After(2 * time.Second):
-		t.Fatal("Submit did not unblock after NextReady freed capacity")
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("spill not removed after drain: %d files", len(ents))
 	}
 }
 
-// TestReorderBufferAbortReturnsError verifies that Abort unblocks a
-// waiting Submit and that all subsequent calls return the abort error.
+// TestReorderBufferAbortReturnsError verifies that after Abort, Submit and
+// NextReady return the abort error, and release removes the spill.
 func TestReorderBufferAbortReturnsError(t *testing.T) {
-	const W, H = uint32(2), uint32(1)
-	buf := newReorderBuffer(tileorder.RowMajor, W, H, 1)
+	const W, H = uint32(3), uint32(1)
+	dir := t.TempDir()
+	buf := newReorderBuffer(tileorder.RowMajor, W, H, 1, dir, "test.*.spill")
 	sentinel := &errSentinel{"injected abort"}
-
-	// Fill to capacity with a non-head tile so the next Submit blocks.
-	if err := buf.Submit(1, 0, tileBytes(1, 0)); err != nil {
-		t.Fatalf("Submit(1,0): %v", err)
-	}
-
-	errCh := make(chan error, 1)
-	blocked := make(chan struct{})
-	go func() {
-		close(blocked)
-		// This Submit should block then return the abort error.
-		errCh <- buf.Submit(1, 0, tileBytes(1, 0))
-	}()
-
-	<-blocked
-	time.Sleep(20 * time.Millisecond) // let goroutine reach cond.Wait
-	buf.Abort(sentinel)
-
-	select {
-	case got := <-errCh:
-		if !errors.Is(got, sentinel) {
-			t.Errorf("Submit after Abort: got %v, want sentinel", got)
+	for _, x := range []uint32{1, 2} { // 2 spills
+		if err := buf.Submit(x, 0, tileBytes(x, 0)); err != nil {
+			t.Fatalf("Submit(%d,0): %v", x, err)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("Submit did not unblock after Abort")
 	}
-
-	// NextReady must also return the abort error.
-	_, _, _, err := buf.NextReady()
-	if !errors.Is(err, sentinel) {
+	buf.Abort(sentinel)
+	if err := buf.Submit(0, 0, tileBytes(0, 0)); !errors.Is(err, sentinel) {
+		t.Errorf("Submit after Abort: got %v, want sentinel", err)
+	}
+	if _, _, _, err := buf.NextReady(); !errors.Is(err, sentinel) {
 		t.Errorf("NextReady after Abort: got %v, want sentinel", err)
+	}
+	buf.release()
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("spill not removed: %d files", len(ents))
+	}
+}
+
+func TestReorderBufferDuplicateSubmit(t *testing.T) {
+	buf := newReorderBuffer(tileorder.RowMajor, 3, 1, 1, t.TempDir(), "test.*.spill")
+	defer buf.release()
+	for _, x := range []uint32{0, 1, 2} { // 0 in memory (head), 1 in memory, 2 spilled
+		if err := buf.Submit(x, 0, tileBytes(x, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, ok, err := buf.NextReady(); !ok || err != nil {
+		t.Fatalf("NextReady: ok=%v err=%v", ok, err)
+	}
+	for _, x := range []uint32{0, 1, 2} { // emitted, pending, spilled
+		if err := buf.Submit(x, 0, tileBytes(x, 0)); err == nil {
+			t.Errorf("resubmitting tile %d: no error", x)
+		}
 	}
 }
