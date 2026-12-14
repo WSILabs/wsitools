@@ -9,10 +9,24 @@ import (
 )
 
 // PyramidLevel is one source pyramid level plus its magnification (for the
-// "level=N mag=M" ImageDescription token). Src tiles are copied verbatim.
+// "level=N mag=M" ImageDescription token). Src tiles are copied verbatim, so
+// the color tags must describe those tiles (wsitools#14): libtiff-based readers
+// reject a tile whose JPEG sampling factors disagree with YCbCrSubSampling, and
+// OpenSlide picks the JPEG color space from PhotometricInterpretation.
 type PyramidLevel struct {
 	Src TileSource
 	Mag float64
+	// Photometric is the PhotometricInterpretation of the tiles: 2 (RGB) or 6
+	// (YCbCr). 0 means YCbCr, the DP 200 default.
+	Photometric uint16
+	// YCbCrSubSampling is the tiles' luma sampling (horizontal, vertical),
+	// e.g. {2, 2} for 4:2:0 or {1, 1} for 4:4:4. Real BIFs carry tag 530 on
+	// every pyramid level (DP 200 {2, 2}, iScan {2, 1}); readers ignore it for
+	// RGB tiles. A zero value means {2, 2}.
+	YCbCrSubSampling [2]uint16
+	// ICCProfile is emitted as tag 34675 when non-empty. A DP 200 stores the
+	// scanner profile on the level-0 pyramid IFD only.
+	ICCProfile []byte
 }
 
 // Overview is the IFD-0 whole-slide overview image (the "Label_Image"): packed
@@ -83,7 +97,7 @@ func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta ISca
 
 	for i, l := range levels {
 		zero := make([]uint64, g[i].n)
-		ifd, ext, err := buildPyramidIFD(cursor, l.Src, g[i].cols, g[i].rows, i, l.Mag, zero, zero, pyramidXMP(i))
+		ifd, ext, err := buildPyramidIFD(cursor, l, g[i].cols, g[i].rows, i, zero, zero, pyramidXMP(i))
 		if err != nil {
 			return err
 		}
@@ -144,7 +158,7 @@ func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta ISca
 		return err
 	}
 	for i, l := range levels {
-		ifd, ext, err := buildPyramidIFD(ifdOff[i+1], l.Src, g[i].cols, g[i].rows, i, l.Mag, offsets[i], counts[i], pyramidXMP(i))
+		ifd, ext, err := buildPyramidIFD(ifdOff[i+1], l, g[i].cols, g[i].rows, i, offsets[i], counts[i], pyramidXMP(i))
 		if err != nil {
 			return err
 		}
@@ -169,17 +183,26 @@ func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta ISca
 	return nil
 }
 
-// buildPyramidIFD builds one pyramid-level IFD (tiled JPEG/YCbCr, ROW-MAJOR
-// tiles) with ImageDescription "level=<level> mag=<mag> quality=90". xmp is
-// emitted as tag 700 (BYTE+NUL) when non-nil; pass nil for levels above 0, which
-// carry no XMP.
-func buildPyramidIFD(off uint64, src TileSource, cols, rows, level int, mag float64, offsets, counts []uint64, xmp []byte) (ifd, ext []byte, err error) {
+// buildPyramidIFD builds one pyramid-level IFD (tiled JPEG, ROW-MAJOR tiles)
+// with ImageDescription "level=<level> mag=<mag> quality=90" and the level's
+// color tags. xmp is emitted as tag 700 (BYTE+NUL) when non-nil; pass nil for
+// levels above 0, which carry no XMP.
+func buildPyramidIFD(off uint64, l PyramidLevel, cols, rows, level int, offsets, counts []uint64, xmp []byte) (ifd, ext []byte, err error) {
+	src, mag := l.Src, l.Mag
+	photometric := l.Photometric
+	if photometric == 0 {
+		photometric = 6 // YCbCr
+	}
+	sub := l.YCbCrSubSampling
+	if sub == [2]uint16{} {
+		sub = [2]uint16{2, 2}
+	}
 	b := tiff.NewEntryBuilder(true)
 	b.AddLong(tiff.TagImageWidth, []uint32{uint32(cols * src.TileW())})
 	b.AddLong(tiff.TagImageLength, []uint32{uint32(rows * src.TileH())})
 	b.AddShort(tiff.TagBitsPerSample, []uint16{8, 8, 8})
 	b.AddShort(tiff.TagCompression, []uint16{tiff.CompressionJPEG})
-	b.AddShort(tiff.TagPhotometricInterpretation, []uint16{6}) // YCbCr
+	b.AddShort(tiff.TagPhotometricInterpretation, []uint16{photometric})
 	b.AddASCII(tiff.TagImageDescription, fmt.Sprintf("level=%d mag=%g quality=90", level, mag))
 	b.AddShort(tiff.TagSamplesPerPixel, []uint16{3})
 	b.AddShort(tiff.TagPlanarConfiguration, []uint16{1})
@@ -191,7 +214,10 @@ func buildPyramidIFD(off uint64, src TileSource, cols, rows, level int, mag floa
 	if err := b.AddTileOffsets(tiff.TagTileByteCounts, counts); err != nil {
 		return nil, nil, err
 	}
-	b.AddShort(tiff.TagYCbCrSubSampling, []uint16{2, 2})
+	b.AddShort(tiff.TagYCbCrSubSampling, sub[:])
+	if len(l.ICCProfile) > 0 {
+		b.AddUndefined(tiff.TagICCProfile, l.ICCProfile)
+	}
 	if xmp != nil {
 		b.AddBytes(uint16(700), append(append([]byte(nil), xmp...), 0))
 	}

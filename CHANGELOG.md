@@ -4,6 +4,22 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **`convert --to bif` output opens in libtiff-based readers and keeps its
+  color profile** (wsitools#14). Every level was tagged YCbCr 4:2:0, the DP 200
+  default, even when the copied tiles were 4:4:4 RGB (every Aperio SVS), so
+  libtiff, ImageMagick, GDAL and libvips refused the image ("Improper JPEG
+  sampling factors") and OpenSlide could pick the wrong color space. Each
+  level's Photometric and YCbCrSubSampling now come from its actual tiles, and
+  the source ICC profile is written on level 0 (tag 34675), as a DP 200 does.
+
+### Removed
+
+- The BIF writer's early prototype writers (`WriteSingleLevel`,
+  `WriteSpecShaped`), superseded by `WritePyramid` (wsitools#15). Internal
+  only.
+
 ## [0.29.1] - 2026-12-13
 
 ### Fixed

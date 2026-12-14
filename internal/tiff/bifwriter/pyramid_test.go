@@ -10,7 +10,9 @@ import (
 )
 
 // TestWritePyramidRowMajorAndOpens: WritePyramid emits a BIF that opens as bif
-// and stores each level's tiles ROW-MAJOR. Uses the source's real level(s) plus
+// and stores each level's tiles ROW-MAJOR: the bytes at TILE_OFFSETS[row*cols+col]
+// are the source's tile (col,row), as on a real DP 200 (Ventana-1.bif's own
+// <Frame> nodes) and as bio-formats/QuPath expect. Uses the source's real level(s) plus
 // a tiny synthetic overview.
 func TestWritePyramidRowMajorAndOpens(t *testing.T) {
 	src, err := source.Open(filepath.Join(fixtureDir(t), "svs", "CMU-1-Small-Region.svs"))
@@ -47,6 +49,9 @@ func TestWritePyramidRowMajorAndOpens(t *testing.T) {
 	bl := parseBIFLevel(t, out)
 	cols := ceilDivT(lvl.Size().X, lvl.TileSize().X)
 	rows := ceilDivT(lvl.Size().Y, lvl.TileSize().Y)
+	if bl.tw != lvl.TileSize().X || bl.th != lvl.TileSize().Y {
+		t.Fatalf("tile size %dx%d != source %dx%d", bl.tw, bl.th, lvl.TileSize().X, lvl.TileSize().Y)
+	}
 	if len(bl.tileBytes) != cols*rows {
 		t.Fatalf("tile count %d != %d", len(bl.tileBytes), cols*rows)
 	}
