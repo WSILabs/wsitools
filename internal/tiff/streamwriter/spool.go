@@ -145,11 +145,15 @@ func (w *Writer) removeSpool(e *imageEntry) error {
 	return err
 }
 
-// removeSpools deletes every level spool (Abort, failed Close).
+// removeSpools deletes every level spool and reorder spill (Abort, failed
+// Close).
 func (w *Writer) removeSpools() {
 	w.appendMu.Lock()
 	defer w.appendMu.Unlock()
 	for _, e := range w.tiled {
 		_ = w.removeSpool(e)
+	}
+	for _, h := range w.handles {
+		h.buf.release()
 	}
 }

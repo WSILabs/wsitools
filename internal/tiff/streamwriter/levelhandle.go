@@ -2,6 +2,7 @@ package streamwriter
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
@@ -76,22 +77,19 @@ func (w *Writer) AddLevel(s LevelSpec) (*LevelHandle, error) {
 	}
 	capacity := w.defaultReorderCapacity
 	if capacity == 0 {
-		// Default capacity must exceed pipeline.Run's in-flight depth
-		// (in + out channels = 4*Workers + W workers in Process =
-		// ~5W tiles) plus head-of-line slack. With a single Sink
-		// goroutine that Submits arbitrary tiles before the head
-		// arrives, undersizing this risks deadlock: the sink is
-		// stuck in Submit on a non-head tile while the head tile
-		// sits in the pipeline's `out` channel waiting for the sink
-		// to pick it up. 1024 covers up to ~200 workers comfortably;
-		// memory cost is bounded by (capacity * avg_tile_size) ≈
-		// 60MB for typical JPEG WSI tiles.
+		// Tiles held in memory before the reorder buffer spills to disk.
+		// It should exceed pipeline.Run's in-flight depth (~5W tiles) so a
+		// row-major level, whose out-of-order window is that depth, never
+		// spills; hilbert/morton levels spill the tiles that arrive far
+		// ahead of their turn. Memory ≈ capacity × avg tile size ≈ 60MB
+		// for typical JPEG WSI tiles.
 		capacity = 1024
 	}
 
 	tilesX := (s.ImageWidth + s.TileWidth - 1) / s.TileWidth
 	tilesY := (s.ImageHeight + s.TileHeight - 1) / s.TileHeight
-	buf := newReorderBuffer(order, tilesX, tilesY, capacity)
+	buf := newReorderBuffer(order, tilesX, tilesY, capacity,
+		filepath.Dir(w.tmpPath), filepath.Base(w.path)+".*.reorder")
 
 	entry := &imageEntry{
 		levelSpec:   &s,
@@ -128,12 +126,18 @@ func (h *LevelHandle) WriteTile(x, y uint32, compressed []byte) error {
 	return h.buf.Submit(x, y, compressed)
 }
 
-// writeTileAtIndex appends compressed to the file and records the
-// resulting offset at strategy-emission index idx. Called only from
-// the Sink-side ordered-drain loop or the synchronous drain fallback;
-// never from worker goroutines.
+// writeTileAtIndex appends compressed to the file (so tiles land in
+// strategy order) and records its offset at the tile's grid position:
+// idx is the strategy-emission index from NextReady, mapped back to the
+// raster index TileOffsets uses. Called only from the Sink-side
+// ordered-drain loop or the synchronous drain fallback; never from worker
+// goroutines.
 func (h *LevelHandle) writeTileAtIndex(idx uint32, compressed []byte) error {
-	if err := h.w.appendTile(h.entry, idx, compressed); err != nil {
+	if idx >= h.entry.totalTiles() {
+		return fmt.Errorf("streamwriter: tile index %d out of range (%d tiles)", idx, h.entry.totalTiles())
+	}
+	x, y := h.order.IndexToXY(idx, h.entry.tilesX, h.entry.tilesY)
+	if err := h.w.appendTile(h.entry, y*h.entry.tilesX+x, compressed); err != nil {
 		return fmt.Errorf("streamwriter: write tile at index %d: %w", idx, err)
 	}
 	return nil
