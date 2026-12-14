@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/wsilabs/wsireader/decoder"
+	qualityjpeg "github.com/wsilabs/wsitools/cmd/wsitools/quality/jpeg"
 	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff/bifwriter"
@@ -99,8 +100,14 @@ func runConvertBIF(cmd *cobra.Command, input string, start time.Time) error {
 		if l0w > 0 && baseMag > 0 {
 			mag = baseMag * float64(lvl.Size().X) / float64(l0w)
 		}
-		plevels[i] = bifwriter.PyramidLevel{Src: ts, Mag: mag}
+		photometric, sub, err := bifLevelColorTags(lvl, reencode)
+		if err != nil {
+			return fmt.Errorf("level %d color tags: %w", lvl.Index(), err)
+		}
+		plevels[i] = bifwriter.PyramidLevel{Src: ts, Mag: mag, Photometric: photometric, YCbCrSubSampling: sub}
 	}
+	// A DP 200 carries the scanner ICC profile on the level-0 pyramid IFD.
+	plevels[0].ICCProfile = md.ICCProfile
 
 	ov, err := buildBIFOverview(src)
 	if err != nil {
@@ -333,9 +340,9 @@ var errReencodeClosed = errors.New("re-encode source closed")
 // encoded tiles) regardless of level size, and CPU is fully utilized. Used under
 // --codec jpeg for non-JPEG sources.
 type parallelReencodeSource struct {
-	lvl        source.Level
-	tw, th     int
-	cols, n    int
+	lvl     source.Level
+	tw, th  int
+	cols, n int
 
 	mu       sync.Mutex
 	cond     *sync.Cond
@@ -494,4 +501,40 @@ func newBIFJPEGEncoder(tw, th int, quality string) (standaloneJPEG, error) {
 		return nil, fmt.Errorf("jpeg encoder does not support self-contained tiles")
 	}
 	return sa, nil
+}
+
+// bifLevelColorTags returns the PhotometricInterpretation and YCbCrSubSampling
+// that describe the JPEG tiles written for lvl (wsitools#14). A BIF's tags must
+// match its tiles: libtiff rejects a tile whose sampling factors disagree with
+// YCbCrSubSampling, and OpenSlide picks the JPEG color space from Photometric.
+// Copied tiles are probed from tile (0,0), the same bytes WritePyramid copies
+// (an Aperio SVS stores 4:4:4 RGB, a DP 200 4:2:0 YCbCr); re-encoded tiles get
+// wsitools' JPEG encoder output: YCbCr at the encoder's subsampling.
+func bifLevelColorTags(lvl source.Level, reencode bool) (uint16, [2]uint16, error) {
+	if reencode {
+		fac, err := codec.Lookup("jpeg")
+		if err != nil {
+			return 0, [2]uint16{}, err
+		}
+		knobs, err := parseQualityKnobs(cvQuality)
+		if err != nil {
+			return 0, [2]uint16{}, err
+		}
+		if sub, ok := encoderChromaSubsampling(fac, knobs); ok && len(sub) == 2 {
+			return codec.PhotometricYCbCr, [2]uint16{sub[0], sub[1]}, nil
+		}
+		return 0, [2]uint16{}, fmt.Errorf("cannot determine the JPEG encoder's chroma subsampling")
+	}
+	buf := make([]byte, lvl.TileMaxSize())
+	n, err := lvl.TileInto(0, 0, buf)
+	if err != nil {
+		return 0, [2]uint16{}, fmt.Errorf("read tile (0,0): %w", err)
+	}
+	tile := buf[:n]
+	photometric := jpegTilePhotometric(tile)
+	h, v, ok := qualityjpeg.LumaSampling(tile)
+	if !ok {
+		return 0, [2]uint16{}, fmt.Errorf("tile (0,0) has no JPEG frame header")
+	}
+	return photometric, [2]uint16{h, v}, nil
 }

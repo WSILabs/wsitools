@@ -36,7 +36,7 @@ func TestConvertToBIF(t *testing.T) {
 // requirement, rather than silently producing a broken file.
 func TestConvertToBIFRejectsNonJPEG(t *testing.T) {
 	bin := strippedBinary(t)
-	src := filepath.Join(testDir(t), "svs", "590_lzw_imagescope.tif")
+	src := filepath.Join(testDir(t), "svs", "590_crop_lzw_imagescope.tif")
 	if _, err := os.Stat(src); err != nil {
 		t.Skipf("fixture absent: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestConvertToBIFRejectsNonJPEG(t *testing.T) {
 // a valid BIF that re-detects as bif.
 func TestConvertToBIFReencode(t *testing.T) {
 	bin := strippedBinary(t)
-	src := filepath.Join(testDir(t), "svs", "590_lzw_imagescope.tif")
+	src := filepath.Join(testDir(t), "svs", "590_crop_lzw_imagescope.tif")
 	if _, err := os.Stat(src); err != nil {
 		t.Skipf("fixture absent: %v", err)
 	}
@@ -155,5 +155,62 @@ func TestConvertToBIFRejectsBadCodec(t *testing.T) {
 	}
 	if !strings.Contains(string(o), "JPEG container") {
 		t.Errorf("error should explain BIF is a JPEG container, got:\n%s", o)
+	}
+}
+
+// bifLevel0Tags returns the dump-ifds --raw text of a BIF's level-0 pyramid IFD.
+func bifLevel0Tags(t *testing.T, bin, path string) string {
+	t.Helper()
+	out, err := runBin(bin, "dump-ifds", "--raw", path)
+	if err != nil {
+		t.Fatalf("dump-ifds %s: %v\n%s", path, err, out)
+	}
+	for _, ifd := range strings.Split(string(out), "\nIFD ") {
+		if strings.Contains(ifd, `"level=0 `) {
+			return ifd
+		}
+	}
+	t.Fatalf("%s: no level=0 IFD in dump-ifds output", path)
+	return ""
+}
+
+// TestConvertToBIFColorTagsMatchTiles (wsitools#14): the BIF's color tags
+// describe the tiles it holds, and the source ICC profile is carried. An
+// Aperio SVS stores 4:4:4 RGB JPEG tiles, so a tile copy must say RGB with 1x1
+// sampling (tagging it YCbCr 2x2, the DP 200 default, made libtiff refuse the
+// image: "Improper JPEG sampling factors"); a --codec jpeg re-encode writes
+// wsitools' YCbCr 4:2:0 JPEG. Either way level 0 carries the source's ICC
+// profile (tag 34675), as on a DP 200.
+func TestConvertToBIFColorTagsMatchTiles(t *testing.T) {
+	bin := strippedBinary(t)
+	src := filepath.Join(testDir(t), "svs", "239551.svs")
+	if _, err := os.Stat(src); err != nil {
+		t.Skipf("fixture absent: %v", err)
+	}
+	for _, c := range []struct {
+		name       string
+		args       []string
+		photo, sub string
+	}{
+		{"copy", nil, "RGB (2)", "[1, 1]"},
+		{"reencode", []string{"--codec", "jpeg"}, "YCbCr (6)", "[2, 2]"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "o.bif")
+			args := append([]string{"convert", "--to", "bif", "-q", "-f", "-o", out}, c.args...)
+			if o, err := runBin(bin, append(args, src)...); err != nil {
+				t.Fatalf("convert: %v\n%s", err, o)
+			}
+			ifd := bifLevel0Tags(t, bin, out)
+			for _, want := range []string{
+				"PhotometricInterpretation)  SHORT      count=1      value=" + c.photo,
+				"(YCbCrSubSampling)           SHORT      count=2      value=" + c.sub,
+				"34675 (ICCProfile)",
+			} {
+				if !strings.Contains(ifd, want) {
+					t.Errorf("level-0 IFD missing %q:\n%s", want, ifd)
+				}
+			}
+		})
 	}
 }

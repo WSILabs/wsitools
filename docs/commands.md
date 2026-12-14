@@ -339,7 +339,10 @@ The full pyramid is written as row-major `level=N` IFDs, plus a whole-slide
 overview (carried from the source's overview/macro when present, else
 synthesized) and synthesized scanner metadata (model, MPP, magnification). JPEG
 sources are tile-copied verbatim; non-JPEG sources re-encode with `--codec jpeg`.
-Output renders in bio-formats / QuPath. Limitations: single-AOI, no Z; no
+Each level's `PhotometricInterpretation` and `YCbCrSubSampling` describe the
+tiles it holds: copied Aperio tiles stay 4:4:4 RGB, re-encoded tiles are
+YCbCr 4:2:0. The source's ICC profile is written on level 0, as a DP 200 does.
+Output renders in bio-formats / QuPath and libtiff-based readers. Limitations: single-AOI, no Z; no
 separate label/thumbnail or probability map; no `--factor`/`--target-mag`.
 
 ---

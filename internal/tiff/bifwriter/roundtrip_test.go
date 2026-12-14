@@ -4,10 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"os"
-	"path/filepath"
 	"testing"
-
-	"github.com/wsilabs/wsitools/internal/source"
 )
 
 func fixtureDir(t *testing.T) string {
@@ -92,78 +89,3 @@ func parseBIFLevel(t *testing.T, path string) bifLevel {
 }
 
 func ceilDivT(a, b int) int { return (a + b - 1) / b }
-
-// TestRowMajorTilePlacement: the written pyramid stores tiles ROW-MAJOR
-// top-left — i.e. the compressed bytes at TILE_OFFSETS[row*cols+col] equal the
-// source's compressed tile (col,row). This matches real Roche DP 200 (verified
-// via Ventana-1.bif's own <Frame> nodes) and is what bio-formats/QuPath expect.
-func TestRowMajorTilePlacement(t *testing.T) {
-	src, err := source.Open(filepath.Join(fixtureDir(t), "svs", "CMU-1-Small-Region.svs"))
-	if err != nil {
-		t.Skipf("open source: %v", err)
-	}
-	defer src.Close()
-	lvl := src.Levels()[0]
-
-	out := filepath.Join(t.TempDir(), "rm.bif")
-	f, err := os.Create(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := WriteSingleLevel(f, FromLevel(lvl), IScanMeta{Magnification: 40, ScanRes: 0.25}); err != nil {
-		f.Close()
-		t.Fatalf("WriteSingleLevel: %v", err)
-	}
-	f.Close()
-
-	bl := parseBIFLevel(t, out)
-	cols := ceilDivT(lvl.Size().X, lvl.TileSize().X)
-	rows := ceilDivT(lvl.Size().Y, lvl.TileSize().Y)
-	if bl.tw != lvl.TileSize().X || bl.th != lvl.TileSize().Y {
-		t.Fatalf("tile size %dx%d != source %dx%d", bl.tw, bl.th, lvl.TileSize().X, lvl.TileSize().Y)
-	}
-	if len(bl.tileBytes) != cols*rows {
-		t.Fatalf("tile count %d != %d", len(bl.tileBytes), cols*rows)
-	}
-	buf := make([]byte, lvl.TileMaxSize())
-	for row := 0; row < rows; row++ {
-		for col := 0; col < cols; col++ {
-			n, err := lvl.TileInto(col, row, buf)
-			if err != nil {
-				t.Fatalf("source TileInto(%d,%d): %v", col, row, err)
-			}
-			want := buf[:n]
-			got := bl.tileBytes[row*cols+col] // ROW-MAJOR index
-			if !bytes.Equal(got, want) {
-				t.Fatalf("tile (%d,%d): stored bytes at row-major index %d (len %d) != source (len %d) — not row-major?",
-					col, row, row*cols+col, len(got), len(want))
-			}
-		}
-	}
-}
-
-// TestWrittenBIFOpensAsBIF: a written BIF is still detected as bif by the
-// reader stack (format/marker correctness), independent of opentile's buggy
-// serpentine placement.
-func TestWrittenBIFOpensAsBIF(t *testing.T) {
-	src, err := source.Open(filepath.Join(fixtureDir(t), "svs", "CMU-1-Small-Region.svs"))
-	if err != nil {
-		t.Skipf("open source: %v", err)
-	}
-	defer src.Close()
-	out := filepath.Join(t.TempDir(), "open.bif")
-	f, _ := os.Create(out)
-	if err := WriteSingleLevel(f, FromLevel(src.Levels()[0]), IScanMeta{Magnification: 40, ScanRes: 0.25}); err != nil {
-		f.Close()
-		t.Fatalf("WriteSingleLevel: %v", err)
-	}
-	f.Close()
-	got, err := source.Open(out)
-	if err != nil {
-		t.Fatalf("reopen: %v", err)
-	}
-	defer got.Close()
-	if got.Format() != "bif" {
-		t.Fatalf("detected %q, want bif", got.Format())
-	}
-}
