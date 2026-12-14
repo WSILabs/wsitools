@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-13
+
 ### Fixed
 
 - **LZW / Deflate sources written with a TIFF Predictor read correctly**
