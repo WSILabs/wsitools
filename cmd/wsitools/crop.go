@@ -271,7 +271,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	// cog-wsi/dicom) stream from the source and never touch p.l0, so skip
 	// materialization there.
 	var outL0 []byte
-	if lossless {
+	if lossless && target != "ife" { // the IFE writer rebuilds smaller levels itself
 		rasterBytes := int64(ew) * int64(eh) * 3
 		if rasterBytes < 0 {
 			return fmt.Errorf("cropped L0 raster size overflows int64")
@@ -308,6 +308,15 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		return cropToCOGWSI(p)
 	case "dicom":
 		return cropToDICOM(p)
+	case "ife":
+		// IFE has its own engine-backed writer; a lossless crop copies the
+		// snapped L0 tile block verbatim (see writeIFE).
+		_, _, err := writeIFE(ctx, ifeJob{input: input, output: output, force: true, codec: codecName,
+			quality: strconv.Itoa(q), factor: factor, rect: &[4]int{ex, ey, ew, eh}, lossless: lossless, workers: workers})
+		if err == nil {
+			reportWrote(output, start)
+		}
+		return err
 	case "bif":
 		// Crop into a temporary TIFF, then copy its tiles into the BIF
 		// (wsitools#12; see bif_reduce.go).

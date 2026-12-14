@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -36,74 +37,130 @@ func (s ifeSink) WriteTile(level, col, row int, encoded []byte) error {
 }
 
 // runConvertIFE writes an Iris File Extension (IFE) v1.0 file from any
-// opentile-readable source. The whole pyramid is decoded and re-encoded to
-// 256px JPEG/AVIF tiles via the streaming retile engine, composing crop and
-// downsample in one pass: --rect X,Y,W,H selects the source region, and
-// --factor/--target-mag reduces it (outL0 = region/factor, octave-floored
-// pyramid); with neither, the output L0 matches the source L0. MPP/mag scale
-// with --factor (×factor / ÷factor); a pure crop preserves them. ICC, associated
-// images (verbatim JPEG/AVIF or decoded→PNG), and free-text attributes are copied
-// into the METADATA sub-blocks.
+// opentile-readable source: convert --to ife, with --rect/--factor/--target-mag
+// composing crop and downsample in one pass (see writeIFE).
 func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
-	if _, err := os.Stat(input); err != nil {
-		return fmt.Errorf("input %s: %w", input, err)
+	j := ifeJob{
+		input: input, output: cvOutput, force: cvForce, codec: cvCodec, quality: cvQuality,
+		tileSize: cvTileSize, factor: cvFactor, targetMag: cvTargetMag, workers: cvWorkers,
 	}
-	if !cvForce {
-		if _, err := os.Stat(cvOutput); err == nil {
-			return fmt.Errorf("output %s already exists (use --force)", cvOutput)
+	if rectFlagsSet(cmd) {
+		rx, ry, rw, rh, err := resolveRectValues(cmd, cvRect, cvRectX, cvRectY, cvRectW, cvRectH)
+		if err != nil {
+			return err
+		}
+		j.rect = &[4]int{rx, ry, rw, rh}
+	}
+	n, verbatim, err := writeIFE(cmd.Context(), j)
+	if err != nil {
+		return err
+	}
+	if !flagQuiet {
+		how := ""
+		if verbatim {
+			how = ", verbatim tile-copy"
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "wrote %s (ife, %d levels%s) in %s\n",
+			cvOutput, n, how, time.Since(start).Round(time.Millisecond))
+	}
+	return nil
+}
+
+// ifeJob is one IFE write. With no rect, factor, target magnification or codec
+// override, a 256px-tiled JPEG/AVIF source is copied tile for tile.
+type ifeJob struct {
+	input, output string
+	force         bool
+	// codec is the tile codec, jpeg or avif. "" keeps the source's when it's
+	// one of those (IFE holds one codec per file), else jpeg.
+	codec     string
+	quality   string // --quality knobs
+	tileSize  int    // --tile-size; IFE allows only 256
+	factor    int    // downsample factor (1 = none)
+	targetMag int
+	rect      *[4]int // level-0 region x, y, w, h; nil = the whole slide
+	// lossless copies the source's level-0 tiles verbatim (rect must be
+	// tile-aligned, as crop --lossless snaps it); smaller levels are
+	// re-encoded in the source's codec.
+	lossless bool
+	workers  int
+}
+
+// writeIFE writes j as an IFE and returns its level count and whether the
+// pyramid was copied verbatim. The pyramid is re-encoded to 256px JPEG/AVIF
+// tiles by the streaming retile engine, composing crop and downsample in one
+// pass: rect selects the source region and factor/targetMag reduce it (outL0 =
+// region/factor, octave-floored pyramid). MPP/mag scale with the factor; a pure
+// crop preserves them. ICC, associated images (verbatim JPEG/AVIF or
+// decoded→PNG) and free-text attributes go into the METADATA sub-blocks.
+func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
+	if _, err := os.Stat(j.input); err != nil {
+		return 0, false, fmt.Errorf("input %s: %w", j.input, err)
+	}
+	if !j.force {
+		if _, err := os.Stat(j.output); err == nil {
+			return 0, false, fmt.Errorf("output %s already exists (use --force)", j.output)
 		}
 	}
-
-	// Resolve codec: empty → jpeg. validateCodec already ran in runConvert for a
-	// non-empty cvCodec; gate the IFE-carriable set explicitly here too.
-	codecName := cvCodec
-	if codecName == "" {
-		codecName = "jpeg"
-	}
-	if _, ok := ife.EncodingFor(codecName); !ok {
-		return fmt.Errorf("convert --to ife: --codec %q not supported; IFE tiles are jpeg or avif", codecName)
+	if j.codec != "" {
+		if _, ok := ife.EncodingFor(j.codec); !ok {
+			return 0, false, fmt.Errorf("convert --to ife: --codec %q not supported; IFE tiles are jpeg or avif", j.codec)
+		}
 	}
 	// IFE is a fixed-256px-tile format (internal/ife.tileSidePixels); the writer's
 	// geometry assumes 256, so --tile-size cannot vary it.
-	if cvTileSize > 0 && cvTileSize != 256 {
-		return fmt.Errorf("convert --to ife: --tile-size %d not supported; IFE uses fixed 256px tiles (omit --tile-size or pass 256)", cvTileSize)
+	if j.tileSize > 0 && j.tileSize != 256 {
+		return 0, false, fmt.Errorf("convert --to ife: --tile-size %d not supported; IFE uses fixed 256px tiles (omit --tile-size or pass 256)", j.tileSize)
+	}
+	if j.factor == 0 {
+		j.factor = 1
 	}
 
-	slide, err := wsireader.OpenFile(input)
+	slide, err := wsireader.OpenFile(j.input)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return 0, false, fmt.Errorf("open source: %w", err)
 	}
 	defer slide.Close()
 
 	// internal/source view over the same opentile slide — supplies associated
 	// images, ICC, and Raw metadata for the METADATA sub-blocks (engine reads
 	// pyramid tiles straight off the *wsireader.Slide), and the verbatim
-	// tile-copy fast path reads raw compressed tiles off it.
-	src := source.FromSlide(slide, input)
+	// tile-copy paths read raw compressed tiles off it.
+	src := source.FromSlide(slide, j.input)
+	srcL0 := src.Levels()[0]
 
 	// Verbatim fast path: a 256px-tiled JPEG/AVIF source with no transform copies
 	// tile-for-tile into the IFE (byte-identical, no decode/re-encode).
-	if ifeVerbatimEligible(src, cvCodec, cvFactor, cvTargetMag, rectFlagsSet(cmd)) {
-		return runConvertIFEVerbatim(cmd, src, slide, start)
+	if !j.lossless && ifeVerbatimEligible(src, j.codec, j.factor, j.targetMag, j.rect != nil) {
+		n, err := writeIFEFromVerbatim(src, slide, j.output)
+		return n, true, err
 	}
 
-	// Resolve downsample factor (1 = no scaling).
-	factor, ferr := resolveFactor(src, input, cvFactor, cvTargetMag)
+	codecName := j.codec
+	if codecName == "" {
+		codecName = "jpeg"
+		if srcL0.Compression() == source.CompressionAVIF {
+			codecName = "avif" // keep the source codec: IFE holds one per file
+		}
+	}
+
+	factor, ferr := resolveFactor(src, j.input, j.factor, j.targetMag)
 	if ferr != nil {
-		return ferr
+		return 0, false, ferr
 	}
 	srcSize := slide.Levels()[0].Size
 
-	// Source region: the full L0, or the --rect crop (in L0 coords).
+	// Source region: the full L0, or the rect (in L0 coords).
 	rx, ry, rw, rh := 0, 0, srcSize.W, srcSize.H
-	if rectFlagsSet(cmd) {
-		var rerr error
-		rx, ry, rw, rh, rerr = resolveRectValues(cmd, cvRect, cvRectX, cvRectY, cvRectW, cvRectH)
-		if rerr != nil {
-			return rerr
-		}
+	if j.rect != nil {
+		rx, ry, rw, rh = j.rect[0], j.rect[1], j.rect[2], j.rect[3]
 		if err := validateCropBounds(rx, ry, rw, rh, srcSize.W, srcSize.H); err != nil {
-			return err
+			return 0, false, err
+		}
+	}
+	if j.lossless {
+		if err := ifeLosslessEligible(srcL0, codecName, factor, rx, ry); err != nil {
+			return 0, false, err
 		}
 	}
 	srcRegion := wsireader.Region{Origin: wsireader.Point{X: rx, Y: ry}, Size: wsireader.Size{W: rw, H: rh}}
@@ -111,7 +168,7 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 	// Output L0 = the (cropped) region reduced by factor.
 	outW, outH, derr := reducedDims(rw, rh, factor)
 	if derr != nil {
-		return derr
+		return 0, false, derr
 	}
 	outL0 := wsireader.Size{W: outW, H: outH}
 
@@ -119,29 +176,29 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 	levels := octaveLevelSpecsFor(outL0, 256)
 
 	// Build the tile encoder for the resolved codec.
-	fac, knobs, resolvedName, rerr := resolveTransformCodec(codecName, cvQuality)
+	fac, knobs, resolvedName, rerr := resolveTransformCodec(codecName, j.quality)
 	if rerr != nil {
-		return rerr
+		return 0, false, rerr
 	}
 	knobs = withSourceSubsampling(knobs, fac.Name(), slide) // keep the source's chroma subsampling, as the TIFF paths do
 	enc, err := fac.NewEncoder(codec.LevelGeometry{
 		TileWidth: 256, TileHeight: 256, PixelFormat: codec.PixelFormatRGB8,
 	}, codec.Quality{Knobs: knobs})
 	if err != nil {
-		return fmt.Errorf("new encoder: %w", err)
+		return 0, false, fmt.Errorf("new encoder: %w", err)
 	}
 	defer enc.Close()
 
 	encByte, ok := ife.EncodingFor(resolvedName)
 	if !ok {
-		return fmt.Errorf("convert --to ife: resolved codec %q not carriable by IFE", resolvedName)
+		return 0, false, fmt.Errorf("convert --to ife: resolved codec %q not carriable by IFE", resolvedName)
 	}
 
 	// Crop preserves resolution; --factor scales it (MPP ×factor, mag ÷factor).
 	md := slide.Metadata()
 	outMPP := md.MPP.X * float64(factor)
 	outMag := md.Magnification / float64(factor) // factor ≥ 1; 0 mag stays 0
-	w, err := ife.Create(cvOutput, ife.Options{
+	w, err := ife.Create(j.output, ife.Options{
 		Encoding:      encByte,
 		XExtent:       uint32(outL0.W),
 		YExtent:       uint32(outL0.H),
@@ -149,7 +206,7 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 		Magnification: outMag,
 	})
 	if err != nil {
-		return fmt.Errorf("create ife: %w", err)
+		return 0, false, fmt.Errorf("create ife: %w", err)
 	}
 
 	// Register levels native-first (engine LevelSpec is finest-first; Index 0 =
@@ -158,32 +215,89 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 		w.AddLevel(uint32(ls.Cols), uint32(ls.Rows))
 	}
 
+	// Lossless: level 0 is the source's own tile block, copied verbatim; the
+	// engine still computes it (to feed the smaller levels) but doesn't emit it.
+	emitted := levels
+	if j.lossless {
+		if err := writeIFELevel0Verbatim(w, srcL0, rx/256, ry/256, levels[0].Cols, levels[0].Rows); err != nil {
+			w.Abort()
+			return 0, false, err
+		}
+		levels[0].Intermediate = true
+		emitted = levels[1:]
+	}
+
 	kernel := resample.Box
 	if outL0 == srcRegion.Size {
 		kernel = resample.Nearest // identity (crop only, no downscale)
 	}
-	bar := newTileProgress("encoding", sumLevelTiles(levels))
-	runErr := retile.Run(cmd.Context(), retile.Spec{
+	bar := newTileProgress("encoding", sumLevelTiles(emitted))
+	runErr := retile.Run(ctx, retile.Spec{
 		Slide: slide, SrcRegion: srcRegion, OutL0: outL0, Levels: levels,
-		Kernel: kernel, Encoder: &codecTileEncoder{enc: enc, tileW: 256, tileH: 256, standalone: true}, Sink: ifeSink{w}, Workers: cvWorkers,
+		Kernel: kernel, Encoder: &codecTileEncoder{enc: enc, tileW: 256, tileH: 256, standalone: true}, Sink: ifeSink{w}, Workers: j.workers,
 		OnTileWritten: bar.Increment,
 	})
 	bar.Wait()
 	if runErr != nil {
 		w.Abort()
-		return fmt.Errorf("retile: %w", runErr)
+		return 0, false, fmt.Errorf("retile: %w", runErr)
 	}
 
 	// Metadata sub-blocks: ICC, associated images, free-text attributes.
 	assembleIFEMetadata(w, src, ifeEditPlan{})
 
 	if err := w.Finalize(); err != nil {
-		return fmt.Errorf("finalize ife: %w", err)
+		return 0, false, fmt.Errorf("finalize ife: %w", err)
 	}
+	return len(levels), false, nil
+}
 
-	if !flagQuiet {
-		fmt.Fprintf(cmd.OutOrStdout(), "wrote %s (ife, %d levels) in %s\n",
-			cvOutput, len(levels), time.Since(start).Round(time.Millisecond))
+// ifeLosslessEligible reports why a lossless IFE crop can't copy srcL0's tiles:
+// they must be 256px JPEG/AVIF tiles in the output codec (IFE has one codec per
+// file), not overlapping, at full resolution, from a tile-aligned origin.
+func ifeLosslessEligible(srcL0 source.Level, codecName string, factor, rx, ry int) error {
+	ts := srcL0.TileSize()
+	switch {
+	case factor != 1:
+		return fmt.Errorf("--lossless cannot be combined with downsampling")
+	case ts.X != 256 || ts.Y != 256:
+		return fmt.Errorf("--lossless to ife: the source's %dx%d tiles can't be copied into IFE's 256px tiles; drop --lossless to re-encode", ts.X, ts.Y)
+	case srcL0.Overlapping():
+		return fmt.Errorf("--lossless to ife: the source's tiles overlap; drop --lossless to re-encode")
+	case rx%256 != 0 || ry%256 != 0:
+		return fmt.Errorf("--lossless to ife: crop origin %d,%d is not tile-aligned", rx, ry)
+	}
+	var tileCodec string
+	switch srcL0.Compression() {
+	case source.CompressionJPEG:
+		tileCodec = "jpeg"
+	case source.CompressionAVIF:
+		tileCodec = "avif"
+	default:
+		return fmt.Errorf("--lossless to ife: the source's %s tiles can't be carried by IFE (jpeg or avif only); drop --lossless to re-encode", srcL0.Compression())
+	}
+	if tileCodec != codecName {
+		return fmt.Errorf("--lossless to ife copies the source's %s tiles, but --codec is %s (IFE holds one codec per file)", tileCodec, codecName)
+	}
+	return nil
+}
+
+// writeIFELevel0Verbatim copies the cols×rows block of srcL0's compressed tiles
+// starting at tile (tx0, ty0) into IFE level 0, byte for byte.
+func writeIFELevel0Verbatim(w *ife.Writer, srcL0 source.Level, tx0, ty0, cols, rows int) error {
+	buf := make([]byte, srcL0.TileMaxSize())
+	for row := 0; row < rows; row++ {
+		for col := 0; col < cols; col++ {
+			n, err := srcL0.TileInto(tx0+col, ty0+row, buf)
+			if err != nil {
+				return fmt.Errorf("ife lossless: level 0 tile %d,%d: %w", tx0+col, ty0+row, err)
+			}
+			blob := make([]byte, n)
+			copy(blob, buf[:n]) // buf is reused across tiles
+			if err := w.WriteTile(0, col, row, blob); err != nil {
+				return fmt.Errorf("ife lossless: level 0 tile %d,%d: %w", col, row, err)
+			}
+		}
 	}
 	return nil
 }
@@ -218,11 +332,12 @@ func ifeVerbatimEligible(src source.Source, codecOverride string, factor, target
 	return true
 }
 
-// runConvertIFEVerbatim writes the IFE by copying the source's compressed pyramid
-// tiles byte-for-byte (the lossless fast path). The Encoding byte comes from the
-// source L0 codec; L0 extents are the source L0 size (no downsample/padding).
-// Metadata assembly (ICC/associated/attributes) is shared with the engine path.
-func runConvertIFEVerbatim(cmd *cobra.Command, src source.Source, slide *wsireader.Slide, start time.Time) error {
+// writeIFEFromVerbatim writes the IFE at output by copying the source's
+// compressed pyramid tiles byte-for-byte (the lossless fast path) and returns
+// its level count. The Encoding byte comes from the source L0 codec; L0 extents
+// are the source L0 size (no downsample/padding). Metadata assembly
+// (ICC/associated/attributes) is shared with the engine path.
+func writeIFEFromVerbatim(src source.Source, slide *wsireader.Slide, output string) (int, error) {
 	srcLevels := src.Levels()
 	// Encoding byte from the source L0 codec → wsitools codec name → IFE encoding.
 	var srcCodecName string
@@ -234,12 +349,12 @@ func runConvertIFEVerbatim(cmd *cobra.Command, src source.Source, slide *wsiread
 	}
 	encByte, ok := ife.EncodingFor(srcCodecName)
 	if !ok {
-		return fmt.Errorf("convert --to ife: source codec %q not carriable by IFE", srcCodecName)
+		return 0, fmt.Errorf("convert --to ife: source codec %q not carriable by IFE", srcCodecName)
 	}
 
 	l0 := srcLevels[0].Size()
 	md := slide.Metadata()
-	w, err := ife.Create(cvOutput, ife.Options{
+	w, err := ife.Create(output, ife.Options{
 		Encoding:      encByte,
 		XExtent:       uint32(l0.X),
 		YExtent:       uint32(l0.Y),
@@ -247,26 +362,21 @@ func runConvertIFEVerbatim(cmd *cobra.Command, src source.Source, slide *wsiread
 		Magnification: md.Magnification,
 	})
 	if err != nil {
-		return fmt.Errorf("create ife: %w", err)
+		return 0, fmt.Errorf("create ife: %w", err)
 	}
 
 	if err := writeIFEVerbatim(w, src); err != nil {
 		w.Abort()
-		return err
+		return 0, err
 	}
 
 	// Metadata sub-blocks: ICC, associated images, free-text attributes.
 	assembleIFEMetadata(w, src, ifeEditPlan{})
 
 	if err := w.Finalize(); err != nil {
-		return fmt.Errorf("finalize ife: %w", err)
+		return 0, fmt.Errorf("finalize ife: %w", err)
 	}
-
-	if !flagQuiet {
-		fmt.Fprintf(cmd.OutOrStdout(), "wrote %s (ife, %d levels, verbatim tile-copy) in %s\n",
-			cvOutput, len(srcLevels), time.Since(start).Round(time.Millisecond))
-	}
-	return nil
+	return len(srcLevels), nil
 }
 
 // writeIFEVerbatim copies every source level's compressed tiles verbatim into the

@@ -236,7 +236,7 @@ conversion), `--rect X,Y,W,H` (crop during conversion), `--workers`.
 ### `downsample`
 Reduce a slide by a power-of-2 `--factor N` (default 2) or to a `--target-mag M`,
 **preserving the source container** (SVS→SVS, OME-TIFF→OME-TIFF, generic
-TIFF→generic TIFF, COG-WSI→COG-WSI, DICOM→DICOM, BIF→BIF). Regenerates the full pyramid
+TIFF→generic TIFF, COG-WSI→COG-WSI, DICOM→DICOM, BIF→BIF, IFE→IFE). Regenerates the full pyramid
 from the new base, scales MPP ×N / magnification ÷N, and copies associated
 images byte-faithfully.
 
