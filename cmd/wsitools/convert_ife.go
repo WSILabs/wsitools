@@ -123,6 +123,7 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 	if rerr != nil {
 		return rerr
 	}
+	knobs = withSourceSubsampling(knobs, fac.Name(), slide) // keep the source's chroma subsampling, as the TIFF paths do
 	enc, err := fac.NewEncoder(codec.LevelGeometry{
 		TileWidth: 256, TileHeight: 256, PixelFormat: codec.PixelFormatRGB8,
 	}, codec.Quality{Knobs: knobs})
@@ -164,7 +165,7 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 	bar := newTileProgress("encoding", sumLevelTiles(levels))
 	runErr := retile.Run(cmd.Context(), retile.Spec{
 		Slide: slide, SrcRegion: srcRegion, OutL0: outL0, Levels: levels,
-		Kernel: kernel, Encoder: &codecTileEncoder{enc: enc, tileW: 256, tileH: 256}, Sink: ifeSink{w}, Workers: cvWorkers,
+		Kernel: kernel, Encoder: &codecTileEncoder{enc: enc, tileW: 256, tileH: 256, standalone: true}, Sink: ifeSink{w}, Workers: cvWorkers,
 		OnTileWritten: bar.Increment,
 	})
 	bar.Wait()
