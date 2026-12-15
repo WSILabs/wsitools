@@ -100,21 +100,24 @@ func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, stx0, sty0,
 	defer bar.Wait()
 	scratch := make([]byte, srcL0.TileBodyMaxSize())
 	var submitErr error
-	for oy := 0; oy < outTilesY && submitErr == nil; oy++ {
-		for ox := 0; ox < outTilesX; ox++ {
-			n, err := srcL0.TileBodyInto(stx0+ox, sty0+oy, scratch)
-			if err != nil {
-				submitErr = fmt.Errorf("read source tile body (%d,%d): %w", stx0+ox, sty0+oy, err)
-				break
-			}
-			body := make([]byte, n)
-			copy(body, scratch[:n])
-			if err := lh.WriteTile(uint32(ox), uint32(oy), body); err != nil {
-				submitErr = err
-				break
-			}
-			bar.Increment()
+	// Read in the level's output order, so the reorder buffer never holds or
+	// spills a tile (wsitools#86).
+	order := lh.Order()
+	for i := 0; i < outTilesX*outTilesY; i++ {
+		x, y := order.IndexToXY(uint32(i), uint32(outTilesX), uint32(outTilesY))
+		ox, oy := int(x), int(y)
+		n, err := srcL0.TileBodyInto(stx0+ox, sty0+oy, scratch)
+		if err != nil {
+			submitErr = fmt.Errorf("read source tile body (%d,%d): %w", stx0+ox, sty0+oy, err)
+			break
 		}
+		body := make([]byte, n)
+		copy(body, scratch[:n])
+		if err := lh.WriteTile(uint32(ox), uint32(oy), body); err != nil {
+			submitErr = err
+			break
+		}
+		bar.Increment()
 	}
 	lh.CloseInput()
 	if submitErr != nil {

@@ -10,7 +10,8 @@ import (
 )
 
 // baseRebuildOpts builds the streamwriter.Options shared by the TIFF-family
-// associated-edit rebuild fallbacks (generic-TIFF, SVS): row-major tile order,
+// associated-edit rebuild fallbacks (generic-TIFF, SVS): row-major default tile
+// order (finalizeRebuild keeps each level's source order where it can),
 // carried MPP/mag/ICC/Make/Model/Software/DateTime, container FormatName /
 // AcceptedOrders. Container-specific fields (ImageDescription, SVS L0 conformance
 // tags) are set by the caller.
@@ -63,7 +64,7 @@ func finalizeRebuild(src source.Source, outPath, container, l0Desc string, omeSy
 	// nil slide: the associated-image edit rebuilds an existing file faithfully
 	// and must not synthesize a new thumbnail IFD; an SVS source that already has
 	// a thumbnail keeps it (emitted from src.Associated()).
-	if err := writeTIFFTileCopy(w, src, 0, container, l0Desc, omeSynthetic, plan, nil); err != nil {
+	if err := writeTIFFTileCopy(w, src, 0, container, l0Desc, omeSynthetic, plan, nil, true /*keepOrder*/); err != nil {
 		w.Abort()
 		os.Remove(tmp)
 		return err

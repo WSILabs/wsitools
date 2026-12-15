@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/wsilabs/wsireader"
-	"github.com/wsilabs/wsireader/tileorder"
 
 	"github.com/wsilabs/wsitools/internal/ife"
 	"github.com/wsilabs/wsitools/internal/source"
@@ -98,12 +97,15 @@ func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 	tmpPath := tmp.Name()
 	tmp.Close() // ife.Create will open it by path
 
+	// Keep the source's tile order (wsitools#86).
+	order := sourceTileOrder(src)
 	w, err := ife.Create(tmpPath, ife.Options{
 		Encoding:      encByte,
 		XExtent:       uint32(l0.X),
 		YExtent:       uint32(l0.Y),
 		MPP:           md.MPP.X,
 		Magnification: md.Magnification,
+		Order:         order,
 	})
 	if err != nil {
 		os.Remove(tmpPath)
@@ -111,8 +113,7 @@ func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 	}
 
 	// Copy pyramid tiles verbatim (byte-identical).
-	// Row-major: the source's own order isn't detected yet (wsitools#86).
-	if err := writeIFEVerbatim(w, src, tileorder.RowMajor); err != nil {
+	if err := writeIFEVerbatim(w, src, order); err != nil {
 		w.Abort()
 		os.Remove(tmpPath)
 		return err

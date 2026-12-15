@@ -164,6 +164,8 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 			SourceFormat:        src.Format(),
 			SourceImageDesc:     fmt.Sprintf("wsitools/%s %s source=%s", Version, "associated-edit", src.Format()),
 		},
+		// Keep the source's tile order (wsitools#86).
+		DefaultOrder: sourceTileOrder(src),
 	}
 	w, err := cogwsiwriter.Create(tmp, opts)
 	if err != nil {

@@ -156,6 +156,11 @@ func (h *LevelHandle) Abort(err error) {
 	h.buf.Abort(err)
 }
 
+// Order is the tile order the level is written in. A caller that can read
+// its tiles in any order (a verbatim tile-copy) should submit them in this
+// order: the reorder buffer then never holds or spills a tile.
+func (h *LevelHandle) Order() tileorder.OrderStrategy { return h.order }
+
 // NextReady returns the next-in-strategy-order tile from the buffer.
 // Used by the Sink's ordered-drain loop. Returns ok=false when the
 // level is drained.
