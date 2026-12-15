@@ -243,7 +243,7 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 		defer s.Close()
 		slide = s
 	}
-	if err := writeTIFFTileCopy(w, src, rawJP2KTileCopyTag(input, src), container, srcImageDesc, omeSynthetic, omeEditPlan{dropAll: cvNoAssociated}, slide); err != nil {
+	if err := writeTIFFTileCopy(w, src, rawJP2KTileCopyTag(input, src), container, srcImageDesc, omeSynthetic, omeEditPlan{dropAll: cvNoAssociated}, slide, false); err != nil {
 		w.Abort()
 		return err
 	}
@@ -818,7 +818,11 @@ func tileCopyLevelCompression(c source.Compression, srcRawJP2K uint16) uint16 {
 	return compressionTagFor(c)
 }
 
-func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide) error {
+// writeTIFFTileCopy copies src's pyramid tiles verbatim into w. keepOrder lays
+// each level out in the order the source stores it (an associated-image edit
+// rebuild, wsitools#86) where the source's order is a known one the container
+// accepts; otherwise levels use w's default order (--tile-order).
+func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide, keepOrder bool) error {
 	levels := src.Levels()
 	// A verbatim-copied JPEG tile must be tagged with the photometric matching
 	// its own framing (JFIF/Adobe-YCbCr → YCbCr(6); bare/Aperio → RGB(2)).
@@ -864,6 +868,12 @@ func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uin
 			spec.ExtraTags = buildL0ImageDescriptionTag(l0Desc)
 		}
 
+		if keepOrder {
+			if o := source.StoredOrder(context.Background(), lvl); o != nil && w.AcceptsOrder(o) {
+				spec.Order = o
+			}
+		}
+
 		lh, err := w.AddLevel(spec)
 		if err != nil {
 			return fmt.Errorf("add level %d: %w", lvl.Index(), err)
@@ -896,25 +906,29 @@ func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uin
 
 		buf := make([]byte, lvl.TileMaxSize())
 		grid := lvl.Grid()
-		for ty := 0; ty < grid.Y; ty++ {
-			for tx := 0; tx < grid.X; tx++ {
-				n, err := lvl.TileInto(tx, ty, buf)
-				if err != nil {
-					lh.Abort(err)
-					<-drainErr
-					return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
-				}
-				// WriteTile submits asynchronously into a reorder buffer
-				// and may reference the slice past return; copy out of the
-				// reused tile-read buffer before handing off.
-				tile := append([]byte(nil), buf[:n]...)
-				if err := lh.WriteTile(uint32(tx), uint32(ty), tile); err != nil {
-					lh.Abort(err)
-					<-drainErr
-					return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
-				}
-				bar.Increment()
+		// Read in the level's output order, so the reorder buffer never holds
+		// or spills a tile (wsitools#86). For a source already stored in that
+		// order this is also its file order.
+		order := lh.Order()
+		for i := 0; i < grid.X*grid.Y; i++ {
+			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
+			tx, ty := int(x), int(y)
+			n, err := lvl.TileInto(tx, ty, buf)
+			if err != nil {
+				lh.Abort(err)
+				<-drainErr
+				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 			}
+			// WriteTile submits asynchronously into a reorder buffer
+			// and may reference the slice past return; copy out of the
+			// reused tile-read buffer before handing off.
+			tile := append([]byte(nil), buf[:n]...)
+			if err := lh.WriteTile(uint32(tx), uint32(ty), tile); err != nil {
+				lh.Abort(err)
+				<-drainErr
+				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
+			}
+			bar.Increment()
 		}
 		// Signal end of input; wait for the concurrent drain to finish
 		// writing all tiles for this level.

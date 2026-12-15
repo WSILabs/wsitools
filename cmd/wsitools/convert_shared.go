@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 
@@ -288,6 +289,20 @@ var rowMajorOnlyTargets = map[string]string{
 	"bif":   "DP 200 BIF stores its tiles row-major",
 	"dzi":   "Deep Zoom tiles are separate files, so there is no tile order",
 	"szi":   "Deep Zoom tiles are separate archive entries addressed by name",
+}
+
+// sourceTileOrder is the order to lay out a rebuild of src that writes one
+// order for the whole file (COG-WSI, IFE): the order src's level 0 is stored
+// in, measured from its tile offsets (wsitools#86), or row-major when no known
+// order fits. Level 0 decides: the smaller levels of a curve-ordered file can
+// be too small to tell the orders apart.
+func sourceTileOrder(src source.Source) tileorder.OrderStrategy {
+	if lv := src.Levels(); len(lv) > 0 {
+		if o := source.StoredOrder(context.Background(), lv[0]); o != nil {
+			return o
+		}
+	}
+	return tileorder.RowMajor
 }
 
 // checkTileOrderForTarget rejects a --tile-order the output target can't

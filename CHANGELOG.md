@@ -31,6 +31,19 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `internal/tiff/tileorder` to wsireader's public `tileorder` package, so the
   reader that measures a file's order and the writers that lay it out share
   one definition.
+- **Associated-image edits keep the tile order** (#86). `label|macro|
+  thumbnail|overview remove|replace` rebuilds a COG-WSI, generic TIFF,
+  OME-TIFF or IFE with the order the source is stored in, measured from its
+  tile offsets. They used to rewrite every file row-major. TIFF and OME-TIFF
+  keep each level's own order. COG-WSI and IFE use level 0's order for the
+  whole file. SVS stays row-major, and a source in no known order is rebuilt
+  row-major.
+- **Tile-copy reads in the output order** (#86). A verbatim copy to TIFF,
+  OME-TIFF or SVS, and the level 0 of a lossless crop, now read source tiles in
+  the order they will be written. Before, they read row-major, and the writer
+  had to hold and spill tiles to reorder them. Copying a Hilbert IFE of CMU-1
+  to a Hilbert or Morton TIFF took about 3.2 s instead of 3.5–4.3 s, with
+  byte-identical output.
 
 ### Fixed
 
