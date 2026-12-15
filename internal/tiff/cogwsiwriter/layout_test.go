@@ -3,8 +3,8 @@ package cogwsiwriter
 import (
 	"testing"
 
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/tiff"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 func TestLayoutClassicTIFFTwoLevels(t *testing.T) {

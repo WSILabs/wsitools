@@ -12,9 +12,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/wsilabs/wsireader"
 	_ "github.com/wsilabs/wsireader/formats/all"
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/downscale"
 	"github.com/wsilabs/wsitools/internal/source"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 var (
@@ -75,7 +75,7 @@ func init() {
 	cropCmd.Flags().StringVarP(&cropOutput, "output", "o", "", "Output path, same container as source (required)")
 	cropCmd.Flags().IntVar(&cropQuality, "quality", 0, "JPEG quality 1-100 (default: per-codec, 85 for jpeg)")
 	cropCmd.Flags().IntVar(&cropWorkers, "workers", 0, "Encode workers (default: NumCPU)")
-	cropCmd.Flags().StringVar(&cropTileOrder, "tile-order", "row-major", "Tile order: row-major|hilbert|morton (SVS, DICOM and BIF: row-major only)")
+	cropCmd.Flags().StringVar(&cropTileOrder, "tile-order", "row-major", "Tile order: row-major|column-major|hilbert|morton (SVS, DICOM and BIF: row-major only)")
 	cropCmd.Flags().StringVar(&cropBigTIFF, "bigtiff", "auto", "BigTIFF mode: auto|on|off")
 	cropCmd.Flags().BoolVarP(&cropForce, "force", "f", false, "Overwrite existing output")
 	cropCmd.Flags().BoolVar(&cropNoAssoc, "no-associated", false, "Skip label/macro/thumbnail/overview")

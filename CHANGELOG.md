@@ -16,6 +16,21 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   file. On CMU-1, Hilbert used about 60 MB more peak memory and 1.6 s more
   than row-major. Output decodes to the same pixels as row-major and is the
   same bytes run to run.
+- **`info` reports each level's tile order** (#86): `order hilbert` in the
+  text output, `tile_order` in `--json`. The order is measured from the tile
+  offsets by wsireader's `Level.TileOrder`, not taken from the format. It is
+  `unordered` when no known order fits (Philips, BIF, IFE from Iris), and
+  absent when the reader builds the tiles (NDPI). For example, Aperio scanners
+  store level 0 column-major and the other levels row-major. A 1×1 or 2×2
+  level fits several orders and reports row-major.
+- **`--tile-order column-major`** for COG-WSI, TIFF, OME-TIFF and IFE output.
+
+### Changed
+
+- **wsireader v0.79.0.** The tile-order strategies moved from
+  `internal/tiff/tileorder` to wsireader's public `tileorder` package, so the
+  reader that measures a file's order and the writers that lay it out share
+  one definition.
 
 ### Fixed
 

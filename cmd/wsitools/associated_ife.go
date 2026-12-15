@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/tileorder"
 
 	"github.com/wsilabs/wsitools/internal/ife"
 	"github.com/wsilabs/wsitools/internal/source"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // runAssociatedRemoveForIFE removes an associated image from an IFE slide via

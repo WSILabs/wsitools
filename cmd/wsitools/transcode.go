@@ -33,7 +33,7 @@ func init() {
 	transcodeCmd.Flags().IntVar(&cvWorkers, "workers", 0, "pipeline workers (0 = GOMAXPROCS)")
 	transcodeCmd.Flags().BoolVarP(&cvForce, "force", "f", false, "overwrite output if it exists")
 	transcodeCmd.Flags().BoolVar(&cvNoAssociated, "no-associated", false, "skip label/macro/thumbnail/overview")
-	transcodeCmd.Flags().StringVar(&cvTileOrder, "tile-order", "row-major", "tile emission order (row-major|hilbert|morton)")
+	transcodeCmd.Flags().StringVar(&cvTileOrder, "tile-order", "row-major", "tile emission order (row-major|column-major|hilbert|morton)")
 	transcodeCmd.Flags().StringVar(&cvBigTIFFFlag, "bigtiff", "auto", "auto|on|off")
 	transcodeCmd.Flags().BoolVar(&cvAllowNonconformant, "allow-nonconformant", false, "write a valid-but-non-readable output with a warning")
 	_ = transcodeCmd.MarkFlagRequired("codec")

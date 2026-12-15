@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/tiff"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // Options configures a new Writer.
@@ -17,7 +17,7 @@ type Options struct {
 	Metadata     Metadata
 	// DefaultOrder is the per-level tile emission order applied during
 	// finalize. nil → tileorder.RowMajor (standard COG layout).
-	// Accepted strategies: row-major, hilbert, morton.
+	// Any strategy registered in tileorder is accepted.
 	DefaultOrder tileorder.OrderStrategy
 }
 
@@ -112,13 +112,9 @@ func Create(path string, opts Options) (*Writer, error) {
 	if ord == nil {
 		ord = tileorder.RowMajor
 	}
-	switch ord.Name() {
-	case "row-major", "hilbert", "morton":
-		// allowed
-	default:
-		return nil, fmt.Errorf("cogwsiwriter: tile order %q not supported (allowed: row-major, hilbert, morton)", ord.Name())
+	if _, err := tileorder.ByName(ord.Name()); err != nil {
+		return nil, fmt.Errorf("cogwsiwriter: tile order %q not supported (allowed: %v)", ord.Name(), tileorder.Known())
 	}
-
 	spoolDir := path + ".spool"
 	if err := os.MkdirAll(spoolDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create spool dir: %w", err)

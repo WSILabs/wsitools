@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/tiff"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // imageEntry is the internal per-IFD state held by the Writer.

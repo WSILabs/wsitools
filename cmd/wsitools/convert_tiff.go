@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/decoder"
+	"github.com/wsilabs/wsireader/tileorder"
 
 	qualityjpeg "github.com/wsilabs/wsitools/cmd/wsitools/quality/jpeg"
 	codec "github.com/wsilabs/wsitools/internal/codec"
@@ -21,7 +22,6 @@ import (
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // runConvertTIFF dispatches --to svs / tiff / ome-tiff. With --codec

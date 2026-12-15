@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 
 	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/tileorder"
 
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // Shared preamble of the downsampleTo* emitters (convert --factor/--target-mag

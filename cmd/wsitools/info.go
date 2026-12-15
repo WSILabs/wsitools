@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -56,6 +57,11 @@ type infoLevel struct {
 	TileHeight  int           `json:"tile_height"`
 	Compression string        `json:"compression"`
 	Quality     *quality.Info `json:"quality,omitempty"`
+	// TileOrder is the order the level's tile data is stored in, measured
+	// from the tile offsets (wsitools#86): a tileorder name, "unordered"
+	// when no known order fits, or "" when the reader builds the tiles
+	// (NDPI, one-frame OME-TIFF) so there are no stored tiles to order.
+	TileOrder string `json:"tile_order,omitempty"`
 }
 
 type infoAssoc struct {
@@ -98,7 +104,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("stat %s: %w", path, err)
 	}
 
-	src, err := source.Open(path)
+	src, slide, err := source.OpenWithSlide(path)
 	if err != nil {
 		return err
 	}
@@ -126,7 +132,12 @@ func runInfo(cmd *cobra.Command, args []string) error {
 	if !md.AcquisitionDateTime.IsZero() {
 		result.Metadata.DateTime = md.AcquisitionDateTime.Format(time.RFC3339)
 	}
-	for _, lvl := range src.Levels() {
+	slideLevels := slide.Levels()
+	for i, lvl := range src.Levels() {
+		order := ""
+		if i < len(slideLevels) {
+			order = measuredTileOrder(cmd.Context(), slideLevels[i])
+		}
 		result.Levels = append(result.Levels, infoLevel{
 			Index:       lvl.Index(),
 			Width:       lvl.Size().X,
@@ -135,6 +146,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 			TileHeight:  lvl.TileSize().Y,
 			Compression: lvl.Compression().String(),
 			Quality:     inspectLevel(lvl),
+			TileOrder:   order,
 		})
 	}
 	for _, a := range src.Associated() {
@@ -216,6 +228,9 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 			if lvl.Quality != nil {
 				fmt.Fprintf(w, "  %s", formatQuality(lvl.Quality))
 			}
+			if lvl.TileOrder != "" {
+				fmt.Fprintf(w, "  order %s", lvl.TileOrder)
+			}
 			fmt.Fprintln(w)
 		}
 	}
@@ -228,6 +243,19 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 		}
 	}
 	return nil
+}
+
+// measuredTileOrder names the order lvl's tile data is stored in (see
+// infoLevel.TileOrder). Errors yield "": info still reports the level.
+func measuredTileOrder(ctx context.Context, lvl *wsireader.Level) string {
+	o, err := lvl.TileOrder(ctx)
+	switch {
+	case err != nil || o.Stored == 0:
+		return ""
+	case o.Strategy == nil:
+		return "unordered"
+	}
+	return o.Strategy.Name()
 }
 
 // sourceToOpentileCompression maps source.Compression to the equivalent

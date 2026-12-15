@@ -6,11 +6,11 @@ import (
 
 	"github.com/wsilabs/wsireader"
 	otdecoder "github.com/wsilabs/wsireader/decoder"
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 	qualityjpeg "github.com/wsilabs/wsitools/cmd/wsitools/quality/jpeg"
 	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/source"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // assertRGB8Source rejects a source whose base image isn't 8-bit with 1

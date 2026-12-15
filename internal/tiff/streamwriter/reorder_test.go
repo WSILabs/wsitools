@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
+	"github.com/wsilabs/wsireader/tileorder"
 )
 
 // errSentinel is a test-only sentinel error used to test Abort propagation.
