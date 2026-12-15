@@ -8,11 +8,13 @@ import (
 )
 
 // cogwsiLevelReorder turns the engine's out-of-order per-level tile delivery into
-// the strict row-major sequence cogwsiwriter.LevelHandle.WriteTile requires. It
-// holds out-of-order tiles in a map keyed by row-major index and flushes the
-// contiguous front. The engine drives one sink from a single goroutine, so no
-// locking is needed. Memory stays ~O(workers): the engine emits each level
-// roughly row-major, so few tiles are ever held.
+// a strict row-major sequence. cogwsiwriter accepts tiles in any order, but tiles
+// that arrive in the file's order are read back from its spool sequentially
+// rather than one ReadAt per tile (wsitools#37), and for a row-major file that
+// order is this one. It holds out-of-order tiles in a map keyed by row-major
+// index and flushes the contiguous front. The engine drives one sink from a
+// single goroutine, so no locking is needed. Memory stays ~O(workers): the
+// engine emits each level roughly row-major, so few tiles are ever held.
 type cogwsiLevelReorder struct {
 	cols, rows int
 	next       int // next row-major index to emit

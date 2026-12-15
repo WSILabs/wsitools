@@ -114,7 +114,7 @@ func planLayout(order tileorder.OrderStrategy, in layoutInput) (layoutPlan, erro
 	}
 	plan.GhostOffset = plan.HeaderSize
 
-	ghostBytes, err := defaultGhost().Marshal()
+	ghostBytes, err := ghostFor(order).Marshal()
 	if err != nil {
 		return layoutPlan{}, fmt.Errorf("ghost: %w", err)
 	}

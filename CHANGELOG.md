@@ -44,9 +44,24 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   had to hold and spill tiles to reorder them. Copying a Hilbert IFE of CMU-1
   to a Hilbert or Morton TIFF took about 3.2 s instead of 3.5–4.3 s, with
   byte-identical output.
+- **COG-WSI spec v0.2** (`docs/superpowers/specs/2026-05-20-cog-wsi-format.md`).
+  A level's tiles may be stored row-major, column-major, or along a Hilbert or
+  Morton curve. The ghost area's `BLOCK_ORDER` names the order (`ROW_MAJOR`,
+  `COLUMN_MAJOR`, `HILBERT`, `MORTON`), and the new §4.3 defines each order
+  exactly. COG-WSI output now declares `COG_WSI_VERSION=0.2`. Reading the
+  non-row-major files needs wsireader v0.80.0, which wsitools now uses.
+- **The COG-WSI writer accepts tiles in any order.** It records where each
+  tile went in its spool, instead of requiring row-major arrival. A copy
+  reads tiles in the output order, so a Hilbert-to-Hilbert copy reads the
+  spool back sequentially too.
 
 ### Fixed
 
+- **Hilbert and Morton COG-WSI files declared the wrong order**
+  (#86). Since v0.10.0 they claimed `BLOCK_ORDER=ROW_MAJOR` in the ghost
+  area, so GDAL's COG validator reported every such file as broken. Their
+  tables were right, so readers still found every tile. They now declare their
+  real order.
 - **`--tile-order hilbert|morton` is now rejected for targets that store
   tiles only in row-major order.** DICOM, BIF, DZI and SZI used to ignore the
   option without a warning. SVS rejected it only after the first level was

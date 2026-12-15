@@ -131,8 +131,8 @@ func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, stx0, sty0,
 // writeLosslessL0COGWSI emits pyramid level 0 into a cogwsiwriter by copying a
 // contiguous block of source L0 tiles VERBATIM (abbreviated bodies via
 // TileBodyInto + raw tag-347 tables + source photometric — same recipe as
-// writeLosslessL0). cogwsiwriter.WriteTile is strict row-major; no concurrent
-// drain (mirrors encodeAndWriteLevelCOGWSI).
+// writeLosslessL0). The cogwsiwriter spools every tile, so there is no
+// concurrent drain (mirrors encodeAndWriteLevelCOGWSI).
 func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stx0, sty0, outTilesX, outTilesY, outW, outH int) error {
 	h, err := w.AddLevel(cogwsiwriter.LevelSpec{
 		ImageWidth:      uint32(outW),
@@ -153,19 +153,22 @@ func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stx0,
 	bar := newTileProgress("copying", int64(outTilesX)*int64(outTilesY))
 	defer bar.Wait()
 	scratch := make([]byte, srcL0.TileBodyMaxSize())
-	for oy := 0; oy < outTilesY; oy++ {
-		for ox := 0; ox < outTilesX; ox++ {
-			n, err := srcL0.TileBodyInto(stx0+ox, sty0+oy, scratch)
-			if err != nil {
-				return fmt.Errorf("read source tile body (%d,%d): %w", stx0+ox, sty0+oy, err)
-			}
-			body := make([]byte, n)
-			copy(body, scratch[:n])
-			if err := h.WriteTile(uint32(ox), uint32(oy), body); err != nil {
-				return fmt.Errorf("write tile (%d,%d): %w", ox, oy, err)
-			}
-			bar.Increment()
+	// Read in the file's tile order, so the finalize reads the spool back
+	// sequentially (wsitools#86).
+	order := w.Order()
+	for i := 0; i < outTilesX*outTilesY; i++ {
+		x, y := order.IndexToXY(uint32(i), uint32(outTilesX), uint32(outTilesY))
+		ox, oy := int(x), int(y)
+		n, err := srcL0.TileBodyInto(stx0+ox, sty0+oy, scratch)
+		if err != nil {
+			return fmt.Errorf("read source tile body (%d,%d): %w", stx0+ox, sty0+oy, err)
 		}
+		body := make([]byte, n)
+		copy(body, scratch[:n])
+		if err := h.WriteTile(uint32(ox), uint32(oy), body); err != nil {
+			return fmt.Errorf("write tile (%d,%d): %w", ox, oy, err)
+		}
+		bar.Increment()
 	}
 	return nil
 }

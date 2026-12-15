@@ -59,15 +59,19 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		}
 		buf := make([]byte, lvl.TileMaxSize())
 		grid := lvl.Grid()
-		for ty := 0; ty < grid.Y; ty++ {
-			for tx := 0; tx < grid.X; tx++ {
-				n, err := lvl.TileInto(tx, ty, buf)
-				if err != nil {
-					return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
-				}
-				if err := h.WriteTile(uint32(tx), uint32(ty), buf[:n]); err != nil {
-					return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
-				}
+		// Read in the file's tile order, so the finalize reads the spool back
+		// sequentially; for a source stored in that order this is also its
+		// file order (wsitools#86).
+		order := w.Order()
+		for i := 0; i < grid.X*grid.Y; i++ {
+			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
+			tx, ty := int(x), int(y)
+			n, err := lvl.TileInto(tx, ty, buf)
+			if err != nil {
+				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
+			}
+			if err := h.WriteTile(uint32(tx), uint32(ty), buf[:n]); err != nil {
+				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 			}
 		}
 	}

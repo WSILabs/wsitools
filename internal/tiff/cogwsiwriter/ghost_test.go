@@ -21,7 +21,7 @@ func TestGhostMarshalRoundTrip(t *testing.T) {
 		"BLOCK_LEADER=SIZE_AS_UINT4",
 		"BLOCK_TRAILER=LAST_4_BYTES_REPEATED",
 		"KNOWN_INCOMPATIBLE_EDITION=NO",
-		"COG_WSI_VERSION=0.1",
+		"COG_WSI_VERSION=" + COGWSIVersion,
 	} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("missing key %q in: %s", want, string(b))
@@ -31,8 +31,8 @@ func TestGhostMarshalRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if parsed.Version != "0.1" {
-		t.Errorf("COG_WSI_VERSION: got %q want 0.1", parsed.Version)
+	if parsed.Version != COGWSIVersion {
+		t.Errorf("COG_WSI_VERSION: got %q want %s", parsed.Version, COGWSIVersion)
 	}
 }
 

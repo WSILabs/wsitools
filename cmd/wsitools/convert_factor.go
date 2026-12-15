@@ -814,9 +814,8 @@ func buildPyramidFromRasterCOGWSI(ctx context.Context, w *cogwsiwriter.Writer, l
 }
 
 // encodeAndWriteLevelCOGWSI encodes one pyramid level into 256×256 JPEG tiles
-// and writes them row-major into a cogwsiwriter level handle.
-// cogwsiwriter.WriteTile enforces strict row-major order, so we encode and
-// write sequentially in (ty, tx) order.
+// and writes them row-major into a cogwsiwriter level handle, encoding
+// sequentially in (ty, tx) order.
 func encodeAndWriteLevelCOGWSI(ctx context.Context, w *cogwsiwriter.Writer, raster []byte, levelW, levelH, outTile int, isL0 bool, fac codec.EncoderFactory, knobs map[string]string) error {
 	// Codec-agnostic: encode with the requested factory (source codec on the
 	// lossless-crop path) and take Compression/Photometric/header from the encoder
