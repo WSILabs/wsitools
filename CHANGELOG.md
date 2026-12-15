@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-15
+
 ### Added
 
 - **`--tile-order hilbert|morton` for IFE output** (`convert --to ife`, and
