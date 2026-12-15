@@ -48,8 +48,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   A level's tiles may be stored row-major, column-major, or along a Hilbert or
   Morton curve. The ghost area's `BLOCK_ORDER` names the order (`ROW_MAJOR`,
   `COLUMN_MAJOR`, `HILBERT`, `MORTON`), and the new §4.3 defines each order
-  exactly. COG-WSI output now declares `COG_WSI_VERSION=0.2`. Needs wsireader
-  with WSILabs/wsireader#71 to read non-row-major files.
+  exactly. COG-WSI output now declares `COG_WSI_VERSION=0.2`. Reading the
+  non-row-major files needs wsireader v0.80.0, which wsitools now uses.
 - **The COG-WSI writer accepts tiles in any order.** It records where each
   tile went in its spool, instead of requiring row-major arrival. A copy
   reads tiles in the output order, so a Hilbert-to-Hilbert copy reads the
