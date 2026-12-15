@@ -60,8 +60,15 @@ func TestWriterCreateAndSpoolLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Any order is accepted (wsitools#86); a repeat or an off-grid tile is not.
+	if err := h2.WriteTile(1, 0, []byte("xxxxxxxx")); err != nil {
+		t.Errorf("tile (1,0) before (0,0): %v", err)
+	}
 	if err := h2.WriteTile(1, 0, []byte("xxxxxxxx")); err == nil {
-		t.Errorf("expected error for out-of-order tile (1,0) before (0,0)")
+		t.Errorf("expected error for tile (1,0) written twice")
+	}
+	if err := h2.WriteTile(2, 0, []byte("xxxxxxxx")); err == nil {
+		t.Errorf("expected error for tile (2,0) outside the 2x1 grid")
 	}
 }
 

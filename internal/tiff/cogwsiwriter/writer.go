@@ -52,15 +52,19 @@ type LevelSpec struct {
 
 // LevelHandle is the per-level tile sink.
 type LevelHandle struct {
-	w      *Writer
-	idx    int
-	spec   LevelSpec
-	gridX  uint32
-	gridY  uint32
-	nextTX uint32
-	nextTY uint32
-	spool  *spool
+	w     *Writer
+	idx   int
+	spec  LevelSpec
+	gridX uint32
+	gridY uint32
+	spool *spool
+	// slot maps each tile's raster index (y*gridX + x) to its spool entry, or
+	// noSlot before the tile is written. Tiles may arrive in any order.
+	slot []uint32
 }
+
+// noSlot marks a tile not yet written.
+const noSlot = ^uint32(0)
 
 // AssociatedSpec describes one associated image.
 type AssociatedSpec struct {
@@ -146,31 +150,69 @@ func (w *Writer) AddLevel(spec LevelSpec) (*LevelHandle, error) {
 	}
 	gridX := (spec.ImageWidth + spec.TileWidth - 1) / spec.TileWidth
 	gridY := (spec.ImageHeight + spec.TileHeight - 1) / spec.TileHeight
+	slot := make([]uint32, gridX*gridY)
+	for i := range slot {
+		slot[i] = noSlot
+	}
 	h := &LevelHandle{
 		w: w, idx: idx, spec: spec,
 		gridX: gridX, gridY: gridY,
 		spool: sp,
+		slot:  slot,
 	}
 	w.levels = append(w.levels, h)
 	return h, nil
 }
 
-// WriteTile appends one compressed tile to the level spool. Tiles MUST be
-// written in row-major order (ty major, tx minor) starting from (0, 0).
+// rasterEntries lists the level's spool entries in raster order (y*gridX + x),
+// whatever order the tiles arrived in. It fails if a tile was never written.
+func (h *LevelHandle) rasterEntries() ([]spoolEntry, error) {
+	entries := h.spool.Entries()
+	out := make([]spoolEntry, len(h.slot))
+	for r, e := range h.slot {
+		if e == noSlot {
+			return nil, fmt.Errorf("level %d: tile (%d,%d) was never written", h.idx, uint32(r)%h.gridX, uint32(r)/h.gridX)
+		}
+		out[r] = entries[e]
+	}
+	return out, nil
+}
+
+// mustRasterEntries is rasterEntries for a level Close has already checked.
+func mustRasterEntries(h *LevelHandle) []spoolEntry {
+	e, _ := h.rasterEntries()
+	return e
+}
+
+// arrivedInOrder reports whether the level's tiles were written in order's
+// sequence, so the spool holds them in emission order.
+func (h *LevelHandle) arrivedInOrder(order tileorder.OrderStrategy) bool {
+	for i := range h.slot {
+		x, y := order.IndexToXY(uint32(i), h.gridX, h.gridY)
+		if h.slot[y*h.gridX+x] != uint32(i) {
+			return false
+		}
+	}
+	return true
+}
+
+// Order is the tile order the file is laid out in (Options.DefaultOrder). A
+// caller free to choose its read order should write tiles in this order: the
+// finalize then reads the spool back sequentially.
+func (w *Writer) Order() tileorder.OrderStrategy { return w.order }
+
+// WriteTile appends one compressed tile to the level spool. Tiles may come in
+// any order, each exactly once; Close places them in the file's tile order.
 func (h *LevelHandle) WriteTile(tx, ty uint32, compressed []byte) error {
-	if tx != h.nextTX || ty != h.nextTY {
-		return fmt.Errorf("level %d: tile out of order: got (%d,%d) want (%d,%d)",
-			h.idx, tx, ty, h.nextTX, h.nextTY)
+	if tx >= h.gridX || ty >= h.gridY {
+		return fmt.Errorf("level %d: tile (%d,%d) outside the %dx%d grid", h.idx, tx, ty, h.gridX, h.gridY)
 	}
-	if err := h.spool.Append(compressed); err != nil {
-		return err
+	r := ty*h.gridX + tx
+	if h.slot[r] != noSlot {
+		return fmt.Errorf("level %d: tile (%d,%d) written twice", h.idx, tx, ty)
 	}
-	h.nextTX++
-	if h.nextTX >= h.gridX {
-		h.nextTX = 0
-		h.nextTY++
-	}
-	return nil
+	h.slot[r] = uint32(len(h.spool.Entries()))
+	return h.spool.Append(compressed)
 }
 
 // AddAssociated stages one associated image (label/macro/thumbnail/overview).
@@ -230,10 +272,15 @@ func (w *Writer) Close() error {
 	// Build layoutInput.
 	in := layoutInput{BigTIFFMode: w.opts.BigTIFF}
 	for i, lv := range w.levels {
-		entries := lv.spool.Entries()
+		// Tile sizes in raster order, whatever order the tiles arrived in.
+		entries, err := lv.rasterEntries()
+		if err != nil {
+			w.abortInternal()
+			return err
+		}
 		bytesLen := make([]uint32, len(entries))
-		for j, e := range entries {
-			bytesLen[j] = e.Length
+		for r, e := range entries {
+			bytesLen[r] = e.Length
 		}
 		l0MetaExternal := uint64(0)
 		if i == 0 {
@@ -241,7 +288,7 @@ func (w *Writer) Close() error {
 		}
 		in.Levels = append(in.Levels, levelLayoutInput{
 			TileBytes:      bytesLen,
-			TileCount:      uint32(len(entries)),
+			TileCount:      uint32(len(bytesLen)),
 			GridX:          lv.gridX,
 			TileGeometry:   tileGeom{TileW: lv.spec.TileWidth, TileH: lv.spec.TileHeight, ImgW: lv.spec.ImageWidth, ImgH: lv.spec.ImageHeight},
 			Compression:    lv.spec.Compression,
@@ -289,7 +336,7 @@ func (w *Writer) Close() error {
 
 	for i, lv := range w.levels {
 		b := tiff.NewEntryBuilder(plan.BigTIFF)
-		if err := populateLevelIFD(b, lv.spec, plan.Levels[i].TileOffsets, lv.spool.Entries(), w.opts, i, totalLevels); err != nil {
+		if err := populateLevelIFD(b, lv.spec, plan.Levels[i].TileOffsets, mustRasterEntries(lv), w.opts, i, totalLevels); err != nil {
 			w.abortInternal()
 			return fmt.Errorf("populate IFD L%d: %w", i, err)
 		}
@@ -332,7 +379,7 @@ func (w *Writer) Close() error {
 		w.abortInternal()
 		return err
 	}
-	ghostBytes, _ := defaultGhost().Marshal()
+	ghostBytes, _ := ghostFor(w.order).Marshal()
 	if _, err := w.out.WriteAt(ghostBytes, int64(plan.GhostOffset)); err != nil {
 		w.abortInternal()
 		return fmt.Errorf("write ghost: %w", err)
@@ -360,16 +407,15 @@ func (w *Writer) Close() error {
 	sw := tiff.NewSeqWriter(w.out, 1<<20, tileAlign)
 
 	// Stream level spools in reverse order (smallest first), in strategy order.
-	// Row-major emission reads spool entries in append order (rasterIdx==emitIdx),
-	// so the read-back can stream through a buffered sequential reader instead of a
-	// per-tile ReadAt syscall (wsitools#37). Reordering strategies (hilbert/morton)
-	// read out of order and stay on the random-access ReadEntryAt path.
-	seqRead := w.order.Name() == "row-major"
+	// When the tiles arrived in the emission order, spool entries are read in
+	// append order, through a buffered sequential reader instead of a per-tile
+	// ReadAt syscall (wsitools#37). Otherwise they are read by random access.
 	for i := len(w.levels) - 1; i >= 0; i-- {
 		lv := w.levels[i]
 		tilesX := lv.gridX
 		tilesY := lv.gridY
 		total := tilesX * tilesY
+		seqRead := lv.arrivedInOrder(w.order)
 		if seqRead {
 			if err := lv.spool.BeginSeqRead(); err != nil {
 				w.abortInternal()
@@ -388,9 +434,9 @@ func (w *Writer) Close() error {
 				err error
 			)
 			if seqRead {
-				buf, err = lv.spool.NextEntry() // sequential: seqIdx == rasterIdx == emitIdx
+				buf, err = lv.spool.NextEntry() // sequential: append index == emitIdx
 			} else {
-				buf, err = lv.spool.ReadEntryAt(int(rasterIdx))
+				buf, err = lv.spool.ReadEntryAt(int(lv.slot[rasterIdx]))
 			}
 			if err != nil {
 				w.abortInternal()

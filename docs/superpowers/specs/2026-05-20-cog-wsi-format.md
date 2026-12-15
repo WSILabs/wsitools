@@ -1,8 +1,8 @@
 # COG-WSI Format Specification
 
-**Version:** 0.1
+**Version:** 0.2
 **Status:** Draft
-**Date:** 2026-05-20
+**Date:** 2026-12-15 (v0.1: 2026-05-20; see §10)
 
 ## 1. Overview
 
@@ -17,16 +17,17 @@ properties of COG and (b) tagged associated images (label, macro, thumbnail,
 overview) plus scanner provenance metadata that the GeoTIFF COG spec does not
 address.
 
-This document is the normative specification for COG-WSI v0.1. The
+This document is the normative specification for COG-WSI v0.2. The
 `wsitools convert --to cog-wsi` command is the reference writer; readers
 include `opentile-go`'s generic-TIFF reader (which treats COG-WSI as a tagged
 pyramidal TIFF).
 
 ## 2. Conformance
 
-A file is a **valid COG-WSI v0.1 file** if and only if all requirements in this
+A file is a **valid COG-WSI v0.2 file** if and only if all requirements in this
 specification marked **MUST** are satisfied. Optional requirements are marked
-**MAY** or **SHOULD**.
+**MAY** or **SHOULD**. A valid v0.1 file whose tiles are stored row-major is
+also a valid v0.2 file.
 
 ## 3. Container
 
@@ -63,8 +64,9 @@ A conforming file MUST be laid out in this order, head to tail:
   index for typical pyramids (≤ ~10 levels).
 - Tile data MUST appear in the **reverse** of IFD order: the smallest
   overview's tile data comes first, the full-resolution level's tile data
-  last. Within a level, tiles are stored in row-major order (y-major, then
-  x).
+  last. Within a level, tiles MUST be stored in the order the ghost area's
+  `BLOCK_ORDER` names (§4.1, §4.3). `ROW_MAJOR` (y-major, then x) is the
+  COG order and the default.
 - Associated-image data MUST appear after all pyramid tile data.
 - Tile offsets MUST be aligned to 16 bytes (COG convention). Padding bytes
   between tiles, if needed, MUST be zero.
@@ -74,6 +76,15 @@ A conforming file MUST be laid out in this order, head to tail:
 The COG layout requirements (header-front IFDs, monotonically increasing tile
 offsets within a level, tile alignment, ghost area) MUST be honored for the
 **pyramid IFDs**. Pyramid IFDs MUST be tiled and MUST NOT use strips.
+
+**Tile order.** COG requires a level's tile offsets to increase in row-major
+order. A file with `BLOCK_ORDER=ROW_MAJOR` meets that. A file with another
+`BLOCK_ORDER` stores each level along that order instead, so its offsets
+increase in that order, not row-major. Every TIFF reader can still read it,
+because tiles are found through `TileOffsets`. But it is not a strict COG:
+GDAL knows only `ROW_MAJOR`, so it does not report the file as `LAYOUT=COG`,
+and GDAL's COG validator skips its tile-order check. Writers SHOULD use
+`ROW_MAJOR` unless asked for another order.
 
 **Exception:** associated-image IFDs (§6) MAY use strips when the source
 encoded them as strips. This is a deliberate departure from strict COG to
@@ -103,7 +114,7 @@ BLOCK_ORDER=ROW_MAJOR
 BLOCK_LEADER=SIZE_AS_UINT4
 BLOCK_TRAILER=LAST_4_BYTES_REPEATED
 KNOWN_INCOMPATIBLE_EDITION=NO
-COG_WSI_VERSION=0.1
+COG_WSI_VERSION=0.2
 ```
 
 - The size declared in `GDAL_STRUCTURAL_METADATA_SIZE` MUST equal the byte
@@ -112,6 +123,16 @@ COG_WSI_VERSION=0.1
 - The `COG_WSI_VERSION` line is mandatory and identifies this file as a
   COG-WSI file conforming to the named version.
 - Additional keys MAY appear; readers MUST ignore unknown keys.
+- `BLOCK_ORDER` names the order of the tile data within each pyramid level:
+  `ROW_MAJOR`, `COLUMN_MAJOR`, `HILBERT` or `MORTON` (§4.3). One value
+  applies to every pyramid level of the file. It MUST match the file: the
+  tiles of each level MUST be stored in exactly that sequence. (v0.1 allowed
+  only `ROW_MAJOR`.)
+- Readers MUST find tiles through `TileOffsets` and `TileByteCounts`, never by
+  computing a position from `BLOCK_ORDER`. The key tells a reader which
+  sequence reads a level front to back. A reader that meets a `BLOCK_ORDER`
+  value it does not know MUST still open the file, and MAY treat the order as
+  unknown.
 
 ### 4.2 Versioning
 
@@ -119,6 +140,43 @@ COG_WSI_VERSION=0.1
 bumped for backward-compatible additions (new optional tags, new associated
 image kinds). The major version is bumped only for breaking changes (new
 required tags, layout changes that break existing readers).
+
+### 4.3 Tile orders
+
+For a level of `W × H` tiles, each order is a sequence that visits every tile
+`(x, y)` once (`x` is the tile column, `y` the tile row, both from 0):
+
+- **`ROW_MAJOR`:** by `y * W + x`, i.e. row by row, each left to right.
+- **`COLUMN_MAJOR`:** by `x * H + y`, i.e. column by column, each top to
+  bottom.
+- **`HILBERT`:** by the tile's distance `d` along the Hilbert curve that
+  fills the smallest power-of-two square containing the grid, side
+  `n = 2^ceil(log2(max(W, H)))` (at least 1). Cells of that square outside
+  the grid are skipped; the grid's tiles keep the curve's relative order.
+  `d` is computed as follows (reference implementation: wsireader
+  `tileorder.HilbertCurve`):
+
+  ```
+  xy2d(n, x, y):
+      d = 0
+      for s = n/2; s > 0; s = s/2:
+          rx = 1 if (x & s) > 0 else 0
+          ry = 1 if (y & s) > 0 else 0
+          d += s * s * ((3 * rx) XOR ry)
+          if ry == 0:                      # rotate the quadrant
+              if rx == 1:
+                  x = s - 1 - (x mod s)
+                  y = s - 1 - (y mod s)
+              swap(x, y)
+      return d
+  ```
+
+  The curve starts at `(0, 0)`.
+- **`MORTON`:** by the tile's Morton code, the bits of `x` and `y`
+  interleaved with `x` in the even bit positions (bit `2i` is bit `i` of
+  `x`, bit `2i+1` is bit `i` of `y`).
+
+Equal keys cannot occur: each order is a bijection onto `0 … W·H − 1`.
 
 ## 5. Pyramid IFDs
 
@@ -267,7 +325,7 @@ The following are deliberately deferred and may be addressed in future
 versions:
 
 - **OME-style channel metadata** for multi-channel slides — out of scope for
-  v0.1, which targets brightfield RGB.
+  v0.2, which targets brightfield RGB.
 - **Tile checksums** — not in the ghost area; could be added under a future
   `BLOCK_CHECKSUM=` key.
 - **Cross-file references** (e.g., external `.zattrs`) — out of scope.
@@ -278,3 +336,14 @@ versions:
 - TIFF 6.0 specification (Adobe).
 - BigTIFF specification.
 - Aperio SVS image description conventions (referenced by `opentile-go`).
+
+## 10. Version history (non-normative)
+
+- **0.2 (2026-12-15):** `BLOCK_ORDER` may also be `COLUMN_MAJOR`, `HILBERT`
+  or `MORTON` (§4.1, §4.3), and a level's tiles are stored in that order.
+  wsitools had written Hilbert and Morton files labeled
+  `COG_WSI_VERSION=0.1` and `BLOCK_ORDER=ROW_MAJOR` since v0.10.0; those
+  files break v0.1 (their offsets are not row-major) and declare their order
+  wrongly. Readers still find their tiles through the tables. Row-major v0.1
+  files remain valid.
+- **0.1 (2026-05-20):** first version.
