@@ -30,7 +30,7 @@ func PasteIntoRaster(dst []byte, dstW, dstH, dx, dy int, src []byte, srcStrideW,
 // predictor context) as well as the self-describing JPEG / JP2K / HTJ2K. Pass
 // factor=1 for an unscaled full-tile decode (the crop path).
 func DecodeReducedTile(srcL0 *wsireader.Level, tx, ty, srcTileW, srcTileH, factor int) (pix []byte, w, h int, err error) {
-	img, derr := srcL0.DecodedTile(tx, ty, wsireader.WithScale(factor), wsireader.WithFormat(otdecoder.PixelFormatRGB))
+	img, derr := srcL0.DecodedTile(tx, ty, wsireader.WithScale(factor), wsireader.WithFormat(otdecoder.RGB8))
 	if derr == nil {
 		return tightTilePix(img), img.Width, img.Height, nil
 	}
@@ -38,7 +38,7 @@ func DecodeReducedTile(srcL0 *wsireader.Level, tx, ty, srcTileW, srcTileH, facto
 		return nil, 0, 0, derr
 	}
 	// Codec can't scale-decode at this factor: full decode + box-halve.
-	full, ferr := srcL0.DecodedTile(tx, ty, wsireader.WithFormat(otdecoder.PixelFormatRGB))
+	full, ferr := srcL0.DecodedTile(tx, ty, wsireader.WithFormat(otdecoder.RGB8))
 	if ferr != nil {
 		return nil, 0, 0, ferr
 	}
@@ -74,10 +74,10 @@ func BoxHalve(rgb []byte, srcW, srcH, factor int) ([]byte, int, int, error) {
 			Width:  curW,
 			Height: curH,
 			Stride: curW * 3,
-			Format: otdecoder.PixelFormatRGB,
+			Format: otdecoder.RGB8,
 			Pix:    cur,
 		}
-		dstImg := otdecoder.NewImageFormat(curW/2, curH/2, otdecoder.PixelFormatRGB)
+		dstImg := otdecoder.NewImageFormat(curW/2, curH/2, otdecoder.RGB8)
 		if err := otresample.ImageInto(srcImg, dstImg, otresample.Box); err != nil {
 			return nil, 0, 0, err
 		}

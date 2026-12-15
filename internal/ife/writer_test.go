@@ -42,7 +42,7 @@ func TestWriterBarePyramid(t *testing.T) {
 	if got := string(sl.Format()); got != "ife" {
 		t.Errorf("format = %q, want ife", got)
 	}
-	levels := sl.Levels()
+	levels := sl.Default().Levels
 	if len(levels) != 2 {
 		t.Fatalf("levels = %d, want 2", len(levels))
 	}

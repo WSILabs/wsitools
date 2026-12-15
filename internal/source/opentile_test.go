@@ -161,8 +161,8 @@ func TestOpenWithSlide_ReturnsBothHandles(t *testing.T) {
 	if src.Format() != string(wsireader.FormatSVS) {
 		t.Errorf("Format = %q, want svs", src.Format())
 	}
-	if len(src.Levels()) != len(slide.Levels()) {
-		t.Errorf("source Levels = %d, slide Levels = %d", len(src.Levels()), len(slide.Levels()))
+	if len(src.Levels()) != len(slide.Default().Levels) {
+		t.Errorf("source Levels = %d, slide Levels = %d", len(src.Levels()), len(slide.Default().Levels))
 	}
 }
 

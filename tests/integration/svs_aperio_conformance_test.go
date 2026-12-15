@@ -56,7 +56,7 @@ func TestSVSEdgeTilesAreFullSize(t *testing.T) {
 		t.Fatalf("open output: %v", err)
 	}
 	defer sl.Close()
-	l0 := sl.Levels()[0]
+	l0 := sl.Default().Levels[0]
 	tw, th := l0.TileSize.W, l0.TileSize.H
 	cols := (l0.Size.W + tw - 1) / tw
 	rows := (l0.Size.H + th - 1) / th
@@ -99,7 +99,7 @@ func TestDICOMEdgeFramesAreFullSize(t *testing.T) {
 	}
 	defer sl.Close()
 
-	levels := sl.Levels()
+	levels := sl.Default().Levels
 	l0 := levels[0]
 	fw, fh := l0.TileSize.W, l0.TileSize.H // DICOM Columns×Rows
 	cols := (l0.Size.W + fw - 1) / fw
@@ -205,7 +205,7 @@ func TestSVSSynthesizesThumbnailAtIFD1(t *testing.T) {
 		t.Fatalf("open output: %v", err)
 	}
 	defer sl.Close()
-	if n := len(sl.Levels()); n != 3 {
+	if n := len(sl.Default().Levels); n != 3 {
 		t.Errorf("opentile level count = %d, want 3", n)
 	}
 	hasThumb := false

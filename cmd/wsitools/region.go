@@ -88,7 +88,12 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	if regionImage < 0 || regionImage >= len(images) {
 		return fmt.Errorf("--image %d out of range [0, %d)", regionImage, len(images))
 	}
-	levels := images[regionImage].Levels
+	pyr := images[regionImage]
+	plane, err := pyr.Plane(0, pyr.NominalFocalPlane)
+	if err != nil {
+		return fmt.Errorf("--image %d: %w", regionImage, err)
+	}
+	levels := plane.Levels
 	if regionLevel < 0 || regionLevel >= len(levels) {
 		return fmt.Errorf("--level %d out of range [0, %d)", regionLevel, len(levels))
 	}
@@ -97,15 +102,15 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	var opts []wsireader.DecodeOption
 	switch regionFormat {
 	case "rgb":
-		opts = append(opts, wsireader.WithFormat(decoder.PixelFormatRGB))
+		opts = append(opts, wsireader.WithFormat(decoder.RGB8))
 	case "rgba":
-		opts = append(opts, wsireader.WithFormat(decoder.PixelFormatRGBA))
+		opts = append(opts, wsireader.WithFormat(decoder.RGBA8))
 	default:
 		return fmt.Errorf("--format: expected \"rgb\" or \"rgba\", got %q", regionFormat)
 	}
 
 	// Read the region.
-	lv, err := slide.Pyramid(regionImage).Level(regionLevel)
+	lv, err := plane.Level(regionLevel)
 	if err != nil {
 		return fmt.Errorf("level (%d,%d): %w", regionImage, regionLevel, err)
 	}
@@ -127,8 +132,8 @@ func runRegion(cmd *cobra.Command, args []string) error {
 // type and writes it as PNG at path.
 func writeDecoderImagePNG(img *decoder.Image, path string) error {
 	var stdimg image.Image
-	if img.Format == decoder.PixelFormatRGBA {
-		// Zero-copy: NRGBA's pixel layout matches decoder.PixelFormatRGBA
+	if img.Format == decoder.RGBA8 {
+		// Zero-copy: NRGBA's pixel layout matches decoder.RGBA8
 		// (R, G, B, A bytes per pixel).
 		stdimg = &image.NRGBA{
 			Pix:    img.Pix,

@@ -48,7 +48,7 @@ func TestCrop_CMU2ParityOracle(t *testing.T) {
 	if outTlr.Format() != wsireader.FormatSVS {
 		t.Errorf("output format = %v, want svs", outTlr.Format())
 	}
-	outL0 := outTlr.Levels()[0]
+	outL0 := outTlr.Default().Levels[0]
 	if outL0.Size.W != 27836 || outL0.Size.H != 25633 {
 		t.Errorf("output L0 = %dx%d, want 27836x25633", outL0.Size.W, outL0.Size.H)
 	}
@@ -86,19 +86,19 @@ func TestCrop_CMU2ParityOracle(t *testing.T) {
 		{Origin: wsireader.Point{X: 4096, Y: 2048}, Size: wsireader.Size{W: 512, H: 256}},
 	}
 	for _, r := range regions {
-		oLv, err := outTlr.Pyramid(0).Level(0)
+		oLv, err := outTlr.Default().Level(0)
 		if err != nil {
 			t.Fatalf("out level0: %v", err)
 		}
-		aLv, err := orTlr.Pyramid(0).Level(0)
+		aLv, err := orTlr.Default().Level(0)
 		if err != nil {
 			t.Fatalf("oracle level0: %v", err)
 		}
-		op, err := oLv.ReadRegion(r, wsireader.WithFormat(decoder.PixelFormatRGB))
+		op, err := oLv.ReadRegion(r, wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			t.Fatalf("out ReadRegion %v: %v", r, err)
 		}
-		ap, err := aLv.ReadRegion(r, wsireader.WithFormat(decoder.PixelFormatRGB))
+		ap, err := aLv.ReadRegion(r, wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			t.Fatalf("oracle ReadRegion %v: %v", r, err)
 		}
@@ -170,7 +170,7 @@ func TestCrop_SmallRegionTileAligned(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer tlr.Close()
-	l0 := tlr.Levels()[0]
+	l0 := tlr.Default().Levels[0]
 	if l0.Size.W != 512 || l0.Size.H != 512 {
 		t.Errorf("L0 = %dx%d, want 512x512", l0.Size.W, l0.Size.H)
 	}
@@ -191,7 +191,7 @@ func assertLosslessByteIdentityFmt(t *testing.T, bin, src string, x, y, w, h int
 	defer srcTlr.Close()
 	srcFormat := srcTlr.Format()
 	srcMD := srcTlr.Metadata()
-	srcL0 := srcTlr.Levels()[0]
+	srcL0 := srcTlr.Default().Levels[0]
 	tileW, tileH := srcL0.TileSize.W, srcL0.TileSize.H
 	baseW, baseH := srcL0.Size.W, srcL0.Size.H
 	if x+w > baseW || y+h > baseH {
@@ -227,7 +227,7 @@ func assertLosslessByteIdentityFmt(t *testing.T, bin, src string, x, y, w, h int
 	if outTlr.Format() != srcFormat {
 		t.Errorf("format not preserved: got %v, want %v", outTlr.Format(), srcFormat)
 	}
-	outL0 := outTlr.Levels()[0]
+	outL0 := outTlr.Default().Levels[0]
 	if outL0.Size.W != snapW || outL0.Size.H != snapH {
 		t.Fatalf("L0 = %dx%d, want snapped %dx%d", outL0.Size.W, outL0.Size.H, snapW, snapH)
 	}
@@ -290,7 +290,7 @@ func TestCropLossless_ByteIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open src: %v", err)
 	}
-	tileW, tileH := srcTlr.Levels()[0].TileSize.W, srcTlr.Levels()[0].TileSize.H
+	tileW, tileH := srcTlr.Default().Levels[0].TileSize.W, srcTlr.Default().Levels[0].TileSize.H
 	srcTlr.Close()
 
 	t.Run("unaligned", func(t *testing.T) { assertLosslessByteIdentity(t, bin, src, 300, 200, 400, 400) })
@@ -378,7 +378,7 @@ func TestCrop_FormatPreserving(t *testing.T) {
 			if err != nil {
 				t.Fatalf("open src: %v", err)
 			}
-			sb := srcTlr.Levels()[0].Size
+			sb := srcTlr.Default().Levels[0].Size
 			srcMD := srcTlr.Metadata()
 			srcTlr.Close()
 			if c.x+c.w > sb.W || c.y+c.h > sb.H {
@@ -398,7 +398,7 @@ func TestCrop_FormatPreserving(t *testing.T) {
 			if outTlr.Format() != c.wantFormat {
 				t.Errorf("format = %v, want preserved %v", outTlr.Format(), c.wantFormat)
 			}
-			l0 := outTlr.Levels()[0]
+			l0 := outTlr.Default().Levels[0]
 			if l0.Size.W != c.w || l0.Size.H != c.h {
 				t.Errorf("L0 = %dx%d, want exact %dx%d", l0.Size.W, l0.Size.H, c.w, c.h)
 			}
@@ -461,7 +461,7 @@ func TestCrop_ThumbnailRegen(t *testing.T) {
 	if aspect < 0.9 || aspect > 1.1 {
 		t.Errorf("thumbnail aspect %.3f not ≈ 1.0 (square crop) — likely passed through, not regenerated", aspect)
 	}
-	if _, err := thumb.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB}); err != nil {
+	if _, err := thumb.Decode(decoder.DecodeOptions{Format: decoder.RGB8}); err != nil {
 		t.Errorf("output thumbnail does not decode: %v", err)
 	}
 	var haveLabel, haveOverview bool
@@ -522,7 +522,7 @@ func TestCrop_ReencodeVariants(t *testing.T) {
 			if outTlr.Format() != wsireader.FormatSVS {
 				t.Errorf("format = %v, want svs", outTlr.Format())
 			}
-			outL0 := outTlr.Levels()[0]
+			outL0 := outTlr.Default().Levels[0]
 			// Re-encode keeps the EXACT requested extent (unlike --lossless).
 			if outL0.Size.W != v.w || outL0.Size.H != v.h {
 				t.Errorf("L0 = %dx%d, want exact %dx%d", outL0.Size.W, outL0.Size.H, v.w, v.h)

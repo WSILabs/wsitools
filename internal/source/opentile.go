@@ -48,7 +48,7 @@ func OpenWithSlide(path string) (Source, *wsireader.Slide, error) {
 	// (Size, TileSize, Grid). If a future format reports zero TileSize
 	// on level 0, reject early with a clear diagnostic rather than
 	// surfacing the failure deep in the transcode pipeline.
-	if levels := t.Levels(); len(levels) > 0 {
+	if levels := t.Default().Levels; len(levels) > 0 {
 		lvl0 := levels[0]
 		if lvl0.TileSize.W == 0 || lvl0.TileSize.H == 0 {
 			t.Close()
@@ -90,9 +90,10 @@ func (s *opentileSource) Close() error {
 }
 
 func (s *opentileSource) Levels() []Level {
-	out := make([]Level, 0, len(s.t.Levels()))
-	for i, lvl := range s.t.Levels() {
-		out = append(out, &opentileLevel{lvl: lvl, index: i})
+	levels := s.t.Default().Levels
+	out := make([]Level, 0, len(levels))
+	for i := range levels {
+		out = append(out, &opentileLevel{lvl: &levels[i], index: i})
 	}
 	return out
 }
@@ -169,7 +170,7 @@ func (l *opentileLevel) TileInto(x, y int, dst []byte) (int, error) {
 }
 
 func (l *opentileLevel) DecodedTile(x, y int) (*decoder.Image, error) {
-	return l.lvl.DecodedTile(x, y, wsireader.WithFormat(decoder.PixelFormatRGB))
+	return l.lvl.DecodedTile(x, y, wsireader.WithFormat(decoder.RGB8))
 }
 
 // StitchedGrid is the canonical ceil(Size/TileSize) display grid. For an
@@ -184,7 +185,7 @@ func (l *opentileLevel) StitchedGrid() image.Point {
 // level it composites the stitched image into a clean, non-overlapping partition
 // of Size; for every other format it equals DecodedTile. wsireader ≥ v0.50.0.
 func (l *opentileLevel) StitchedTile(x, y int) (*decoder.Image, error) {
-	return l.lvl.StitchedTile(x, y, wsireader.WithFormat(decoder.PixelFormatRGB))
+	return l.lvl.StitchedTile(x, y, wsireader.WithFormat(decoder.RGB8))
 }
 
 func (l *opentileLevel) Compression() Compression {

@@ -44,7 +44,7 @@ func TestConvertSVSJP2KTileCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open output: %v", err)
 	}
-	if c := tlr.Levels()[0].Compression; c != wsireader.CompressionJP2K {
+	if c := tlr.Default().Levels[0].Compression; c != wsireader.CompressionJP2K {
 		t.Errorf("output L0 compression = %v, want JPEG2000 (verbatim tile-copy)", c)
 	}
 	tlr.Close()

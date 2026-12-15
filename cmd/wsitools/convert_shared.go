@@ -56,7 +56,7 @@ func engineYCbCrSubSampling(fac codec.EncoderFactory, knobs map[string]string, s
 // tiles, or 0 if unknown (lossless source, no inspector, or unreadable). Used to
 // let a re-encode honor a source whose quality exceeds our default.
 func sourceQualityEstimate(slide *wsireader.Slide) int {
-	lvls := slide.Pyramid(0).Levels
+	lvls := slide.Default().Levels
 	if len(lvls) == 0 {
 		return 0
 	}
@@ -156,7 +156,7 @@ func transformKeepsLossless(target string) bool {
 // can't be sampled. Lets a JPEG re-encode honor the source subsampling instead
 // of forcing 4:2:0.
 func sourceJPEGSubsampling(slide *wsireader.Slide) string {
-	lvls := slide.Pyramid(0).Levels
+	lvls := slide.Default().Levels
 	if len(lvls) == 0 {
 		return ""
 	}
@@ -189,7 +189,7 @@ func sourceJPEGSubsampling(slide *wsireader.Slide) string {
 // the source's subsampling instead of defaulting to 4:4:4. 4:4:4 (or unknown)
 // returns "" so the default RGB+MCT path is used.
 func sourceJP2KSubsampling(slide *wsireader.Slide) string {
-	lvls := slide.Pyramid(0).Levels
+	lvls := slide.Default().Levels
 	if len(lvls) == 0 {
 		return ""
 	}

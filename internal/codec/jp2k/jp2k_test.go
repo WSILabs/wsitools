@@ -82,7 +82,7 @@ func TestSubsampled422TagsYCbCrAndRoundTrips(t *testing.T) {
 	}
 	dec := fac.New()
 	defer dec.Close()
-	img, err := dec.Decode(j2k, otdecoder.DecodeOptions{Format: otdecoder.PixelFormatRGB})
+	img, err := dec.Decode(j2k, otdecoder.DecodeOptions{Format: otdecoder.RGB8})
 	if err != nil {
 		t.Fatalf("decode 4:2:2: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestLosslessRoundTripByteExact(t *testing.T) {
 	}
 	dec := fac.New()
 	defer dec.Close()
-	img, err := dec.Decode(j2k, otdecoder.DecodeOptions{Format: otdecoder.PixelFormatRGB})
+	img, err := dec.Decode(j2k, otdecoder.DecodeOptions{Format: otdecoder.RGB8})
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -185,7 +185,7 @@ func TestLossyProducesDecodableOutput(t *testing.T) {
 	}
 	dec := fac.New()
 	defer dec.Close()
-	img, err := dec.Decode(j2k, otdecoder.DecodeOptions{Format: otdecoder.PixelFormatRGB})
+	img, err := dec.Decode(j2k, otdecoder.DecodeOptions{Format: otdecoder.RGB8})
 	if err != nil {
 		t.Fatalf("decode lossy: %v", err)
 	}

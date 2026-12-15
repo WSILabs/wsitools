@@ -47,7 +47,7 @@ func TestConvertTIFF_NovelCodecs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("wsireader.OpenFile(src): %v", err)
 	}
-	srcLevels := srcTlr.Levels()
+	srcLevels := srcTlr.Default().Levels
 	if len(srcLevels) == 0 {
 		t.Fatalf("source has no levels")
 	}
@@ -85,7 +85,7 @@ func TestConvertTIFF_NovelCodecs(t *testing.T) {
 			t.Fatalf("wsireader.OpenFile(out): %v", err)
 		}
 		defer tlr.Close()
-		if len(tlr.Levels()) == 0 {
+		if len(tlr.Default().Levels) == 0 {
 			t.Errorf("output has no levels")
 		}
 	})
@@ -120,7 +120,7 @@ func validateNovelCodecTIFF(t *testing.T, outPath string, wantCompression wsirea
 	if got := tlr.Format(); got != wsireader.FormatGenericTIFF {
 		t.Errorf("Format() = %v, want %v", got, wsireader.FormatGenericTIFF)
 	}
-	levels := tlr.Levels()
+	levels := tlr.Default().Levels
 	if len(levels) == 0 {
 		t.Fatalf("no levels in %s", outPath)
 	}

@@ -38,7 +38,7 @@ func TestTileSizeOverride(t *testing.T) {
 		t.Fatalf("wsireader.OpenFile(out): %v", err)
 	}
 	defer tlr.Close()
-	if got := tlr.Levels()[0].TileSize.W; got != 512 {
+	if got := tlr.Default().Levels[0].TileSize.W; got != 512 {
 		t.Errorf("L0 TileSize.W = %d, want 512", got)
 	}
 }
@@ -66,8 +66,8 @@ func TestTileSizeDefaultMatchesSource(t *testing.T) {
 	}
 	defer outTlr.Close()
 
-	srcW := srcTlr.Levels()[0].TileSize.W
-	if got := outTlr.Levels()[0].TileSize.W; got != srcW {
+	srcW := srcTlr.Default().Levels[0].TileSize.W
+	if got := outTlr.Default().Levels[0].TileSize.W; got != srcW {
 		t.Errorf("default L0 TileSize.W = %d, want source's %d (regression: must not be hardcoded 256)", got, srcW)
 	}
 }
@@ -82,7 +82,7 @@ func TestTileSizeSameAsSourceMatches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("wsireader.OpenFile(src): %v", err)
 	}
-	srcW := srcTlr.Levels()[0].TileSize.W
+	srcW := srcTlr.Default().Levels[0].TileSize.W
 	srcTlr.Close()
 
 	out := filepath.Join(t.TempDir(), "out.svs")
@@ -95,7 +95,7 @@ func TestTileSizeSameAsSourceMatches(t *testing.T) {
 		t.Fatalf("wsireader.OpenFile(out): %v", err)
 	}
 	defer outTlr.Close()
-	if got := outTlr.Levels()[0].TileSize.W; got != srcW {
+	if got := outTlr.Default().Levels[0].TileSize.W; got != srcW {
 		t.Errorf("L0 TileSize.W = %d, want source's %d", got, srcW)
 	}
 }
@@ -148,7 +148,7 @@ func TestTileSizeDICOMRowsColumns(t *testing.T) {
 		t.Fatalf("wsireader.OpenFile(outdir): %v", err)
 	}
 	defer tlr.Close()
-	if got := tlr.Levels()[0].TileSize.W; got != 512 {
+	if got := tlr.Default().Levels[0].TileSize.W; got != 512 {
 		t.Errorf("DICOM L0 TileSize.W = %d, want 512", got)
 	}
 }

@@ -249,7 +249,7 @@ func buildBIFOverview(src source.Source) (bifwriter.Overview, error) {
 	var prob []byte
 	// 1. Carry through a source whole-slide overview/macro.
 	if a := pickOverviewAssoc(src); a != nil {
-		if di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB}); err == nil {
+		if di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8}); err == nil {
 			img := decoderToRGBA(di)
 			rotate := img.Bounds().Dx() > img.Bounds().Dy()
 			if rotate {
@@ -285,7 +285,7 @@ func buildBIFOverview(src source.Source) (bifwriter.Overview, error) {
 	// 3. The real label in the label band.
 	if src.Format() != "bif" {
 		if l := pickAssoc(src, "label"); l != nil {
-			if di, err := l.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB}); err == nil {
+			if di, err := l.Decode(decoder.DecodeOptions{Format: decoder.RGB8}); err == nil {
 				band := image.Rect(0, 0, bifOverviewW, bandH)
 				stddraw.Draw(canvas, band, fitTo(decoderToRGBA(di), band.Dx(), band.Dy(), white), image.Point{}, stddraw.Src)
 			}
@@ -305,7 +305,7 @@ func sourceProbability(src source.Source, overview source.AssociatedImage, rotat
 	if p == nil || p.Size() != overview.Size() {
 		return nil
 	}
-	di, err := p.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	di, err := p.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		return nil
 	}

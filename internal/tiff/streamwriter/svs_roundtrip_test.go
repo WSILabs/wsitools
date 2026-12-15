@@ -85,7 +85,7 @@ func TestSyntheticSVSRoundTrip(t *testing.T) {
 	if got, want := string(tlr.Format()), "svs"; got != want {
 		t.Errorf("Format: got %q, want %q", got, want)
 	}
-	if got, want := len(tlr.Levels()), 2; got != want {
+	if got, want := len(tlr.Default().Levels), 2; got != want {
 		t.Errorf("Levels: got %d, want %d", got, want)
 	}
 	if md, ok := svsfmt.MetadataOf(tlr); ok {
@@ -95,7 +95,7 @@ func TestSyntheticSVSRoundTrip(t *testing.T) {
 	} else {
 		t.Errorf("svs.MetadataOf returned !ok")
 	}
-	lv0, err := tlr.Level(0)
+	lv0, err := tlr.Default().Level(0)
 	if err != nil {
 		t.Fatalf("Level(0): %v", err)
 	}

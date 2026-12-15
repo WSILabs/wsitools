@@ -78,7 +78,7 @@ func runAssociatedRotateFor(typ string, degrees int, input, outPath string, fl r
 		src.Close()
 		return fmt.Errorf("no %s image to rotate", typ)
 	}
-	di, err := target.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	di, err := target.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		src.Close()
 		return err
@@ -97,7 +97,7 @@ func runAssociatedRotateFor(typ string, degrees int, input, outPath string, fl r
 	if fl.resize == "" {
 		fl.resize = "fit"
 	}
-	fl.preImg = &decoder.Image{Width: ow, Height: oh, Stride: ow * 3, Format: decoder.PixelFormatRGB, Pix: rot}
+	fl.preImg = &decoder.Image{Width: ow, Height: oh, Stride: ow * 3, Format: decoder.RGB8, Pix: rot}
 	return runAssociatedReplaceFor(typ, input, outPath, fl)
 }
 

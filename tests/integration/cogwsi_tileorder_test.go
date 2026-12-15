@@ -43,11 +43,11 @@ func TestCOGWSITileOrderRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open %s output: %v", order, err)
 		}
-		lv, err := tlr.Pyramid(0).Level(0)
+		lv, err := tlr.Default().Level(0)
 		if err != nil {
 			t.Fatalf("%s level0: %v", order, err)
 		}
-		p, err := lv.ReadRegion(region, wsireader.WithFormat(decoder.PixelFormatRGB))
+		p, err := lv.ReadRegion(region, wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			// This is exactly how #41 manifested: "two SOI markers" on decode.
 			t.Fatalf("%s: decode failed (corrupt tiles?): %v", order, err)

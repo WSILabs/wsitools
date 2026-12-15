@@ -54,7 +54,7 @@ func TestRunEmitsFullOctavePyramid(t *testing.T) {
 	}
 	defer slide.Close()
 
-	l0 := slide.Pyramids()[0].Levels[0]
+	l0 := slide.Default().Levels[0]
 	srcW, srcH := l0.Size.W, l0.Size.H
 	const ts = 256
 	levels := ComputeLevels(wsireader.Size{W: srcW, H: srcH}, ts, ts, 1 /*overlap*/, 2 /*ratio*/, octaveCount(srcW, srcH))
@@ -99,7 +99,7 @@ func TestRunSurfacesEncodeErrorNotCancel(t *testing.T) {
 	}
 	defer slide.Close()
 
-	l0 := slide.Pyramids()[0].Levels[0]
+	l0 := slide.Default().Levels[0]
 	srcW, srcH := l0.Size.W, l0.Size.H
 	const ts = 256
 	levels := ComputeLevels(wsireader.Size{W: srcW, H: srcH}, ts, ts, 1 /*overlap*/, 2 /*ratio*/, octaveCount(srcW, srcH))

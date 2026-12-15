@@ -34,14 +34,14 @@ func TestConvertToIFE_RoundTrip(t *testing.T) {
 	if string(sl.Format()) != "ife" {
 		t.Errorf("format = %q, want ife", sl.Format())
 	}
-	if len(sl.Levels()) == 0 {
+	if len(sl.Default().Levels) == 0 {
 		t.Fatal("no levels")
 	}
 	// L0 reports the TRUE content extent (= source dims). wsireader ≥ v0.53.0
 	// reads IFE Level.Size from TILE_TABLE.x_extent/y_extent (which the writer sets
 	// to the native pixel dims), not the 256-padded tile-grid extent.
 	// CMU-1-Small-Region is 2220x2967.
-	if w, h := sl.Levels()[0].Size.W, sl.Levels()[0].Size.H; w != 2220 || h != 2967 {
+	if w, h := sl.Default().Levels[0].Size.W, sl.Default().Levels[0].Size.H; w != 2220 || h != 2967 {
 		t.Errorf("L0 = %dx%d, want 2220x2967 (true content extent)", w, h)
 	}
 }
@@ -94,8 +94,8 @@ func TestConvertToIFE_VerbatimByteIdentical(t *testing.T) {
 	}
 	defer ifeSlide.Close()
 
-	srcLevels := srcSlide.Levels()
-	ifeLevels := ifeSlide.Levels()
+	srcLevels := srcSlide.Default().Levels
+	ifeLevels := ifeSlide.Default().Levels
 	if len(ifeLevels) != len(srcLevels) {
 		t.Fatalf("level count: ife=%d src=%d", len(ifeLevels), len(srcLevels))
 	}
@@ -170,7 +170,7 @@ func TestConvertToIFE_RectCrop(t *testing.T) {
 	if string(sl.Format()) != "ife" {
 		t.Errorf("format = %q, want ife", sl.Format())
 	}
-	if w, h := sl.Levels()[0].Size.W, sl.Levels()[0].Size.H; w != 1024 || h != 1024 {
+	if w, h := sl.Default().Levels[0].Size.W, sl.Default().Levels[0].Size.H; w != 1024 || h != 1024 {
 		t.Errorf("cropped L0 = %dx%d, want 1024x1024", w, h)
 	}
 }

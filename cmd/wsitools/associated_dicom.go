@@ -23,7 +23,7 @@ import (
 // unavailable (nothing on disk).
 type rgbAssoc struct {
 	typ string
-	img *decoder.Image // PixelFormatRGB
+	img *decoder.Image // RGB8
 }
 
 func (a *rgbAssoc) Type() string      { return a.typ }
@@ -102,7 +102,7 @@ func imageToRGB(img image.Image) *decoder.Image {
 			i += 3
 		}
 	}
-	return &decoder.Image{Width: w, Height: h, Stride: w * 3, Format: decoder.PixelFormatRGB, Pix: pix}
+	return &decoder.Image{Width: w, Height: h, Stride: w * 3, Format: decoder.RGB8, Pix: pix}
 }
 
 // runAssociatedRemoveForDICOM removes the associated instance of the given type

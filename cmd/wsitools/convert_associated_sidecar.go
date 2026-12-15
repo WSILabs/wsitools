@@ -21,7 +21,7 @@ func writeAssociatedPNGs(src source.Source, emit func(typ string, pngBytes []byt
 		return nil
 	}
 	for _, a := range src.Associated() {
-		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 		if err != nil {
 			slog.Warn("skipping associated image (decode failed)", "type", a.Type(), "err", err)
 			continue

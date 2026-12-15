@@ -213,7 +213,7 @@ func isValidFactor(f int) bool {
 // of (W*H/factor^2) bytes for an RGB raster across all output levels at JPEG
 // compressed roughly 1/8 average → divide by 8. If that exceeds 2 GiB,
 // promote to BigTIFF.
-func predictBigTIFFNeeded(srcL0 *wsireader.Level, levels []*wsireader.Level, factor int) bool {
+func predictBigTIFFNeeded(srcL0 *wsireader.Level, levels []wsireader.Level, factor int) bool {
 	var total int64
 	for _, l := range levels {
 		w := int64(l.Size.W / factor)
@@ -244,7 +244,7 @@ func countTilesForLevel(w, h, outTile int) int {
 // fac+knobs select the tile encoder; pass jpegcodec.Factory{}+{"q":strconv.Itoa(quality)}
 // for the default JPEG path.
 func buildPyramid(ctx context.Context, src *wsireader.Slide, w *streamwriter.Writer, factor int, fac codec.EncoderFactory, knobs map[string]string, workers int, postL0Hook func() error) error {
-	srcL0 := src.Levels()[0]
+	srcL0 := &src.Default().Levels[0]
 	srcSize := wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H}
 	outL0 := wsireader.Size{W: srcSize.W / factor, H: srcSize.H / factor}
 	if outL0.W <= 0 || outL0.H <= 0 {
@@ -427,10 +427,10 @@ func halveRaster(raster []byte, w, h int) ([]byte, int, int, error) {
 		Width:  w,
 		Height: h,
 		Stride: w * 3,
-		Format: otdecoder.PixelFormatRGB,
+		Format: otdecoder.RGB8,
 		Pix:    raster,
 	}
-	dst := otdecoder.NewImageFormat(w/2, h/2, otdecoder.PixelFormatRGB)
+	dst := otdecoder.NewImageFormat(w/2, h/2, otdecoder.RGB8)
 	if err := otresample.ImageInto(src, dst, otresample.Box); err != nil {
 		return nil, 0, 0, err
 	}

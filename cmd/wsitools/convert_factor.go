@@ -684,7 +684,7 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 	if factor, err = resolveReduceFactor(factor, targetMag, md.Magnification); err != nil {
 		return err
 	}
-	srcL0 := slide.Levels()[0]
+	srcL0 := slide.Default().Levels[0]
 	outW, outH, err := reducedL0Size(srcL0.Size, factor)
 	if err != nil {
 		return err
@@ -729,7 +729,7 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 // fac+knobs select the tile encoder; pass jpegcodec.Factory{}+{"q":strconv.Itoa(quality)}
 // for the default JPEG path.
 func buildPyramidCOGWSI(ctx context.Context, src *wsireader.Slide, w *cogwsiwriter.Writer, factor int, fac codec.EncoderFactory, knobs map[string]string, workers int) error {
-	srcL0 := src.Levels()[0]
+	srcL0 := src.Default().Levels[0]
 	srcSize := wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H}
 	outL0 := wsireader.Size{W: srcSize.W / factor, H: srcSize.H / factor}
 	if outL0.W <= 0 || outL0.H <= 0 {

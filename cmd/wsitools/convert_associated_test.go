@@ -29,7 +29,7 @@ func decodeAssocMap(t *testing.T, path string) map[string][]byte {
 	defer s.Close()
 	out := make(map[string][]byte)
 	for _, a := range s.AssociatedImages() {
-		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 		if err != nil {
 			t.Logf("skip undecodable associated %q in %s: %v", a.Type(), path, err)
 			continue

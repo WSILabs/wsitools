@@ -47,11 +47,11 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 	name := filepath.Base(base)
 
 	// Source L0 dimensions; the output is reduced by --factor / --target-mag.
-	images := slide.Pyramids()
-	if len(images) == 0 || len(images[0].Levels) == 0 {
+	levels := slide.Default().Levels
+	if len(levels) == 0 {
 		return fmt.Errorf("slide has no pyramid levels")
 	}
-	l0 := images[0].Levels[0]
+	l0 := levels[0]
 	srcW, srcH := l0.Size.W, l0.Size.H
 	factor, err := resolveFactor(src, input, cvFactor, cvTargetMag)
 	if err != nil {

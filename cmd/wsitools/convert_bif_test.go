@@ -120,7 +120,7 @@ func TestConvertToBIFOpentileRoundTrip(t *testing.T) {
 			t.Fatalf("open %s: %v", p, err)
 		}
 		defer s.Close()
-		img, err := s.Levels()[0].ReadRegion(wsireader.Region{Size: size}, wsireader.WithFormat(decoder.PixelFormatRGB))
+		img, err := s.Default().Levels[0].ReadRegion(wsireader.Region{Size: size}, wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			t.Fatalf("read %s: %v", p, err)
 		}
@@ -134,7 +134,7 @@ func TestConvertToBIFOpentileRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	size := ss.Levels()[0].Size
+	size := ss.Default().Levels[0].Size
 	ss.Close()
 	if !bytes.Equal(region(src, size), region(out, size)) {
 		t.Errorf("wsireader read of the BIF's %v source region != source pixels", size)

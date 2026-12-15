@@ -73,7 +73,7 @@ func TestDownsample_CMU1SmallRegion(t *testing.T) {
 	// count. Verify the pyramid is octave-structured — each level is the
 	// previous level halved with ceiling rounding, ceil(n/2) == (n+1)/2 (the
 	// engine's octave math) — rather than matching the source's count.
-	outLevels := outTlr.Levels()
+	outLevels := outTlr.Default().Levels
 	if len(outLevels) < 1 {
 		t.Fatalf("output has no levels")
 	}
@@ -86,7 +86,7 @@ func TestDownsample_CMU1SmallRegion(t *testing.T) {
 		}
 	}
 
-	srcL0, outL0 := srcTlr.Levels()[0], outTlr.Levels()[0]
+	srcL0, outL0 := srcTlr.Default().Levels[0], outTlr.Default().Levels[0]
 	if outL0.Size.W != srcL0.Size.W/2 || outL0.Size.H != srcL0.Size.H/2 {
 		t.Errorf("L0 size: got %vx%v, want %vx%v", outL0.Size.W, outL0.Size.H, srcL0.Size.W/2, srcL0.Size.H/2)
 	}
@@ -151,7 +151,7 @@ func TestDownsample_SVSFixtures(t *testing.T) {
 			if string(tlr.Format()) != "svs" {
 				t.Errorf("format: got %q, want svs", tlr.Format())
 			}
-			if len(tlr.Levels()) == 0 {
+			if len(tlr.Default().Levels) == 0 {
 				t.Errorf("no levels in output")
 			}
 		})

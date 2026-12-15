@@ -35,7 +35,7 @@ func TestConvertDICOMReencodesExoticCodecWithJPEG(t *testing.T) {
 			if got := s.Format(); got != wsireader.FormatDICOM {
 				t.Errorf("output format = %v, want dicom", got)
 			}
-			if n := len(s.Levels()); n == 0 {
+			if n := len(s.Default().Levels); n == 0 {
 				t.Errorf("DICOM output has no pyramid levels")
 			}
 		})

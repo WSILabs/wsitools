@@ -143,7 +143,7 @@ func (l *rasterLevel) encodeAll() {
 // codec round-trip) — the level is already decoded pixels.
 func (l *rasterLevel) DecodedTile(x, y int) (*decoder.Image, error) {
 	rgb := downscale.ExtractTile(l.raster, l.w, l.h, x, y, l.tileSize)
-	return &decoder.Image{Width: l.tileSize, Height: l.tileSize, Stride: l.tileSize * 3, Format: decoder.PixelFormatRGB, Pix: rgb}, nil
+	return &decoder.Image{Width: l.tileSize, Height: l.tileSize, Stride: l.tileSize * 3, Format: decoder.RGB8, Pix: rgb}, nil
 }
 
 func (l *rasterLevel) TileInto(x, y int, dst []byte) (int, error) {
@@ -241,4 +241,3 @@ func WithLosslessL0(srcL0 source.Level, offX, offY, gridW, gridH, snapW, snapH i
 	}
 	return &derived{format: format, levels: levels, md: md, assoc: assoc}, nil
 }
-
