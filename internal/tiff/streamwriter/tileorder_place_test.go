@@ -55,7 +55,7 @@ func TestTileOrderPlacement(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer sl.Close()
-			lv := sl.Levels()[0]
+			lv := &sl.Default().Levels[0]
 			offs := map[[2]int]int64{}
 			for p, r := range lv.TileLocations(context.Background()) {
 				if r.Err != nil {

@@ -198,7 +198,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	// only right when the tiles don't overlap. A stitched source (a Ventana BIF)
 	// must be composited, i.e. re-encoded.
 	if lossless {
-		for _, l := range src.Levels() {
+		for _, l := range src.Default().Levels {
 			if l.Overlapping {
 				return fmt.Errorf("--lossless can't crop %s: its tiles overlap (a stitched scan, e.g. a Ventana BIF), "+
 					"so they can't be copied verbatim; drop --lossless to re-encode the crop", input)
@@ -206,7 +206,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		}
 	}
 
-	srcL0 := src.Levels()[0]
+	srcL0 := &src.Default().Levels[0]
 	baseW, baseH := srcL0.Size.W, srcL0.Size.H
 	if err := validateCropBounds(x, y, w, h, baseW, baseH); err != nil {
 		return err

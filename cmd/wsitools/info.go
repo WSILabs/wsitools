@@ -132,11 +132,11 @@ func runInfo(cmd *cobra.Command, args []string) error {
 	if !md.AcquisitionDateTime.IsZero() {
 		result.Metadata.DateTime = md.AcquisitionDateTime.Format(time.RFC3339)
 	}
-	slideLevels := slide.Levels()
+	slideLevels := slide.Default().Levels
 	for i, lvl := range src.Levels() {
 		order := ""
 		if i < len(slideLevels) {
-			order = measuredTileOrder(cmd.Context(), slideLevels[i])
+			order = measuredTileOrder(cmd.Context(), &slideLevels[i])
 		}
 		result.Levels = append(result.Levels, infoLevel{
 			Index:       lvl.Index(),

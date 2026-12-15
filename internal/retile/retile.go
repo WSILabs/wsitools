@@ -16,8 +16,8 @@ type Spec struct {
 	Slide     *wsireader.Slide
 	SrcRegion wsireader.Region // L0-coord source rect (full slide, or a crop)
 	OutL0     wsireader.Size   // output L0 dims (= Levels[0] dims)
-	Levels    []LevelSpec     // output pyramid, finest first (Levels[0] = OutL0 resolution)
-	Kernel    resample.Kernel // strip resample kernel (caller picks Nearest at identity, Box on downscale)
+	Levels    []LevelSpec      // output pyramid, finest first (Levels[0] = OutL0 resolution)
+	Kernel    resample.Kernel  // strip resample kernel (caller picks Nearest at identity, Box on downscale)
 	Encoder   TileEncoder
 	Sink      TileSink
 	Workers   int
@@ -91,7 +91,7 @@ func Run(ctx context.Context, spec Spec) error {
 		wsireader.WithStripKernel(spec.Kernel),
 		wsireader.WithStripWorkers(workers),
 	}
-	it := spec.Slide.Pyramid(0).ScaledStrips(spec.SrcRegion, spec.OutL0, spec.Levels[0].TileH, stripOpts...)
+	it := spec.Slide.Default().ScaledStrips(spec.SrcRegion, spec.OutL0, spec.Levels[0].TileH, stripOpts...)
 	defer it.Close()
 
 	var srcErr error
@@ -149,7 +149,7 @@ func Run(ctx context.Context, spec Spec) error {
 // a fresh *decoder.Image per Next() and top.feed processes it synchronously
 // before the next Next().
 func decoderImageToRGB(img *decoder.Image) *RGBImage {
-	if img.Format == decoder.PixelFormatRGB {
+	if img.Format == decoder.RGB8 {
 		return &RGBImage{Pix: img.Pix, Stride: img.Stride, W: img.Width, H: img.Height}
 	}
 	dst := newPooledRGB(img.Width, img.Height)

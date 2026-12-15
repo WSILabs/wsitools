@@ -96,7 +96,7 @@ func runExtract(cmd *cobra.Command, args []string) error {
 	}
 
 	// Decode → re-encode path (wsireader owns all codec/predictor handling).
-	di, err := match.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	di, err := match.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		return fmt.Errorf("decode associated %s: %w", extractType, err)
 	}

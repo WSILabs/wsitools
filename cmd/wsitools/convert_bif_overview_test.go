@@ -56,7 +56,7 @@ func TestBIFOverviewLabelInBand(t *testing.T) {
 			label = a
 		}
 	}
-	di, err := label.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	di, err := label.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestBIFOverviewCarriesBIFTissueMap(t *testing.T) {
 	if p.Size() != (image.Point{X: bifOverviewW, Y: bifOverviewH}) {
 		t.Skipf("fixture map is %v, not the DP 200 overview size", p.Size())
 	}
-	di, err := p.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	di, err := p.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		t.Fatal(err)
 	}

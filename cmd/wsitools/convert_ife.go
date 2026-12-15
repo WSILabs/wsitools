@@ -161,7 +161,7 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	if ferr != nil {
 		return 0, false, ferr
 	}
-	srcSize := slide.Levels()[0].Size
+	srcSize := slide.Default().Levels[0].Size
 
 	// Source region: the full L0, or the rect (in L0 coords).
 	rx, ry, rw, rh := 0, 0, srcSize.W, srcSize.H
@@ -514,7 +514,7 @@ func addIFEAssociated(w *ife.Writer, src source.Source, plan ifeEditPlan) {
 			blob, enc = b, ife.ImgEncAVIF
 		default:
 			// Decode (opentile owns codec/predictor) → re-encode lossless PNG.
-			di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+			di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 			if err != nil {
 				slog.Warn("skipping associated image (decode failed)", "type", a.Type(), "err", err)
 				continue

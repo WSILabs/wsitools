@@ -296,11 +296,11 @@ func TestSVSToDICOMPixelRoundTrip(t *testing.T) {
 			t.Fatalf("wsireader.OpenFile(%s): %v", path, err)
 		}
 		defer s.Close()
-		lv, err := s.Pyramid(0).Level(0)
+		lv, err := s.Default().Level(0)
 		if err != nil {
 			t.Fatalf("Level(0,0) %s: %v", path, err)
 		}
-		img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: w, H: h}}, wsireader.WithFormat(decoder.PixelFormatRGB))
+		img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: w, H: h}}, wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			t.Fatalf("ReadRegion(%s): %v", path, err)
 		}
@@ -371,11 +371,11 @@ func TestJP2KToDICOMPixelRoundTrip(t *testing.T) {
 			t.Fatalf("wsireader.OpenFile(%s): %v", path, err)
 		}
 		defer s.Close()
-		lv, err := s.Pyramid(0).Level(0)
+		lv, err := s.Default().Level(0)
 		if err != nil {
 			t.Fatalf("Level(0,0) %s: %v", path, err)
 		}
-		img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: w, H: h}}, wsireader.WithFormat(decoder.PixelFormatRGB))
+		img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: w, H: h}}, wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			t.Fatalf("ReadRegion(%s): %v", path, err)
 		}
@@ -437,7 +437,7 @@ func TestConvertDICOMLZWLabelTranscode(t *testing.T) {
 		src.Close()
 		t.Skip("label is tile-copyable; this test targets the decode→native path")
 	}
-	want, err := label.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	want, err := label.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		src.Close()
 		t.Fatalf("decode source label: %v", err)
@@ -479,7 +479,7 @@ func TestConvertDICOMLZWLabelTranscode(t *testing.T) {
 	if gotAssoc == nil {
 		t.Fatal("emitted pyramid has no label associated image")
 	}
-	got, err := gotAssoc.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	got, err := gotAssoc.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		t.Fatalf("decode emitted label: %v", err)
 	}
@@ -557,11 +557,11 @@ func TestHTJ2KToDICOMPixelRoundTrip(t *testing.T) {
 			t.Fatalf("wsireader.OpenFile(%s): %v", path, err)
 		}
 		defer s.Close()
-		lv, err := s.Pyramid(0).Level(0)
+		lv, err := s.Default().Level(0)
 		if err != nil {
 			t.Fatalf("Level(0,0) %s: %v", path, err)
 		}
-		img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: w, H: h}}, wsireader.WithFormat(decoder.PixelFormatRGB))
+		img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: wsireader.Size{W: w, H: h}}, wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			t.Fatalf("ReadRegion(%s): %v", path, err)
 		}

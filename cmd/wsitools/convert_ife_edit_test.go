@@ -7,7 +7,7 @@ import (
 )
 
 func TestEncodeAssocPNG(t *testing.T) {
-	di := &decoder.Image{Width: 8, Height: 6, Stride: 24, Format: decoder.PixelFormatRGB, Pix: make([]byte, 8*6*3)}
+	di := &decoder.Image{Width: 8, Height: 6, Stride: 24, Format: decoder.RGB8, Pix: make([]byte, 8*6*3)}
 	blob, w, h, err := encodeAssocPNG(di)
 	if err != nil {
 		t.Fatal(err)

@@ -62,7 +62,7 @@ func TestDICOMReadSmoke(t *testing.T) {
 			t.Fatalf("open cog-wsi output: %v", err)
 		}
 		defer s.Close()
-		if n := len(s.Levels()); n == 0 {
+		if n := len(s.Default().Levels); n == 0 {
 			t.Errorf("cog-wsi output has no pyramid levels")
 		}
 	})

@@ -16,7 +16,7 @@ func l0WidthAndCodec(t *testing.T, path string) (int, wsireader.Compression) {
 		t.Fatalf("wsireader.OpenFile(%s): %v", path, err)
 	}
 	defer s.Close()
-	lv := s.Levels()
+	lv := s.Default().Levels
 	if len(lv) == 0 {
 		t.Fatalf("no levels in %s", path)
 	}

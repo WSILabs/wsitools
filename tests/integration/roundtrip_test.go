@@ -259,7 +259,7 @@ const rtBandBytes = 64 << 20
 
 // rtBands calls fn for each horizontal band of L0 (tight RGB rows, in order).
 func rtBands(s *wsireader.Slide, fn func(y int, band []byte) error) error {
-	l0 := s.Levels()[0]
+	l0 := s.Default().Levels[0]
 	rows := rtBandBytes / (l0.Size.W * 3)
 	if th := l0.TileSize.H; th > 0 && rows > th {
 		rows -= rows % th // whole tile rows per band
@@ -270,7 +270,7 @@ func rtBands(s *wsireader.Slide, fn func(y int, band []byte) error) error {
 	for y := 0; y < l0.Size.H; y += rows {
 		h := min(rows, l0.Size.H-y)
 		img, err := l0.ReadRegion(wsireader.Region{Origin: wsireader.Point{Y: y}, Size: wsireader.Size{W: l0.Size.W, H: h}},
-			wsireader.WithFormat(decoder.PixelFormatRGB))
+			wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			return fmt.Errorf("decode L0 rows %d..%d: %w", y, y+h, err)
 		}
@@ -289,14 +289,14 @@ func rtDecodeSlide(t *testing.T, path string, report func(string, ...any)) rtSli
 		t.Fatalf("open %s: %v", path, err)
 	}
 	defer s.Close()
-	out := rtSlide{path: path, l0: s.Levels()[0].Size, assoc: map[string]rtImage{}}
+	out := rtSlide{path: path, l0: s.Default().Levels[0].Size, assoc: map[string]rtImage{}}
 	h := sha256.New()
 	if err := rtBands(s, func(_ int, band []byte) error { h.Write(band); return nil }); err != nil {
 		t.Fatalf("%s: %v", path, err)
 	}
 	out.l0Hash = hex.EncodeToString(h.Sum(nil))
 	for _, a := range s.AssociatedImages() {
-		ai, err := s.DecodeAssociated(a, wsireader.WithFormat(decoder.PixelFormatRGB))
+		ai, err := s.DecodeAssociated(a, wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			report("decode %s of %s: %v", a.Type(), path, err)
 			continue
@@ -320,13 +320,13 @@ func rtCompareL0(t *testing.T, srcPath, dstPath string) (same bool, psnr float64
 		t.Fatalf("open %s: %v", dstPath, err)
 	}
 	defer dst.Close()
-	dl0 := dst.Levels()[0]
+	dl0 := dst.Default().Levels[0]
 	var se float64
 	var n int64
 	err = rtBands(src, func(y int, a []byte) error {
 		h := len(a) / (dl0.Size.W * 3)
 		img, err := dl0.ReadRegion(wsireader.Region{Origin: wsireader.Point{Y: y}, Size: wsireader.Size{W: dl0.Size.W, H: h}},
-			wsireader.WithFormat(decoder.PixelFormatRGB))
+			wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			return fmt.Errorf("output: decode L0 rows %d..%d: %w", y, y+h, err)
 		}

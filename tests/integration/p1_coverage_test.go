@@ -41,7 +41,7 @@ func TestConvertJP2KOutputCodecSVSAndOMETIFF(t *testing.T) {
 				t.Fatalf("open %s: %v", out, err)
 			}
 			defer tlr.Close()
-			lv := tlr.Levels()
+			lv := tlr.Default().Levels
 			if len(lv) == 0 {
 				t.Fatalf("no levels")
 			}
@@ -71,7 +71,7 @@ func TestConvertIFEAVIFOutputCodec(t *testing.T) {
 		t.Fatalf("open %s: %v", out, err)
 	}
 	defer tlr.Close()
-	lv := tlr.Levels()
+	lv := tlr.Default().Levels
 	if len(lv) == 0 {
 		t.Fatalf("no levels")
 	}

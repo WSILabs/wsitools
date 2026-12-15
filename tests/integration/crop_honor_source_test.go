@@ -33,7 +33,7 @@ func TestCropPreservesSourceCodec(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer sl.Close()
-	if c := sl.Levels()[0].Compression; c != wsireader.CompressionJP2K {
+	if c := sl.Default().Levels[0].Compression; c != wsireader.CompressionJP2K {
 		t.Errorf("crop L0 compression = %v, want JP2K (source codec preserved)", c)
 	}
 }
@@ -55,7 +55,7 @@ func TestCropPreservesSourceLevelRatios(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer sl.Close()
-	lv := sl.Levels()
+	lv := sl.Default().Levels
 	// Source CMU-2 is 1x/4x/16x/32x; a 16000 crop → 16000/4000/1000/500.
 	wantW := []int{16000, 4000, 1000, 500}
 	if len(lv) != len(wantW) {
@@ -91,7 +91,7 @@ func TestCropLosslessUniformCodec(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer sl.Close()
-	lv := sl.Levels()
+	lv := sl.Default().Levels
 	if len(lv) < 2 {
 		t.Fatalf("expected a multi-level pyramid, got %d", len(lv))
 	}
@@ -136,7 +136,7 @@ func TestCropLosslessUniformChromaJP2K(t *testing.T) {
 		}
 		defer sl.Close()
 		var out []string
-		for i, l := range sl.Levels() {
+		for i, l := range sl.Default().Levels {
 			b, err := l.Tile(0, 0)
 			if err != nil {
 				t.Fatalf("level %d tile: %v", i, err)
@@ -180,7 +180,7 @@ func tileQuality(t *testing.T, path string) int {
 		t.Fatalf("open %s: %v", path, err)
 	}
 	defer sl.Close()
-	l0 := sl.Levels()[0]
+	l0 := sl.Default().Levels[0]
 	insp, ok := quality.For(l0.Compression)
 	if !ok {
 		t.Fatalf("no inspector for %v", l0.Compression)
@@ -238,7 +238,7 @@ func TestCropLosslessSubsamplingConsistent(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer sl.Close()
-	lv := sl.Levels()
+	lv := sl.Default().Levels
 	if len(lv) < 2 {
 		t.Fatalf("expected a multi-level pyramid, got %d level(s)", len(lv))
 	}

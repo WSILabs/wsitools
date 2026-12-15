@@ -50,15 +50,15 @@ func TestCropReadableWriterlessSource(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open %s crop: %v", target, err)
 		}
-		l0 := tlr.Levels()[0]
+		l0 := tlr.Default().Levels[0]
 		if l0.Size.W != 4096 || l0.Size.H != 4096 {
 			t.Errorf("%s crop L0 = %dx%d, want 4096x4096", target, l0.Size.W, l0.Size.H)
 		}
-		lv, err := tlr.Pyramid(0).Level(0)
+		lv, err := tlr.Default().Level(0)
 		if err != nil {
 			t.Fatalf("%s level0: %v", target, err)
 		}
-		p, err := lv.ReadRegion(region, wsireader.WithFormat(decoder.PixelFormatRGB))
+		p, err := lv.ReadRegion(region, wsireader.WithFormat(decoder.RGB8))
 		if err != nil {
 			t.Fatalf("%s ReadRegion: %v", target, err)
 		}

@@ -4,6 +4,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- **wsireader v0.81.0** (Slide → Pyramid → Plane → Level, wsireader#42 step
+  0). wsitools reads the default plane (pyramid 0, channel 0, the nominal
+  focal plane) wherever it used `Slide.Levels()` or `Pyramid(0)`, and
+  `region --image N` reads pyramid N's nominal plane. Output is unchanged:
+  wsireader returns the same bytes as v0.80.0 for every read.
+
 ## [0.33.0] - 2026-12-15
 
 ### Added

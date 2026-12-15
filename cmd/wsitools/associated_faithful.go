@@ -35,7 +35,7 @@ func faithfulCOGWSISpec(a source.AssociatedImage) (cogwsiwriter.AssociatedSpec, 
 			RowsPerStrip:    uint32(src.RowsPerStrip),
 		}, nil
 	}
-	di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		return cogwsiwriter.AssociatedSpec{}, fmt.Errorf("%w: %s decode: %v", errSkipAssociated, t, err)
 	}
@@ -63,7 +63,7 @@ func faithfulStrippedSpec(a source.AssociatedImage) (streamwriter.StrippedSpec, 
 			WSIImageType: t, NewSubfileType: 1,
 		}, nil
 	}
-	di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		return streamwriter.StrippedSpec{}, fmt.Errorf("%w: %s decode: %v", errSkipAssociated, t, err)
 	}
@@ -96,7 +96,7 @@ func faithfulCOGWSISpecOT(a wsireader.AssociatedImage) (cogwsiwriter.AssociatedS
 			RowsPerStrip:    uint32(src.RowsPerStrip),
 		}, nil
 	}
-	di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		return cogwsiwriter.AssociatedSpec{}, fmt.Errorf("%w: %s decode: %v", errSkipAssociated, t, err)
 	}
@@ -124,7 +124,7 @@ func faithfulStrippedSpecOT(a wsireader.AssociatedImage) (streamwriter.StrippedS
 			BitsPerSample: []uint16{8, 8, 8}, WSIImageType: t, NewSubfileType: 1,
 		}, nil
 	}
-	di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+	di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 	if err != nil {
 		return streamwriter.StrippedSpec{}, fmt.Errorf("%w: %s decode: %v", errSkipAssociated, t, err)
 	}

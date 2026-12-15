@@ -109,8 +109,8 @@ func thumbDims(srcW, srcH, longSide int) (int, int) {
 // and its dimensions. Writer-agnostic.
 func renderCropThumbnail(l0 []byte, l0W, l0H, quality int) (jpegBytes []byte, tw, th int, err error) {
 	tw, th = thumbDims(l0W, l0H, thumbLongSide)
-	src := &otdecoder.Image{Width: l0W, Height: l0H, Stride: l0W * 3, Format: otdecoder.PixelFormatRGB, Pix: l0}
-	dst := otdecoder.NewImageFormat(tw, th, otdecoder.PixelFormatRGB)
+	src := &otdecoder.Image{Width: l0W, Height: l0H, Stride: l0W * 3, Format: otdecoder.RGB8, Pix: l0}
+	dst := otdecoder.NewImageFormat(tw, th, otdecoder.RGB8)
 	if err = otresample.ImageInto(src, dst, otresample.Box); err != nil {
 		return nil, 0, 0, fmt.Errorf("thumbnail downscale: %w", err)
 	}
@@ -153,7 +153,7 @@ func encodeThumbnailJPEG(rgb []byte, tw, th, quality int) ([]byte, error) {
 // streaming (engine) crop path, which holds no decoded raster.
 func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, quality int) (jpegBytes []byte, tw, th int, err error) {
 	tw, th = thumbDims(ew, eh, thumbLongSide)
-	it := slide.Pyramid(0).ScaledStrips(rect, wsireader.Size{W: tw, H: th}, th, wsireader.WithStripKernel(otresample.Box))
+	it := slide.Default().ScaledStrips(rect, wsireader.Size{W: tw, H: th}, th, wsireader.WithStripKernel(otresample.Box))
 	defer it.Close()
 	rgb := make([]byte, tw*th*3)
 	filled := 0
@@ -166,7 +166,7 @@ func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, 
 			return nil, 0, 0, fmt.Errorf("thumbnail region read: %w", nerr)
 		}
 		bpp := 3
-		if img.Format == otdecoder.PixelFormatRGBA {
+		if img.Format == otdecoder.RGBA8 {
 			bpp = 4
 		}
 		rows := img.Height

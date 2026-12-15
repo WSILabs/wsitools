@@ -50,7 +50,7 @@ func TestAssociatedMultiStripPredictorJPEGTables(t *testing.T) {
 		if !ok {
 			t.Fatal("no faithful source for label")
 		}
-		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,7 +135,7 @@ func TestAssociatedMultiStripPredictorJPEGTables(t *testing.T) {
 		if a.Type() != "label" {
 			continue
 		}
-		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 		if err != nil {
 			t.Fatalf("decode emitted label: %v", err)
 		}

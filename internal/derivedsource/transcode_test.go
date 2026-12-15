@@ -35,7 +35,7 @@ func (l *solidLevel) DecodedTile(x, y int) (*decoder.Image, error) {
 	for i := range pix {
 		pix[i] = l.val
 	}
-	return &decoder.Image{Width: l.tile.X, Height: l.tile.Y, Stride: l.tile.X * 3, Format: decoder.PixelFormatRGB, Pix: pix}, nil
+	return &decoder.Image{Width: l.tile.X, Height: l.tile.Y, Stride: l.tile.X * 3, Format: decoder.RGB8, Pix: pix}, nil
 }
 
 func TestTranscodeLevel_TileIntoEncodesDecodableJPEG(t *testing.T) {

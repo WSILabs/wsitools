@@ -26,7 +26,7 @@ func TestResolveAssocOutput_DICOMDir(t *testing.T) {
 }
 
 func TestRGBAssoc_ImplementsInterface(t *testing.T) {
-	img := &decoder.Image{Width: 4, Height: 3, Stride: 12, Format: decoder.PixelFormatRGB, Pix: make([]byte, 36)}
+	img := &decoder.Image{Width: 4, Height: 3, Stride: 12, Format: decoder.RGB8, Pix: make([]byte, 36)}
 	var a source.AssociatedImage = &rgbAssoc{typ: "label", img: img}
 	if a.Type() != "label" {
 		t.Errorf("Type = %q", a.Type())

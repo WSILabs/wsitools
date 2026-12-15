@@ -140,7 +140,7 @@ func TestWritePyramidProbability(t *testing.T) {
 			got.Close()
 			t.Fatal("no probability associated image")
 		}
-		di, err := pa.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+		di, err := pa.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 		got.Close()
 		if err != nil {
 			t.Fatalf("decode probability: %v", err)

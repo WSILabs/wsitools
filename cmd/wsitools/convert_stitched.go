@@ -32,7 +32,7 @@ func sourceIsOverlapping(src source.Source) bool {
 // box-2× derive a floored octave pyramid, re-encode, feed the cogwsiSink, then
 // copy associated images via writeCOGWSIAssociated.
 func convertStitchedCOGWSI(ctx context.Context, slide *wsireader.Slide, src source.Source, w *cogwsiwriter.Writer, plan assocEditPlan, workers int, knobs map[string]string, codecName string) error {
-	l0 := slide.Pyramid(0).Levels[0]
+	l0 := slide.Default().Levels[0]
 	outL0 := wsireader.Size{W: l0.Size.W, H: l0.Size.H}
 	tile := resolveTileSize(l0.TileSize.W, cvTileSize)
 	levels := octaveLevelSpecsFor(outL0, tile)
@@ -95,7 +95,7 @@ func convertStitchedCOGWSI(ctx context.Context, slide *wsireader.Slide, src sour
 // transcodeOctaveLevels (finest-first); only non-Intermediate levels are emitted
 // (their Index is the contiguous emit position the engine sinks by).
 func convertTranscodeCOGWSI(ctx context.Context, slide *wsireader.Slide, src source.Source, w *cogwsiwriter.Writer, plan assocEditPlan, workers int, codecName string, knobs map[string]string, levels []retile.LevelSpec) error {
-	l0 := slide.Pyramid(0).Levels[0]
+	l0 := slide.Default().Levels[0]
 
 	// Honor --tile-size on emitted levels (intermediate levels keep their internal
 	// box-reduction geometry). No-op when cvTileSize == 0 (source tiling preserved).
@@ -177,7 +177,7 @@ func convertTranscodeCOGWSI(ctx context.Context, slide *wsireader.Slide, src sou
 // lands at IFD 1 (streamwriter emits IFDs in call order), exactly as
 // transcodePyramid does.
 func convertStitchedTIFF(ctx context.Context, slide *wsireader.Slide, src source.Source, w *streamwriter.Writer, container, srcImageDesc string, plan omeEditPlan, omeSynthetic bool, workers int, fac codec.EncoderFactory, knobs map[string]string) error {
-	l0 := slide.Pyramid(0).Levels[0]
+	l0 := slide.Default().Levels[0]
 	outL0 := wsireader.Size{W: l0.Size.W, H: l0.Size.H}
 	tile := resolveTileSize(l0.TileSize.W, cvTileSize)
 	levels := octaveLevelSpecsFor(outL0, tile)
@@ -271,7 +271,7 @@ func encoderIsLossless(enc codec.Encoder) bool {
 // from transcodeOctaveLevels (finest-first); emitted levels carry contiguous
 // Index 0..M-1 + their source tile size.
 func convertTranscodeTIFF(ctx context.Context, slide *wsireader.Slide, src source.Source, w *streamwriter.Writer, container, srcImageDesc string, plan omeEditPlan, omeSynthetic bool, workers int, fac codec.EncoderFactory, knobs map[string]string, levels []retile.LevelSpec) error {
-	l0 := slide.Pyramid(0).Levels[0]
+	l0 := slide.Default().Levels[0]
 
 	// Honor --tile-size: the engine (retile.Run) reads the source via ScaledStrips
 	// and re-tiles to whatever the level specs declare, so overriding the per-level
@@ -364,7 +364,7 @@ func convertTranscodeTIFF(ctx context.Context, slide *wsireader.Slide, src sourc
 
 // srcLevelDimsFromSlide extracts srcLevelDims from the opentile slide levels.
 func srcLevelDimsFromSlide(slide *wsireader.Slide) []srcLevelDims {
-	lv := slide.Pyramid(0).Levels
+	lv := slide.Default().Levels
 	out := make([]srcLevelDims, len(lv))
 	for i, l := range lv {
 		out[i] = srcLevelDims{W: l.Size.W, H: l.Size.H, TileW: l.TileSize.W, TileH: l.TileSize.H}

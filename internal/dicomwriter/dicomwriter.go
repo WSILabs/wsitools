@@ -203,7 +203,7 @@ func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, s
 		}
 	} else {
 		// Decode (opentile owns codec/predictor) → store uncompressed native RGB.
-		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.PixelFormatRGB})
+		di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})
 		if err != nil {
 			return fmt.Errorf("%w: %s decode: %v", errSkipAssociated, a.Type(), err)
 		}
