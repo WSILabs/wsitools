@@ -3,8 +3,8 @@ package cogwsiwriter
 import (
 	"fmt"
 
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/tiff"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // BigTIFFMode controls classic vs BigTIFF selection.

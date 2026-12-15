@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 func TestCOGWSIWriterRejectsUnsupportedOrder(t *testing.T) {

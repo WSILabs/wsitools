@@ -14,13 +14,13 @@ import (
 	"github.com/wsilabs/wsireader/decoder"
 	_ "github.com/wsilabs/wsireader/formats/all"
 	resample "github.com/wsilabs/wsireader/resample"
+	"github.com/wsilabs/wsireader/tileorder"
 
 	"github.com/wsilabs/wsitools/internal/codec"
 	pngcodec "github.com/wsilabs/wsitools/internal/codec/png"
 	"github.com/wsilabs/wsitools/internal/ife"
 	"github.com/wsilabs/wsitools/internal/retile"
 	"github.com/wsilabs/wsitools/internal/source"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // ifeSink adapts ife.Writer to retile.TileSink. The engine emits (level,col,row)

@@ -6,7 +6,7 @@ import (
 	"math"
 	"os"
 
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
+	"github.com/wsilabs/wsireader/tileorder"
 )
 
 // Options configures a Writer at Create time.

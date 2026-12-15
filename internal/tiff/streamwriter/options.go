@@ -3,8 +3,8 @@ package streamwriter
 import (
 	"time"
 
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/tiff"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // Options configures a new Writer.

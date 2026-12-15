@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // baseRebuildOpts builds the streamwriter.Options shared by the TIFF-family

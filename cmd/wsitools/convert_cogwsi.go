@@ -11,10 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/tileorder"
 
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {

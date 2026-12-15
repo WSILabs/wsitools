@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/tiff"
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
 )
 
 // LevelSpec describes one pyramid level. Compressed tiles are streamed

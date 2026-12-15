@@ -10,8 +10,7 @@ import (
 	"testing"
 
 	"github.com/wsilabs/wsireader"
-
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
+	"github.com/wsilabs/wsireader/tileorder"
 )
 
 // TestIFETileOrder (wsitools#85): --tile-order hilbert|morton for IFE output.

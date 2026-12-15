@@ -3,7 +3,7 @@ package streamwriter
 import (
 	"testing"
 
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
+	"github.com/wsilabs/wsireader/tileorder"
 )
 
 func TestAcceptsOrderPermissive(t *testing.T) {

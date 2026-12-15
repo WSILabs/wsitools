@@ -97,8 +97,8 @@ func init() {
 	downsampleCmd.Flags().IntVar(&dsWorkers, "workers", runtime.NumCPU(), "worker goroutines")
 	downsampleCmd.Flags().BoolVarP(&dsForce, "force", "f", false, "overwrite output if it exists")
 	downsampleCmd.Flags().StringVar(&dsTileOrder, "tile-order", "row-major",
-		"Tile emission order within each level (row-major|hilbert|morton). "+
-			"COG-WSI / TIFF / OME-TIFF / IFE accept all three; SVS, DICOM, BIF, DZI "+
+		"Tile emission order within each level (row-major|column-major|hilbert|morton). "+
+			"COG-WSI / TIFF / OME-TIFF / IFE accept all of them; SVS, DICOM, BIF, DZI "+
 			"and SZI accept row-major only.")
 	_ = downsampleCmd.MarkFlagRequired("output")
 	rootCmd.AddCommand(downsampleCmd)

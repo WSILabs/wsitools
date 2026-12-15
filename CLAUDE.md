@@ -54,8 +54,11 @@ external names as they are (e.g. a `LICENCE` filename glob).
   `convert --codec`). `crop`/`downsample`/`convert --factor` for the TIFF
   family live in `cmd/wsitools` (crop.go/crop_formats.go, downsample.go,
   convert_factor.go).
-- Tile-ordering strategies (row-major / hilbert / morton) =
-  `internal/tiff/tileorder`, used by the COG-WSI writer's finalize pass.
+- Tile-ordering strategies (row-major / column-major / hilbert / morton) =
+  wsireader's `tileorder` package (moved there from `internal/tiff/tileorder`
+  in wsireader v0.79.0, wsitools#86), shared by the reader's
+  `Level.TileOrder` measurement and our writers (COG-WSI, TIFF/OME-TIFF
+  streamwriter, IFE).
 - DZI/SZI writers = `internal/dzi`, `internal/szi`. `convert --to dzi|szi`
   uses a single-pass pyramid-descent generator (see `cmd/wsitools/convert_dzi_descent.go`)
   with parallel libjpeg-turbo encoders; ~150× faster than the v0.16 naive path.

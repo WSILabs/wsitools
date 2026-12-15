@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
+	"github.com/wsilabs/wsireader/tileorder"
 )
 
 // strategyGrids is a pyramid with non-power-of-two grids (the case hilbert and

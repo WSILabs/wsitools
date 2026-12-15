@@ -5,7 +5,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
+	"github.com/wsilabs/wsireader/tileorder"
 )
 
 // reorderBuffer reorders out-of-order tile submissions from N concurrent

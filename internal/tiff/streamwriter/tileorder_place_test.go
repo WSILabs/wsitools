@@ -8,8 +8,7 @@ import (
 
 	"github.com/wsilabs/wsireader"
 	_ "github.com/wsilabs/wsireader/formats/all"
-
-	"github.com/wsilabs/wsitools/internal/tiff/tileorder"
+	"github.com/wsilabs/wsireader/tileorder"
 )
 
 // TestTileOrderPlacement (wsitools#84): with a reordering strategy, each tile
