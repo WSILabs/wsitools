@@ -106,6 +106,7 @@ type cropEmitParams struct {
 	factor       int
 	outW, outH   int
 	lossless     bool
+	standaloneL0 bool // lossless into another format: copy standalone tiles (see losslessL0Framing)
 	stx0, sty0   int
 	outTilesX    int
 	outTilesY    int
@@ -175,7 +176,7 @@ func cropToTIFF(p cropEmitParams) error {
 		}
 	}()
 	if p.lossless {
-		if err := writeLosslessL0(w, p.srcL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
+		if err := writeLosslessL0(w, p.srcL0, p.standaloneL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
 			return fmt.Errorf("write lossless L0: %w", err)
 		}
 		if p.nLevels > 1 {
@@ -308,7 +309,7 @@ func cropToSVS(p cropEmitParams) error {
 
 	if p.lossless {
 		// L0: verbatim source-tile-block copy (byte-identical full-res data).
-		if err := writeLosslessL0(wtr, p.srcL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
+		if err := writeLosslessL0(wtr, p.srcL0, p.standaloneL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
 			return fmt.Errorf("write lossless L0: %w", err)
 		}
 		// Thumbnail between L0 and L1 (SVS positional interleave).
@@ -413,7 +414,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 		}
 	}()
 	if p.lossless {
-		if err := writeLosslessL0(w, p.srcL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
+		if err := writeLosslessL0(w, p.srcL0, p.standaloneL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
 			return fmt.Errorf("write lossless L0: %w", err)
 		}
 		if p.nLevels > 1 {
@@ -509,7 +510,7 @@ func cropToCOGWSI(p cropEmitParams) error {
 	}()
 
 	if p.lossless {
-		if err := writeLosslessL0COGWSI(w, p.srcL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
+		if err := writeLosslessL0COGWSI(w, p.srcL0, p.standaloneL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
 			aborted = true
 			return fmt.Errorf("write lossless L0: %w", err)
 		}

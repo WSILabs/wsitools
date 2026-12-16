@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"github.com/wsilabs/wsireader"
+	codec "github.com/wsilabs/wsitools/internal/codec"
+	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
@@ -51,10 +53,15 @@ func levelPhotometric(l *wsireader.Level) uint16 {
 // (see snapRectToTiles) so output tile (ox,oy) maps 1:1 onto source tile
 // (stx0+ox, sty0+oy). outW/outH are the snapped L0 dims.
 //
+// That is for a crop into the source's own format. Into another format
+// (standalone), it copies standalone tiles with no tag 347 instead; see
+// losslessL0Framing.
+//
 // It mirrors encodeAndWriteLevel's concurrent NextReady drain (so non-row-major
 // --tile-order still works and the reorder buffer never deadlocks on large
 // grids), but the per-tile work is a raw byte copy instead of an encode.
-func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, stx0, sty0, outTilesX, outTilesY, outW, outH int) error {
+func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, standalone bool, stx0, sty0, outTilesX, outTilesY, outW, outH int) error {
+	fr := newLosslessL0Framing(srcL0, standalone)
 	lh, err := w.AddLevel(streamwriter.LevelSpec{
 		ImageWidth:      uint32(outW),
 		ImageHeight:     uint32(outH),
@@ -62,10 +69,10 @@ func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, stx0, sty0,
 		TileHeight:      uint32(srcL0.TileSize.H),
 		Compression:     wsireader.CompressionToTIFFTag(srcL0.Compression),
 		Predictor:       uint16(max(srcL0.Predictor, 0)), // verbatim differenced rows keep tag 317
-		Photometric:     levelPhotometric(srcL0),         // match source (verbatim copy must not relabel)
+		Photometric:     fr.photometric,                  // the source's, or the standalone tiles' (see losslessL0Framing)
 		SamplesPerPixel: 3,                               // SVS L0 is always 3×8-bit
 		BitsPerSample:   []uint16{8, 8, 8},
-		JPEGTables:      levelJPEGTables(srcL0), // raw tag-347 (NOT TilePrefix; see above)
+		JPEGTables:      fr.tables, // the source's raw tag 347 (NOT TilePrefix; see above), or none
 		NewSubfileType:  0,
 		WSIImageType:    tiff.WSIImageTypePyramid,
 	})
@@ -98,7 +105,7 @@ func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, stx0, sty0,
 	// holds the slice for the deferred (concurrent) write.
 	bar := newTileProgress("copying", int64(outTilesX)*int64(outTilesY))
 	defer bar.Wait()
-	scratch := make([]byte, srcL0.TileBodyMaxSize())
+	scratch := make([]byte, fr.maxSize)
 	var submitErr error
 	// Read in the level's output order, so the reorder buffer never holds or
 	// spills a tile (wsitools#86).
@@ -106,7 +113,7 @@ func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, stx0, sty0,
 	for i := 0; i < outTilesX*outTilesY; i++ {
 		x, y := order.IndexToXY(uint32(i), uint32(outTilesX), uint32(outTilesY))
 		ox, oy := int(x), int(y)
-		n, err := srcL0.TileBodyInto(stx0+ox, sty0+oy, scratch)
+		n, err := fr.read(stx0+ox, sty0+oy, scratch)
 		if err != nil {
 			submitErr = fmt.Errorf("read source tile body (%d,%d): %w", stx0+ox, sty0+oy, err)
 			break
@@ -133,7 +140,8 @@ func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, stx0, sty0,
 // TileBodyInto + raw tag-347 tables + source photometric — same recipe as
 // writeLosslessL0). The cogwsiwriter spools every tile, so there is no
 // concurrent drain (mirrors encodeAndWriteLevelCOGWSI).
-func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stx0, sty0, outTilesX, outTilesY, outW, outH int) error {
+func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, standalone bool, stx0, sty0, outTilesX, outTilesY, outW, outH int) error {
+	fr := newLosslessL0Framing(srcL0, standalone)
 	h, err := w.AddLevel(cogwsiwriter.LevelSpec{
 		ImageWidth:      uint32(outW),
 		ImageHeight:     uint32(outH),
@@ -141,10 +149,10 @@ func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stx0,
 		TileHeight:      uint32(srcL0.TileSize.H),
 		Compression:     wsireader.CompressionToTIFFTag(srcL0.Compression),
 		Predictor:       uint16(max(srcL0.Predictor, 0)), // verbatim differenced rows keep tag 317
-		Photometric:     levelPhotometric(srcL0),
+		Photometric:     fr.photometric,
 		SamplesPerPixel: 3,
 		BitsPerSample:   []uint16{8, 8, 8},
-		JPEGTables:      levelJPEGTables(srcL0),
+		JPEGTables:      fr.tables,
 		IsL0:            true,
 	})
 	if err != nil {
@@ -152,14 +160,14 @@ func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stx0,
 	}
 	bar := newTileProgress("copying", int64(outTilesX)*int64(outTilesY))
 	defer bar.Wait()
-	scratch := make([]byte, srcL0.TileBodyMaxSize())
+	scratch := make([]byte, fr.maxSize)
 	// Read in the file's tile order, so the finalize reads the spool back
 	// sequentially (wsitools#86).
 	order := w.Order()
 	for i := 0; i < outTilesX*outTilesY; i++ {
 		x, y := order.IndexToXY(uint32(i), uint32(outTilesX), uint32(outTilesY))
 		ox, oy := int(x), int(y)
-		n, err := srcL0.TileBodyInto(stx0+ox, sty0+oy, scratch)
+		n, err := fr.read(stx0+ox, sty0+oy, scratch)
 		if err != nil {
 			return fmt.Errorf("read source tile body (%d,%d): %w", stx0+ox, sty0+oy, err)
 		}
@@ -171,4 +179,101 @@ func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stx0,
 		bar.Increment()
 	}
 	return nil
+}
+
+// checkLosslessTarget refuses, before any pixel is read, a lossless crop whose
+// target can't carry the source's level-0 tiles verbatim (wsitools#80):
+//   - svs/tiff/ome-tiff/cog-wsi: the source codec must be one the target
+//     tile-copies (targetAcceptsCodec);
+//   - dicom: JPEG or JPEG 2000 frames;
+//   - bif: JPEG tiles;
+//   - ife: 256px JPEG or AVIF tiles (writeIFE checks the rest).
+//
+// A --tile-size other than the source's is refused too: level 0 keeps the
+// source's tiles.
+func checkLosslessTarget(target string, srcL0 *wsireader.Level) error {
+	if cvTileSize > 0 && cvTileSize != srcL0.TileSize.W {
+		return fmt.Errorf("--lossless keeps the source's %dx%d level-0 tiles; drop --tile-size %d",
+			srcL0.TileSize.W, srcL0.TileSize.H, cvTileSize)
+	}
+	comp := source.CompressionOf(srcL0.Compression)
+	refuse := func(want string) error {
+		return fmt.Errorf("--lossless to %s copies the source's level-0 tiles, but %s can't carry %s tiles (%s); drop --lossless to re-encode",
+			target, target, comp, want)
+	}
+	switch target {
+	case "svs", "tiff", "ome-tiff", "cog-wsi":
+		if !targetAcceptsCodec(target, comp) {
+			if target == "svs" {
+				return refuse("svs holds JPEG, JPEG 2000 or LZW")
+			}
+			return refuse("not a TIFF tile codec")
+		}
+	case "dicom":
+		if comp != source.CompressionJPEG && comp != source.CompressionJPEG2000 {
+			return refuse("DICOM needs JPEG or JPEG 2000 frames")
+		}
+	case "bif":
+		if comp != source.CompressionJPEG {
+			return refuse("BIF is a JPEG container")
+		}
+	case "ife":
+		if comp != source.CompressionJPEG && comp != source.CompressionAVIF {
+			return refuse("IFE holds JPEG or AVIF tiles")
+		}
+		if srcL0.TileSize.W != 256 || srcL0.TileSize.H != 256 {
+			return fmt.Errorf("--lossless to ife: the source's %dx%d tiles can't be copied into IFE's 256px tiles; drop --lossless to re-encode",
+				srcL0.TileSize.W, srcL0.TileSize.H)
+		}
+	}
+	return nil
+}
+
+// losslessL0Framing is how a lossless crop stores the level-0 tiles it copies.
+//
+//   - Into the source's own format: the stored tile bodies plus the source's
+//     JPEGTables and photometric, so the tiles are byte-identical to the
+//     source file's.
+//   - Into another format (wsitools#80): standalone tiles as wsireader
+//     assembles them (tables, and any APP14 marker, spliced in), tagged with
+//     the photometric their framing implies: the recipe of convert's
+//     tile-copy (writeTIFFTileCopy). The source's tables and photometric only
+//     mean what they say in its own format: an Aperio JPEG is RGB, not YCbCr,
+//     because the SVS reader adds an APP14 marker that the stored bodies lack.
+type losslessL0Framing struct {
+	photometric uint16
+	tables      []byte
+	maxSize     int
+	read        func(tx, ty int, dst []byte) (int, error)
+}
+
+func newLosslessL0Framing(srcL0 *wsireader.Level, standalone bool) losslessL0Framing {
+	if !standalone {
+		return losslessL0Framing{
+			photometric: levelPhotometric(srcL0),
+			tables:      levelJPEGTables(srcL0),
+			maxSize:     srcL0.TileBodyMaxSize(),
+			read:        srcL0.TileBodyInto,
+		}
+	}
+	f := losslessL0Framing{
+		photometric: levelPhotometric(srcL0),
+		maxSize:     srcL0.TileMaxSize(),
+		read:        srcL0.TileInto,
+	}
+	if srcL0.Compression == wsireader.CompressionJPEG {
+		f.photometric = uint16(codec.PhotometricRGB)
+		probe := make([]byte, f.maxSize)
+		if n, err := srcL0.TileInto(0, 0, probe); err == nil {
+			f.photometric = jpegTilePhotometric(probe[:n])
+		}
+	}
+	return f
+}
+
+// keepsSourceFormat reports whether a crop into target writes the source's
+// own format, as crop does by default.
+func keepsSourceFormat(src *wsireader.Slide, target string) bool {
+	t, ok := downsampleTargetForFormat(string(src.Format()))
+	return ok && t == target
 }
