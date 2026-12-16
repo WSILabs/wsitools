@@ -104,7 +104,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("stat %s: %w", path, err)
 	}
 
-	src, slide, err := source.OpenWithSlide(path)
+	src, slide, err := source.OpenAnyWithSlide(path)
 	if err != nil {
 		return err
 	}

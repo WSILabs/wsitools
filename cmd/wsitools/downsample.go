@@ -39,6 +39,7 @@ import (
 	"github.com/wsilabs/wsitools/internal/downscale"
 	"github.com/wsilabs/wsitools/internal/pipeline"
 	"github.com/wsilabs/wsitools/internal/retile"
+	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
 )
@@ -125,6 +126,10 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 	// Probe source format to determine output target.
 	src, err := wsireader.OpenFile(input)
 	if err != nil {
+		return fmt.Errorf("open source: %w", err)
+	}
+	if err := source.CheckBrightfield(src); err != nil {
+		_ = src.Close()
 		return fmt.Errorf("open source: %w", err)
 	}
 	srcFormat := string(src.Format())

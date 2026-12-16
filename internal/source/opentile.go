@@ -27,9 +27,21 @@ func Open(path string) (Source, error) {
 // opentile slide. Callers needing *wsireader.Level (raster materialization in the
 // downsample/crop DICOM emitters) use the slide; everything else uses the
 // Source. Applies the same DICOM-dir ambiguity guard and zero-geometry check as
-// the original Open.
+// the original Open, and refuses a slide that isn't RGB brightfield
+// (CheckBrightfield).
 // Close the returned Source (not the slide directly); Source.Close closes the underlying slide.
 func OpenWithSlide(path string) (Source, *wsireader.Slide, error) {
+	return openWithSlide(path, false)
+}
+
+// OpenAnyWithSlide is OpenWithSlide without the CheckBrightfield refusal, for
+// read-only commands (info) that report on a slide without reading its pixels
+// as RGB.
+func OpenAnyWithSlide(path string) (Source, *wsireader.Slide, error) {
+	return openWithSlide(path, true)
+}
+
+func openWithSlide(path string, anyPixels bool) (Source, *wsireader.Slide, error) {
 	// Safe-by-default: a directory holding >1 distinct WSM series is ambiguous;
 	// refuse rather than silently opening the dominant one. A single .dcm is
 	// never ambiguous, so only check dirs.
@@ -53,6 +65,12 @@ func OpenWithSlide(path string) (Source, *wsireader.Slide, error) {
 		if lvl0.TileSize.W == 0 || lvl0.TileSize.H == 0 {
 			t.Close()
 			return nil, nil, fmt.Errorf("%w: %s reports zero tile geometry on level 0", ErrUnsupportedFormat, t.Format())
+		}
+	}
+	if !anyPixels {
+		if err := CheckBrightfield(t); err != nil {
+			t.Close()
+			return nil, nil, err
 		}
 	}
 	return FromSlide(t, path), t, nil
