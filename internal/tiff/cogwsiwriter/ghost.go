@@ -3,7 +3,10 @@ package cogwsiwriter
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/wsilabs/wsireader/tileorder"
@@ -99,4 +102,40 @@ func ParseGhost(b []byte) (Ghost, error) {
 		return g, fmt.Errorf("ghost area missing COG_WSI_VERSION")
 	}
 	return g, nil
+}
+
+// ReadGhostFile reads and parses the ghost area of the COG-WSI file at path.
+// It sits right after the TIFF header: at byte 8 in classic TIFF, 16 in
+// BigTIFF.
+func ReadGhostFile(path string) (Ghost, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Ghost{}, err
+	}
+	defer f.Close()
+	head := make([]byte, 4096)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return Ghost{}, err
+	}
+	head = head[:n]
+	if n < 16 {
+		return Ghost{}, fmt.Errorf("%s: too short for a TIFF header", path)
+	}
+	off := 8
+	if (head[0] == 'I' && head[2] == 43) || (head[0] == 'M' && head[3] == 43) {
+		off = 16 // BigTIFF
+	}
+	g := head[off:]
+	if !bytes.HasPrefix(g, []byte("GDAL_STRUCTURAL_METADATA_SIZE=")) {
+		return Ghost{}, fmt.Errorf("%s: no ghost area at byte %d", path, off)
+	}
+	return ParseGhost(g)
+}
+
+// OrderForBlockOrder is the tile order a BLOCK_ORDER value names
+// ("HILBERT" → tileorder.HilbertCurve): the inverse of blockOrderName. It
+// errors on a value wsireader's tileorder package doesn't know.
+func OrderForBlockOrder(v string) (tileorder.OrderStrategy, error) {
+	return tileorder.ByName(strings.ToLower(strings.ReplaceAll(v, "_", "-")))
 }

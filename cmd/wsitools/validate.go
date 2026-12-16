@@ -177,12 +177,15 @@ func init() {
 // "codec not registered … tag N") — and ("", false) when the tile decodes. One
 // small tile is cheap and is the definitive "readable by this tool" signal. (#43)
 func probeUndecodableL0(path string) (string, bool) {
-	src, err := source.Open(path)
+	// OpenAnyWithSlide, and a decode in the plane's native format: a
+	// fluorescence slide (gray channels) is valid even though wsitools'
+	// writers refuse it.
+	src, slide, err := source.OpenAnyWithSlide(path)
 	if err != nil {
 		return fmt.Sprintf("structurally valid but not openable for decode: %v", err), true
 	}
 	defer src.Close()
-	levels := src.Levels()
+	levels := slide.Default().Levels
 	if len(levels) == 0 {
 		return "no pyramid levels to decode", true
 	}
@@ -314,6 +317,18 @@ func runValidate(cmd *cobra.Command, args []string) error {
 				Message:  msg,
 				Count:    1,
 			})
+			result.Worst = wsireader.Warning.String()
+			if validateStrict {
+				failed = true
+			}
+		}
+	}
+	// A COG-WSI whose BLOCK_ORDER disagrees with its stored tile order
+	// (wsitools#86). A warning: the file reads correctly, but GDAL's COG
+	// validator rejects it. Fails only under --strict.
+	if !failed && result.Format == string(wsireader.FormatCOGWSI) {
+		if fs := probeBlockOrder(cmd.Context(), path); len(fs) > 0 {
+			result.Findings = append(result.Findings, fs...)
 			result.Worst = wsireader.Warning.String()
 			if validateStrict {
 				failed = true
