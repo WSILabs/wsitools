@@ -162,6 +162,10 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
+	if err := source.CheckBrightfield(src); err != nil {
+		_ = src.Close()
+		return fmt.Errorf("open source: %w", err)
+	}
 	defer src.Close()
 
 	// Crop/downsample-with-rect decode → re-encode → write, so the SOURCE only

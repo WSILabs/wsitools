@@ -122,6 +122,10 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return fmt.Errorf("open source: %w", err)
 		}
+		if err := source.CheckBrightfield(f); err != nil {
+			_ = f.Close()
+			return fmt.Errorf("open source: %w", err)
+		}
 		srcFormat := string(f.Format())
 		_ = f.Close()
 		resolved, err := resolveConvertTarget(cvTo, srcFormat)
@@ -168,6 +172,10 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		}
 		f, err := wsireader.OpenFile(input)
 		if err != nil {
+			return fmt.Errorf("open source: %w", err)
+		}
+		if err := source.CheckBrightfield(f); err != nil {
+			_ = f.Close()
 			return fmt.Errorf("open source: %w", err)
 		}
 		factor, ferr := resolveFactor(source.FromSlide(f, input), input, cvFactor, cvTargetMag)

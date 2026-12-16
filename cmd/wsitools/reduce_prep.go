@@ -95,6 +95,10 @@ func openReduceSource(input string, factor, targetMag int, tileOrderName string,
 	if err != nil {
 		return nil, fmt.Errorf("open source: %w", err)
 	}
+	if err := source.CheckBrightfield(src); err != nil {
+		_ = src.Close()
+		return nil, fmt.Errorf("open source: %w", err)
+	}
 	r := &reduceSource{src: src, srcL0: &src.Default().Levels[0]}
 	rawDesc, _ := source.ReadSourceImageDescription(input)
 	r.desc, r.descErr = ParseImageDescription(rawDesc)

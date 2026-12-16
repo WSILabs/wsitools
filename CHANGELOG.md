@@ -6,6 +6,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Changed
 
+- **wsireader v0.83.0.** wsireader now opens fluorescence slides: OME-TIFF
+  channels (8- and 16-bit), Leica SCN channels and DICOM optical paths, each
+  as a gray plane per channel. It also fixes Box resampling at some
+  fractional ratios (wsireader#79), which can change downscaled pixels at
+  those ratios.
+- **Fluorescence slides are refused** by `convert`, `downsample`, `crop` and
+  the associated-image edits, with "… is a fluorescence slide with N
+  channels; wsitools handles RGB brightfield slides only". wsitools' writers
+  are RGB, and reading only the first channel would drop the rest. Leica SCN
+  fluorescence used to convert as channel 0 copied into R, G and B. `info`
+  still reports on these slides.
 - **wsireader v0.81.0** (Slide → Pyramid → Plane → Level, wsireader#42 step
   0). wsitools reads the default plane (pyramid 0, channel 0, the nominal
   focal plane) wherever it used `Slide.Levels()` or `Pyramid(0)`, and
