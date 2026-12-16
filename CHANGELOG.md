@@ -6,6 +6,25 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Added
 
+- **`convert --rect --lossless` into any target that can carry the source's
+  tiles** (#80). The rectangle snaps out to the source's tile grid, that block
+  of level-0 tiles is copied verbatim, and the smaller levels are re-encoded.
+  `convert --lossless` used to apply only to `--to dzi|szi`, and `crop
+  --lossless` keeps the source's format. For example, an SVS can now be
+  cropped straight into a COG-WSI without re-encoding level 0.
+  - **Targets:** svs, tiff, ome-tiff and cog-wsi take the codecs they
+    tile-copy; dicom takes JPEG or JPEG 2000; bif takes JPEG; ife takes
+    256-px JPEG or AVIF.
+  - **Refused up front, with the reason:** a source whose tiles the target
+    can't carry, `--codec` (the smaller levels use the source's codec), and a
+    `--tile-size` other than the source's. `--lossless` with another target
+    but no `--rect` is refused too, since a whole-slide convert already copies
+    tiles when it can.
+  - **Into another format,** level 0 is written as convert's tile-copy writes
+    it: standalone tiles, tagged with the photometric their JPEG framing
+    implies. An Aperio JPEG tile is RGB only because the SVS reader marks it
+    so; copied as a bare body into a TIFF it would decode with the wrong
+    colors.
 - **`validate` checks a COG-WSI file's declared tile order** (#86). It warns
   (`block-order-mismatch`, per level) when the ghost area's `BLOCK_ORDER`
   disagrees with the order the tiles are stored in. Hilbert and Morton files

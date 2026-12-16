@@ -211,6 +211,11 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	}
 
 	srcL0 := &src.Default().Levels[0]
+	if lossless {
+		if err := checkLosslessTarget(target, srcL0); err != nil {
+			return err
+		}
+	}
 	baseW, baseH := srcL0.Size.W, srcL0.Size.H
 	if err := validateCropBounds(x, y, w, h, baseW, baseH); err != nil {
 		return err
@@ -300,7 +305,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		l0: outL0, l0W: ew, l0H: eh, ex: ex, ey: ey, nLevels: nLevels, quality: q, workers: workers,
 		order: order, bigtiffFlag: bigtiffFlag, noAssociated: noAssociated, force: force,
 		factor: factor, outW: outW, outH: outH,
-		lossless: lossless, stx0: stx0, sty0: sty0, outTilesX: outTilesX, outTilesY: outTilesY,
+		lossless: lossless, standaloneL0: lossless && !keepsSourceFormat(src, target), stx0: stx0, sty0: sty0, outTilesX: outTilesX, outTilesY: outTilesY,
 		start: start,
 		fac:   fac, knobs: knobs, codecName: resolvedCodec, outTile: outTile,
 	}

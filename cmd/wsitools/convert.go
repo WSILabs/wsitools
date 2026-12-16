@@ -63,6 +63,13 @@ wsireader synthesizes JPEG tiles deterministically from MCU-aligned
 sub-regions, so the output is reproducible byte-for-byte (the bytes are
 wsireader's synthesized tiles, not source strip bytes).
 
+--rect with --lossless crops without re-encoding level 0: the rect is
+snapped out to the source's tile grid and that block of level-0 tiles is
+copied verbatim into the target; the smaller levels are re-encoded from
+it. The target must be able to carry the source's tiles (for example,
+JPEG or JPEG 2000 into svs/dicom, JPEG into bif, 256px JPEG/AVIF into
+ife); otherwise it is refused with the reason.
+
 The focused single-axis verbs — crop, downsample, transcode — are the
 same machinery surfaced one axis at a time.
 
@@ -70,6 +77,7 @@ Examples:
 
   wsitools convert --to cog-wsi -o slide.cog.tiff slide.svs
   wsitools convert --to dicom --rect 0,0,8192,8192 --factor 2 -o out slide.svs
+  wsitools convert --to cog-wsi --rect 0,0,8192,8192 --lossless -o crop.tiff slide.svs
   wsitools convert --codec jpeg2000 -o slide.j2k.svs slide.svs`,
 	Args: cobra.ExactArgs(1),
 	RunE: runConvert,
@@ -88,7 +96,7 @@ func init() {
 	convertCmd.Flags().StringVar(&cvCodec, "codec", "", "output tile codec (jpeg|jpeg2000|jpegxl|avif|webp|htj2k, or lossless lzw|deflate|none; jpeg|png for dzi|szi); absent = tile-copy when eligible")
 	convertCmd.Flags().StringVar(&cvQuality, "quality", "", "codec quality (codec-specific; comma-separated k=v knobs accepted)")
 	convertCmd.Flags().IntVar(&cvWorkers, "workers", 0, "pipeline workers (0 = GOMAXPROCS)")
-	convertCmd.Flags().BoolVar(&cvLossless, "lossless", false, "lossless --to dzi|szi: copy source JPEG base tiles verbatim (no re-encode)")
+	convertCmd.Flags().BoolVar(&cvLossless, "lossless", false, "copy source level-0 tiles verbatim: with --to dzi|szi, the JPEG base tiles; with --rect and another target, the tile-snapped crop (smaller levels re-encoded)")
 	convertCmd.Flags().IntVar(&cvFactor, "factor", 1, "downsample factor for any --to target (1 = no scaling; one of {2,4,8,16})")
 	convertCmd.Flags().IntVar(&cvTargetMag, "target-mag", 0, "alternative to --factor: derive factor from source AppMag")
 	convertCmd.Flags().IntVar(&cvTileSize, "tile-size", 0, "output tile size in pixels (0 = match source)")
@@ -139,11 +147,18 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if cvLossless && cvTo != "dzi" && cvTo != "szi" {
-		return fmt.Errorf("--lossless is only supported with --to dzi|szi; use `crop --lossless` for the TIFF family")
-	}
-
 	codecSet := cmd.Flags().Changed("codec")
+	if cvLossless && cvTo != "dzi" && cvTo != "szi" {
+		// --rect --lossless copies the snapped level-0 tile block verbatim into
+		// any target that can carry the source's tiles (wsitools#80). Without
+		// --rect, a plain convert already copies tiles when it can.
+		if !rectFlagsSet(cmd) {
+			return fmt.Errorf("--lossless with --to %s needs --rect (a whole-slide convert already copies tiles verbatim when it can)", cvTo)
+		}
+		if codecSet {
+			return fmt.Errorf("--lossless copies the source's level-0 tiles and re-encodes the smaller levels in the source's codec; drop --codec")
+		}
+	}
 	if cvTo == "dzi" || cvTo == "szi" {
 		// DZI/SZI: --codec (or the deprecated --dzi-format) selects the tile
 		// format; validated to jpeg|png by the resolver in runConvertDZI/SZI.
@@ -163,8 +178,10 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	}
 
 	if rectFlagsSet(cmd) && cvTo != "dzi" && cvTo != "szi" {
-		if cvTo == "ife" {
+		if cvTo == "ife" && !cvLossless {
 			// IFE has its own driver (engine-backed); it resolves --rect itself.
+			// A lossless crop goes through runCrop, which snaps the rect to the
+			// tile grid first.
 			return runConvertIFE(cmd, input, start)
 		}
 		if err := validateRectCombo(true, cvFactor, cvTargetMag, cvCodec, cvTo); err != nil {
@@ -187,9 +204,8 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		// convert --rect is always lossy in Phase 1 (--lossless stays a crop flag).
 		return runCrop(cmd.Context(), input, cvOutput, rx, ry, rw, rh,
-			qualityIntForConvert(), cvWorkers, factor, cvTileOrder, cvBigTIFFFlag, cvForce, cvNoAssociated, false, cvTo, cvCodec, cvQuality, start)
+			qualityIntForConvert(), cvWorkers, factor, cvTileOrder, cvBigTIFFFlag, cvForce, cvNoAssociated, cvLossless, cvTo, cvCodec, cvQuality, start)
 	}
 
 	// Refuse overlapping/stitched sources (BIF) → per-tile targets, which can't
