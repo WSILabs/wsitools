@@ -4,6 +4,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **`validate` checks a COG-WSI file's declared tile order** (#86). It warns
+  (`block-order-mismatch`, per level) when the ghost area's `BLOCK_ORDER`
+  disagrees with the order the tiles are stored in. Hilbert and Morton files
+  written by wsitools v0.10.0 through v0.32.0 say `ROW_MAJOR`; they read
+  fine, but GDAL's COG validator rejects them. Rewriting such a file with
+  v0.33.0 or later fixes its header. A `BLOCK_ORDER` wsitools doesn't know
+  gets `block-order-unknown`. Both are warnings, so they fail only under
+  `--strict`.
+
 ### Changed
 
 - **wsireader v0.83.0.** wsireader now opens fluorescence slides: OME-TIFF
