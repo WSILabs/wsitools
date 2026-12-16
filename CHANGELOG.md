@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-16
+
 ### Added
 
 - **`convert --rect --lossless` into any target that can carry the source's
