@@ -75,6 +75,19 @@ func TestWriteVolumeInstanceSparse(t *testing.T) {
 	if _, err := ds.FindElementByTag(tag.DimensionIndexSequence); err != nil {
 		t.Errorf("no DimensionIndexSequence: %v", err)
 	}
+	// dciodvfy requires the Optical Path Identification macro when frames
+	// are not TILED_FULL; it is in the shared groups.
+	shared, err := ds.FindElementByTag(tag.SharedFunctionalGroupsSequence)
+	if err != nil {
+		t.Fatalf("no SharedFunctionalGroupsSequence: %v", err)
+	}
+	hasOpticalPath := false
+	for _, e := range shared.Value.GetValue().([]*dicom.SequenceItemValue)[0].GetValue().([]*dicom.Element) {
+		hasOpticalPath = hasOpticalPath || e.Tag == tag.OpticalPathIdentificationSequence
+	}
+	if !hasOpticalPath {
+		t.Error("shared functional groups lack OpticalPathIdentificationSequence")
+	}
 	pf, err := ds.FindElementByTag(tag.PerFrameFunctionalGroupsSequence)
 	if err != nil {
 		t.Fatalf("no PerFrameFunctionalGroupsSequence: %v", err)

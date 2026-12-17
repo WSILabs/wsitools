@@ -246,6 +246,30 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 			mk(tag.ObjectiveLensPower, []string{formatDS(spec.Magnification)}))
 	}
 
+	// Shared Functional Groups, in ascending tag order. A TILED_SPARSE
+	// instance also needs the Optical Path Identification macro; its one
+	// optical path ("0") is shared by every frame.
+	sharedGroups := []*dicom.Element{
+		mk(tag.PixelMeasuresSequence, [][]*dicom.Element{
+			{
+				mk(tag.SliceThickness, []string{"0.001"}),
+				// PixelSpacing is row\col == Y\X (DS, ≤16 chars).
+				mk(tag.PixelSpacing, []string{
+					formatDS(spec.PixelSpacingY),
+					formatDS(spec.PixelSpacingX),
+				}),
+			},
+		}),
+		mk(tag.WholeSlideMicroscopyImageFrameTypeSequence, [][]*dicom.Element{
+			{mk(tag.FrameType, spec.ImageType)},
+		}),
+	}
+	if sparse {
+		sharedGroups = append(sharedGroups, mk(tag.OpticalPathIdentificationSequence, [][]*dicom.Element{
+			{mk(tag.OpticalPathIdentifier, []string{"0"})},
+		}))
+	}
+
 	elems := []*dicom.Element{
 		// ---- File-meta (group 0002) ----
 		mk(tag.FileMetaInformationVersion, []byte{0x00, 0x01}),
@@ -371,23 +395,7 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.BarcodeValue, strs(id.Barcode)),
 
 		// ---- Shared Functional Groups (group 5200) ----
-		mk(tag.SharedFunctionalGroupsSequence, [][]*dicom.Element{
-			{
-				mk(tag.PixelMeasuresSequence, [][]*dicom.Element{
-					{
-						mk(tag.SliceThickness, []string{"0.001"}),
-						// PixelSpacing is row\col == Y\X (DS, ≤16 chars).
-						mk(tag.PixelSpacing, []string{
-							formatDS(spec.PixelSpacingY),
-							formatDS(spec.PixelSpacingX),
-						}),
-					},
-				}),
-				mk(tag.WholeSlideMicroscopyImageFrameTypeSequence, [][]*dicom.Element{
-					{mk(tag.FrameType, spec.ImageType)},
-				}),
-			},
-		}),
+		mk(tag.SharedFunctionalGroupsSequence, [][]*dicom.Element{sharedGroups}),
 	}
 	if sparse {
 		elems = append(elems, mk(tag.PerFrameFunctionalGroupsSequence, perFrameItems(mk, spec)))
