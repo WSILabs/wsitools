@@ -99,8 +99,9 @@ func init() {
 	downsampleCmd.Flags().BoolVarP(&dsForce, "force", "f", false, "overwrite output if it exists")
 	downsampleCmd.Flags().StringVar(&dsTileOrder, "tile-order", "row-major",
 		"Tile emission order within each level (row-major|column-major|hilbert|morton). "+
-			"COG-WSI / TIFF / OME-TIFF / IFE accept all of them; SVS, DICOM, BIF, DZI "+
-			"and SZI accept row-major only.")
+			"COG-WSI / TIFF / OME-TIFF / IFE / DICOM accept all of them (DICOM writes "+
+			"TILED_SPARSE for an order other than row-major); SVS, BIF, DZI and SZI "+
+			"accept row-major only.")
 	_ = downsampleCmd.MarkFlagRequired("output")
 	rootCmd.AddCommand(downsampleCmd)
 }

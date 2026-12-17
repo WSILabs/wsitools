@@ -634,6 +634,7 @@ func cropToDICOM(p cropEmitParams) error {
 			// not RESAMPLED (which downsample uses to signal spatial reduction).
 			L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 			Identity:    identity,
+			TileOrder:   p.order,
 		}, p.output, p.force); err != nil {
 			return err
 		}
@@ -662,5 +663,6 @@ func cropToDICOM(p cropEmitParams) error {
 		Associated:  !p.noAssociated,
 		L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 		Identity:    identity,
+		TileOrder:   p.order,
 	}, p.output, p.force)
 }

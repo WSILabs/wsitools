@@ -6,8 +6,9 @@ import (
 )
 
 // TestCheckTileOrderForTarget: targets with a fixed tile order reject hilbert
-// and morton up front instead of ignoring them (DICOM, BIF, DZI, SZI) or
-// failing mid-write (SVS); the TIFF family and IFE accept every order.
+// and morton up front instead of ignoring them (BIF, DZI, SZI) or failing
+// mid-write (SVS); the TIFF family, IFE and DICOM (TILED_SPARSE) accept every
+// order.
 func TestCheckTileOrderForTarget(t *testing.T) {
 	for _, target := range []string{"cog-wsi", "tiff", "ome-tiff", "ife", "svs", "dicom", "bif", "dzi", "szi"} {
 		fixed := rowMajorOnlyTargets[target] != ""
@@ -21,7 +22,7 @@ func TestCheckTileOrderForTarget(t *testing.T) {
 			}
 		}
 	}
-	for _, target := range []string{"svs", "dicom", "bif", "dzi", "szi"} {
+	for _, target := range []string{"svs", "bif", "dzi", "szi"} {
 		if rowMajorOnlyTargets[target] == "" {
 			t.Errorf("%s should be row-major only", target)
 		}

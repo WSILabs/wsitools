@@ -298,6 +298,14 @@ wsitools convert --to dicom --level 0 -o level0.dcm slide.svs
   emit a reduced/cropped DICOM directory. Re-encoded levels are JPEG-baseline and
   honor the source's chroma subsampling; a lossless crop's L0 is a verbatim
   frame-copy.
+- **Tile order:** `--tile-order row-major` (the default) writes TILED_FULL
+  instances, whose frames are row-major by definition. `column-major`,
+  `hilbert` or `morton` writes TILED_SPARSE instances instead: frames are
+  stored in that order and each carries its own Plane Position (Slide) in the
+  Per-Frame Functional Groups. This applies to `convert`, `downsample` and
+  `crop`. The header grows with the frame count, and some viewers and archives
+  read only TILED_FULL, so keep row-major unless the consumer needs another
+  order.
 
 **Slide identity.** Every instance carries the slide's identifier in
 **Container Identifier** (0040,0512), the attribute viewers display to tell

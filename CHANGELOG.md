@@ -4,6 +4,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **DICOM output in any `--tile-order`** (#93). `column-major`, `hilbert` and
+  `morton` now write TILED_SPARSE instances: frames are stored in that order,
+  and each carries a Plane Position (Slide) and Dimension Index Values in the
+  Per-Frame Functional Groups. `convert --to dicom`, `downsample` and `crop`
+  into DICOM used to accept only row-major, which still writes TILED_FULL and
+  stays the default, since some consumers read only TILED_FULL.
+
 ### Changed
 
 - **`convert --to dzi` writes scale metadata to a `scan-properties.xml`

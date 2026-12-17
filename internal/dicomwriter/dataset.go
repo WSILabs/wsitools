@@ -92,6 +92,40 @@ type instanceSpec struct {
 	// Identity is the slide identification (wsitools#47). A zero value falls back
 	// to a DICOM source's own identifiers, else placeholders (withDefaults).
 	Identity Identity
+
+	// FrameTiles, when non-nil, is the tile each frame holds, in frame
+	// order: the instance is TILED_SPARSE, and each frame gets a Plane
+	// Position (Slide). nil is TILED_FULL (wsitools#93).
+	FrameTiles []image.Point
+}
+
+// perFrameItems builds the Per-Frame Functional Groups Sequence of a
+// TILED_SPARSE instance: for each frame, its Dimension Index Values and its
+// Plane Position (Slide). Positions are 1-based pixels in the Total Pixel
+// Matrix. The slide offsets (mm) follow Image Orientation (Slide)
+// 0\1\0\1\0\0 from a (0,0) origin: slide X runs down the rows and slide Y
+// along the columns.
+func perFrameItems(mk func(tag.Tag, any) *dicom.Element, spec instanceSpec) [][]*dicom.Element {
+	items := make([][]*dicom.Element, len(spec.FrameTiles))
+	for i, t := range spec.FrameTiles {
+		col := t.X*spec.TileSize.X + 1
+		row := t.Y*spec.TileSize.Y + 1
+		items[i] = []*dicom.Element{
+			mk(tag.FrameContentSequence, [][]*dicom.Element{
+				{mk(tag.DimensionIndexValues, []int{t.X + 1, t.Y + 1})},
+			}),
+			mk(tag.PlanePositionSlideSequence, [][]*dicom.Element{
+				{
+					mk(tag.XOffsetInSlideCoordinateSystem, []string{formatDS(float64(row-1) * spec.PixelSpacingY)}),
+					mk(tag.YOffsetInSlideCoordinateSystem, []string{formatDS(float64(col-1) * spec.PixelSpacingX)}),
+					mk(tag.ZOffsetInSlideCoordinateSystem, []string{"0.0"}),
+					mk(tag.ColumnPositionInTotalImagePixelMatrix, []int{col}),
+					mk(tag.RowPositionInTotalImagePixelMatrix, []int{row}),
+				},
+			}),
+		}
+	}
+	return items
 }
 
 // levelSpatial returns PixelSpacing (mm) and the constant ImagedVolume extent (mm)
@@ -156,6 +190,21 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 			firstErr = fmt.Errorf("NewElement(%v): %w", t, err)
 		}
 		return e
+	}
+	// dimensionIndex builds a Dimension Index Sequence item for a TILED_SPARSE
+	// position attribute in the Plane Position (Slide) functional group.
+	dimensionIndex := func(t tag.Tag, label string) []*dicom.Element {
+		return []*dicom.Element{
+			mk(tag.DimensionIndexPointer, []int{int(t.Group), int(t.Element)}),
+			mk(tag.FunctionalGroupPointer, []int{int(tag.PlanePositionSlideSequence.Group), int(tag.PlanePositionSlideSequence.Element)}),
+			mk(tag.DimensionOrganizationUID, []string{uids.DimensionOrg}),
+			mk(tag.DimensionDescriptionLabel, []string{label}),
+		}
+	}
+	sparse := spec.FrameTiles != nil
+	dimOrgType := "TILED_FULL"
+	if sparse {
+		dimOrgType = "TILED_SPARSE"
 	}
 	// codeItem builds a coded-concept item (CodeValue/Designator/Meaning).
 	codeItem := func(value, scheme, meaning string) []*dicom.Element {
@@ -248,11 +297,16 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.FrameOfReferenceUID, []string{uids.FrameOfReference}),
 		mk(tag.PositionReferenceIndicator, []string{"SLIDE_CORNER"}),
 
-		// DimensionOrganization (TILED_FULL).
+		// DimensionOrganization: TILED_FULL, or TILED_SPARSE with a
+		// Dimension Index Sequence (filtered out below for TILED_FULL).
 		mk(tag.DimensionOrganizationSequence, [][]*dicom.Element{
 			{mk(tag.DimensionOrganizationUID, []string{uids.DimensionOrg})},
 		}),
-		mk(tag.DimensionOrganizationType, []string{"TILED_FULL"}),
+		mk(tag.DimensionIndexSequence, [][]*dicom.Element{
+			dimensionIndex(tag.ColumnPositionInTotalImagePixelMatrix, "Column Position"),
+			dimensionIndex(tag.RowPositionInTotalImagePixelMatrix, "Row Position"),
+		}),
+		mk(tag.DimensionOrganizationType, []string{dimOrgType}),
 
 		// ---- Image Pixel / WSM frame descriptors (group 0028) ----
 		mk(tag.SamplesPerPixel, []int{spec.SamplesPerPixel}),
@@ -334,6 +388,9 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 			},
 		}),
 	}
+	if sparse {
+		elems = append(elems, mk(tag.PerFrameFunctionalGroupsSequence, perFrameItems(mk, spec)))
+	}
 
 	if firstErr != nil {
 		return dicom.Dataset{}, firstErr
@@ -366,6 +423,9 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 				continue
 			}
 			if noPyramid && e.Tag == tag.PyramidUID {
+				continue
+			}
+			if !sparse && e.Tag == tag.DimensionIndexSequence {
 				continue
 			}
 			kept = append(kept, e)

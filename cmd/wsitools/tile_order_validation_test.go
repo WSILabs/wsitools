@@ -28,7 +28,6 @@ func TestTileOrderFormatValidation(t *testing.T) {
 		{"tiff", "row-major", false},
 		{"tiff", "hilbert", false},
 		{"tiff", "morton", false},
-		{"dicom", "hilbert", true},
 		{"bif", "morton", true},
 		{"dzi", "hilbert", true},
 		{"szi", "morton", true},

@@ -13,6 +13,7 @@ import (
 	"github.com/WSILabs/dicom/pkg/tag"
 
 	"github.com/wsilabs/wsireader/decoder"
+	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -27,6 +28,11 @@ type Options struct {
 	// (ResolveIdentity). Zero → a DICOM source's own identifiers, else
 	// placeholders.
 	Identity Identity
+	// TileOrder is the order each level's frames are stored in. nil or
+	// row-major writes TILED_FULL instances, whose frames are row-major by
+	// definition. Any other order writes TILED_SPARSE instances, where each
+	// frame carries its own Plane Position (Slide) (wsitools#93).
+	TileOrder tileorder.OrderStrategy
 }
 
 // errSkipAssociated marks an associated image that can't be tile-copied (e.g. an
@@ -265,14 +271,15 @@ func writeInstance(w io.Writer, src source.Source, level int, shared SharedUIDs,
 	if level < 0 || level >= len(src.Levels()) {
 		return fmt.Errorf("level %d out of range (0..%d)", level, len(src.Levels())-1)
 	}
-	pd, compressedBytes, err := encapsulatePixelData(src, level)
-	if err != nil {
-		return err
-	}
 	lvl := src.Levels()[level]
 	size := lvl.Size()
 	tileSize := lvl.TileSize()
 	grid := lvl.Grid()
+	frameTiles := sparseFrameTiles(grid, opts.TileOrder)
+	pd, compressedBytes, err := encapsulatePixelData(src, level, frameTiles)
+	if err != nil {
+		return err
+	}
 	numFrames := grid.X * grid.Y
 	uncompressed := int64(numFrames) * int64(tileSize.X) * int64(tileSize.Y) * 3
 	lossyRatio := 1.0
@@ -325,6 +332,7 @@ func writeInstance(w io.Writer, src source.Source, level int, shared SharedUIDs,
 		Magnification:        md.Magnification,
 		ImageDescriptor:      desc,
 		Identity:             opts.Identity,
+		FrameTiles:           frameTiles,
 	}
 
 	uids := UIDSet{
@@ -342,6 +350,22 @@ func writeInstance(w io.Writer, src source.Source, level int, shared SharedUIDs,
 	}
 	ds.Elements = append(ds.Elements, pd)
 	return dicom.Write(w, ds)
+}
+
+// sparseFrameTiles returns the tile each frame holds, in order, for a level
+// stored as TILED_SPARSE: every tile of the grid, in order's sequence. It
+// returns nil for nil or row-major, which is written as TILED_FULL.
+func sparseFrameTiles(grid image.Point, order tileorder.OrderStrategy) []image.Point {
+	if order == nil || order == tileorder.RowMajor {
+		return nil
+	}
+	w, h := uint32(grid.X), uint32(grid.Y)
+	tiles := make([]image.Point, 0, grid.X*grid.Y)
+	for i := uint32(0); i < w*h; i++ {
+		x, y := order.IndexToXY(i, w, h)
+		tiles = append(tiles, image.Point{X: int(x), Y: int(y)})
+	}
+	return tiles
 }
 
 // baseMPP returns the source's base (level-0) microns-per-pixel with the per-axis
