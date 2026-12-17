@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-17
+
 ### Added
 
 - **DICOM output in any `--tile-order`** (#93). `column-major`, `hilbert` and
@@ -15,6 +17,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Changed
 
+- **wsireader v0.84.0.** OME-TIFF focal planes (Z-stacks) now open, as a
+  plane per channel and focal plane; `info` reports on them, and the write
+  commands refuse them as fluorescence like other channel stacks. Levels
+  stored in strips are cached within the memory budget, and an OME Image
+  claiming more planes than its file holds is refused instead of crashing.
 - **`convert --to dzi` writes scale metadata to a `scan-properties.xml`
   beside the `.dzi`** (#29). The file is the one an SZI carries: MPP,
   magnification, scanner details and acquisition time, plus the image size
