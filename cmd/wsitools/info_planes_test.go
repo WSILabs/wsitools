@@ -1,0 +1,69 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func brightfieldPyramid() infoPyramid {
+	return infoPyramid{
+		Width: 2220, Height: 2967, Levels: 1,
+		Channels:    []infoChannel{{Format: "RGB8", BitsStored: 8}},
+		FocalPlanes: []infoFocalPlane{{}},
+	}
+}
+
+// TestRenderInfoPyramidsBrightfield: an ordinary slide (one pyramid, one RGB
+// channel, one focal plane) adds nothing to the text output.
+func TestRenderInfoPyramidsBrightfield(t *testing.T) {
+	var buf bytes.Buffer
+	renderInfoPyramids(&buf, []infoPyramid{brightfieldPyramid()})
+	if buf.Len() != 0 {
+		t.Errorf("brightfield: got %q, want nothing", buf.String())
+	}
+}
+
+// TestRenderInfoPyramids: a fluorescence Z-stack lists its channels (format,
+// stored bits when fewer, color, name) and summarizes its focal planes; a
+// second brightfield pyramid is listed too.
+func TestRenderInfoPyramids(t *testing.T) {
+	fl := infoPyramid{
+		Name: "stack", Width: 2048, Height: 1567, Levels: 3, NominalFocalPlane: 2,
+		Channels: []infoChannel{
+			{Index: 0, Name: "DAPI", Format: "Gray16", BitsStored: 12, Color: "#0000FF"},
+			{Index: 1, Format: "Gray8", BitsStored: 8},
+		},
+	}
+	for z := 0; z < 5; z++ {
+		fl.FocalPlanes = append(fl.FocalPlanes, infoFocalPlane{Index: z, OffsetMicrons: float64(z-2) * 0.2})
+	}
+	bf := brightfieldPyramid()
+	bf.Index = 1
+	var buf bytes.Buffer
+	renderInfoPyramids(&buf, []infoPyramid{fl, bf})
+	got := buf.String()
+	for _, want := range []string{
+		"Pyramids: 2",
+		`P0  "stack"  2048 × 1567, 3 levels`,
+		"Channels: 2",
+		"C0   Gray16 (12-bit)  #0000FF  DAPI",
+		"C1   Gray8\n",
+		"Focal planes: 5, -0.4 to 0.4 µm every 0.2 µm; nominal Z2",
+		"P1  2220 × 2967, 1 level\n",
+		"C0   RGB8\n",
+		"Focal planes: 1\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+// TestFocalPlaneSummaryUneven: uneven spacing gives the range without a step.
+func TestFocalPlaneSummaryUneven(t *testing.T) {
+	p := infoPyramid{FocalPlanes: []infoFocalPlane{{0, -1}, {1, 0}, {2, 0.5}}, NominalFocalPlane: 1}
+	if got, want := focalPlaneSummary(p), "3, -1 to 0.5 µm; nominal Z1"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

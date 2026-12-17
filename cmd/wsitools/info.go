@@ -31,9 +31,11 @@ var infoCmd = &cobra.Command{
 	Long: `Print a summary of a whole-slide image: file size, format,
 scanner metadata (make/model/serial/software/writer/datetime/MPP/
 magnification/ICC-profile presence),
-pyramid levels (dimensions + tile size + compression + a per-level quality
-summary, incl. the effective/decoded colorspace), and
-associated images (label/macro/thumbnail/overview).
+pyramids, channels and focal planes (shown when a slide has more than one
+pyramid, channel or focal plane: fluorescence and Z-stacks), pyramid levels
+(dimensions + tile size + compression + a per-level quality summary, incl.
+the effective/decoded colorspace), and associated images
+(label/macro/thumbnail/overview).
 
 Use --json to emit machine-readable JSON instead of human-readable text.
 Use --properties to list the reader's full vendor/provenance property bag
@@ -87,12 +89,16 @@ type infoMetadata struct {
 }
 
 type infoResult struct {
-	Path       string       `json:"path"`
-	SizeBytes  int64        `json:"size_bytes"`
-	Format     string       `json:"format"`
-	Metadata   infoMetadata `json:"metadata"`
-	Levels     []infoLevel  `json:"levels"`
-	Associated []infoAssoc  `json:"associated_images"`
+	Path      string       `json:"path"`
+	SizeBytes int64        `json:"size_bytes"`
+	Format    string       `json:"format"`
+	Metadata  infoMetadata `json:"metadata"`
+	Levels    []infoLevel  `json:"levels"`
+	// Pyramids lists every pyramid with its channels and focal planes, for
+	// every format. Levels describes the default plane: pyramid 0, channel
+	// 0, at its nominal focal plane.
+	Pyramids   []infoPyramid `json:"pyramids"`
+	Associated []infoAssoc   `json:"associated_images"`
 }
 
 func runInfo(cmd *cobra.Command, args []string) error {
@@ -149,6 +155,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 			TileOrder:   order,
 		})
 	}
+	result.Pyramids = infoPyramids(slide)
 	for _, a := range src.Associated() {
 		result.Associated = append(result.Associated, infoAssoc{
 			Type:        a.Type(),
@@ -218,9 +225,14 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 		}
 	}
 
+	renderInfoPyramids(w, r.Pyramids)
 	if len(r.Levels) > 0 {
 		fmt.Fprintln(w)
-		fmt.Fprintln(w, "Levels:")
+		if len(r.Pyramids) > 0 && !plainBrightfield(r.Pyramids) {
+			fmt.Fprintf(w, "Levels (P0 C0 Z%d):\n", r.Pyramids[0].NominalFocalPlane)
+		} else {
+			fmt.Fprintln(w, "Levels:")
+		}
 		for _, lvl := range r.Levels {
 			fmt.Fprintf(w, "  L%d  %d × %d   tile %d×%d   %s",
 				lvl.Index, lvl.Width, lvl.Height,

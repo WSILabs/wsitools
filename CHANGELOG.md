@@ -4,6 +4,18 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **`info` reports pyramids, channels and focal planes.** For fluorescence
+  slides (OME-TIFF, Leica SCN, DICOM), OME-TIFF Z-stacks and multi-image
+  OME-TIFF, a Pyramids section lists each pyramid's channels (pixel format,
+  stored bits, display color, name) and focal planes (count, offset range,
+  spacing, nominal plane), and the Levels header names the plane it shows.
+  `info` used to show only the default plane's levels, with nothing to say
+  a slide had 22 channels or 64 focal planes. `--json` adds a `pyramids`
+  array for every slide, brightfield included; brightfield text output is
+  unchanged.
+
 ## [0.35.0] - 2026-12-17
 
 ### Added
