@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/tileorder"
 
 	"github.com/wsilabs/wsitools/internal/derivedsource"
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
@@ -84,7 +85,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		srcRegion := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: srcL0.Size}
 		return runDICOMEngine(cmd.Context(), slide, srcRegion, wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H},
 			codecName, quality, workers, src.Format(), md, assoc,
-			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}, Identity: dicomIdentity(md, input)},
+			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}, Identity: dicomIdentity(md, input), TileOrder: dicomTileOrder(cvTileOrder)},
 			cvOutput, cvForce)
 	}
 
@@ -135,7 +136,7 @@ func writeDICOMSingle(src source.Source, identity dicomwriter.Identity, start ti
 	if err != nil {
 		return fmt.Errorf("create %s: %w", cvOutput, err)
 	}
-	if err := dicomwriter.WriteVolumeInstance(f, src, cvDICOMLevel, dicomwriter.Options{Identity: identity}); err != nil {
+	if err := dicomwriter.WriteVolumeInstance(f, src, cvDICOMLevel, dicomwriter.Options{Identity: identity, TileOrder: dicomTileOrder(cvTileOrder)}); err != nil {
 		f.Close()
 		_ = os.Remove(cvOutput)
 		return fmt.Errorf("write DICOM instance: %w", err)
@@ -150,6 +151,17 @@ func writeDICOMSingle(src source.Source, identity dicomwriter.Identity, start ti
 		infof("wrote %s (%s, %s)\n", cvOutput, formatBytes(stat.Size()), time.Since(start).Round(time.Millisecond))
 	}
 	return nil
+}
+
+// dicomTileOrder resolves a --tile-order name for the DICOM writer, which
+// writes TILED_SPARSE for any order but row-major (wsitools#93). The name was
+// validated by checkTileOrderForTarget; an unknown one gives nil (row-major).
+func dicomTileOrder(name string) tileorder.OrderStrategy {
+	o, err := tileorder.ByName(name)
+	if err != nil {
+		return nil
+	}
+	return o
 }
 
 // emitDICOM writes a full DICOM-WSM pyramid for src into outDir (one
@@ -187,7 +199,7 @@ func emitDICOM(src source.Source, opts dicomwriter.Options, outDir string, force
 // level-<n>.dcm. It writes into a temp sibling dir and renames into place so a
 // failed run never leaves a partial pyramid.
 func writeDICOMPyramid(src source.Source, identity dicomwriter.Identity, start time.Time) error {
-	if err := emitDICOM(src, dicomwriter.Options{Associated: !cvNoAssociated, Identity: identity}, cvOutput, cvForce); err != nil {
+	if err := emitDICOM(src, dicomwriter.Options{Associated: !cvNoAssociated, Identity: identity, TileOrder: dicomTileOrder(cvTileOrder)}, cvOutput, cvForce); err != nil {
 		return err
 	}
 	entries, _ := os.ReadDir(cvOutput)

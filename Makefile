@@ -121,6 +121,11 @@ dicom-validate: build
 			echo "=== dciodvfy (SVS pyramid+assoc) $$L ==="; \
 			"$(DCIODVFY)" "$$L" || RC=$$?; \
 		done; \
+		./bin/wsitools convert --to dicom --tile-order hilbert -f -o "$$DIR3/sparse" "$$SVS"; \
+		for L in "$$DIR3"/sparse/level-*.dcm; do \
+			echo "=== dciodvfy (TILED_SPARSE, hilbert) $$L ==="; \
+			"$(DCIODVFY)" "$$L" || RC=$$?; \
+		done; \
 		rm -rf "$$DIR3"; \
 	else echo "missing $$SVS; skipping SVS->DICOM"; fi; \
 	JP2K="$$WSI_TOOLS_TESTDIR/dicom/3DHISTECH-JP2K"; \

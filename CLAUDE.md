@@ -43,7 +43,9 @@ external names as they are (e.g. a `LICENCE` filename glob).
   All are pure Go; cgo only inside codec wrappers.
 - DICOM-WSM writer = `internal/dicomwriter` (`WritePyramid`/`WriteVolumeInstance`,
   built on `suyashkumar/dicom`); backs `convert --to dicom`. It reads compressed
-  frames verbatim from a `source.Source` and emits TILED_FULL WSM instances.
+  frames verbatim from a `source.Source` and emits TILED_FULL WSM instances
+  (TILED_SPARSE, with per-frame positions, for a `--tile-order` other than
+  row-major; wsitools#93).
 - DICOM as a transform TARGET (`convert --to dicom --factor`, `downsample
   <dicom>`, `crop <dicom>` ± `--lossless`) = `internal/derivedsource`: a
   synthesized `source.Source` over a reduced/cropped pyramid (rasterLevel

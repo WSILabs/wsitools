@@ -279,16 +279,13 @@ func acceptedOrdersForFormat(format string) []string {
 }
 
 // rowMajorOnlyTargets maps each output target whose tile order is fixed to
-// why. cog-wsi, tiff, ome-tiff and ife accept every --tile-order.
+// why. cog-wsi, tiff, ome-tiff, ife and dicom accept every --tile-order
+// (dicom writes TILED_SPARSE for an order other than row-major).
 var rowMajorOnlyTargets = map[string]string{
 	"svs": "Aperio SVS readers expect row-major tiles",
-	// Dimension Organization Type (0020,9311) TILED_FULL: frame positions are
-	// implicit, row-major. Another order needs TILED_SPARSE with a Plane
-	// Position (Slide) per frame, which the writer does not emit.
-	"dicom": "the writer emits TILED_FULL instances, whose frames are row-major by definition",
-	"bif":   "DP 200 BIF stores its tiles row-major",
-	"dzi":   "Deep Zoom tiles are separate files, so there is no tile order",
-	"szi":   "Deep Zoom tiles are separate archive entries addressed by name",
+	"bif": "DP 200 BIF stores its tiles row-major",
+	"dzi": "Deep Zoom tiles are separate files, so there is no tile order",
+	"szi": "Deep Zoom tiles are separate archive entries addressed by name",
 }
 
 // sourceTileOrder is the order to lay out a rebuild of src that writes one
