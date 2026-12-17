@@ -67,3 +67,46 @@ func TestInfoPyramids(t *testing.T) {
 		}
 	}
 }
+
+// TestInfoDICOMZStack: a DICOM Z-stack scanned with an extended-depth-of-field
+// image (3DHISTECH, wsi-fixtures v16 dicom/3DHISTECH-ZSTACK-crop) reports the
+// EDF image as pyramid 0 and the 5-plane Z-stack, 1 µm apart, as pyramid 1.
+// Not in CI's fixture set yet; skips when absent.
+func TestInfoDICOMZStack(t *testing.T) {
+	bin := buildOnce(t)
+	p := filepath.Join(testdir(t), "dicom", "3DHISTECH-ZSTACK-crop")
+	if _, err := os.Stat(p); err != nil {
+		t.Skip("dicom/3DHISTECH-ZSTACK-crop: fixture missing")
+	}
+	out, err := exec.Command(bin, "info", "--json", p).Output()
+	if err != nil {
+		t.Fatalf("info --json: %v", err)
+	}
+	var res struct {
+		Pyramids []struct {
+			EDF         bool `json:"extended_depth_of_field"`
+			FocalPlanes []struct {
+				OffsetMicrons float64 `json:"offset_microns"`
+			} `json:"focal_planes"`
+			NominalFocalPlane int `json:"nominal_focal_plane"`
+		} `json:"pyramids"`
+	}
+	if err := json.Unmarshal(out, &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Pyramids) != 2 {
+		t.Fatalf("%d pyramids, want 2 (EDF + Z-stack)", len(res.Pyramids))
+	}
+	if p0 := res.Pyramids[0]; !p0.EDF || len(p0.FocalPlanes) != 1 {
+		t.Errorf("P0: EDF %v, %d planes; want EDF, 1 plane", p0.EDF, len(p0.FocalPlanes))
+	}
+	p1 := res.Pyramids[1]
+	if p1.EDF || len(p1.FocalPlanes) != 5 || p1.NominalFocalPlane != 2 {
+		t.Fatalf("P1: EDF %v, %d planes, nominal %d; want Z-stack of 5, nominal 2", p1.EDF, len(p1.FocalPlanes), p1.NominalFocalPlane)
+	}
+	for z, fp := range p1.FocalPlanes {
+		if want := float64(z - 2); fp.OffsetMicrons != want {
+			t.Errorf("P1 Z%d offset %g µm, want %g", z, fp.OffsetMicrons, want)
+		}
+	}
+}
