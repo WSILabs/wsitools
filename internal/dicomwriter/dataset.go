@@ -192,12 +192,13 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		return e
 	}
 	// dimensionIndex builds a Dimension Index Sequence item for a TILED_SPARSE
-	// position attribute in the Plane Position (Slide) functional group.
+	// position attribute in the Plane Position (Slide) functional group, its
+	// elements in ascending tag order like every item here.
 	dimensionIndex := func(t tag.Tag, label string) []*dicom.Element {
 		return []*dicom.Element{
+			mk(tag.DimensionOrganizationUID, []string{uids.DimensionOrg}),
 			mk(tag.DimensionIndexPointer, []int{int(t.Group), int(t.Element)}),
 			mk(tag.FunctionalGroupPointer, []int{int(tag.PlanePositionSlideSequence.Group), int(tag.PlanePositionSlideSequence.Element)}),
-			mk(tag.DimensionOrganizationUID, []string{uids.DimensionOrg}),
 			mk(tag.DimensionDescriptionLabel, []string{label}),
 		}
 	}

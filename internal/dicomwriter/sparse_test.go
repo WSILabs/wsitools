@@ -2,6 +2,7 @@ package dicomwriter
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -67,6 +68,7 @@ func TestWriteVolumeInstanceSparse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
+	checkTagOrder(t, "dataset", ds.Elements)
 	if got := firstStrA(t, ds, tag.DimensionOrganizationType); got != "TILED_SPARSE" {
 		t.Errorf("DimensionOrganizationType = %q, want TILED_SPARSE", got)
 	}
@@ -109,4 +111,25 @@ func TestWriteVolumeInstanceSparse(t *testing.T) {
 			t.Fatalf("frame %d at (%d,%d), want tile %v", i, col, row, want[i])
 		}
 	}
+}
+
+// checkTagOrder fails unless elems, and every sequence item inside them, are
+// in ascending tag order, as DICOM requires. dciodvfy rejects a file that
+// breaks this; wsireader's parser does not notice.
+func checkTagOrder(t *testing.T, where string, elems []*dicom.Element) {
+	t.Helper()
+	for i, e := range elems {
+		if i > 0 && !tagLess(elems[i-1].Tag, e.Tag) {
+			t.Errorf("%s: %v follows %v", where, e.Tag, elems[i-1].Tag)
+		}
+		if items, ok := e.Value.GetValue().([]*dicom.SequenceItemValue); ok {
+			for j, it := range items {
+				checkTagOrder(t, fmt.Sprintf("%s > %v[%d]", where, e.Tag, j), it.GetValue().([]*dicom.Element))
+			}
+		}
+	}
+}
+
+func tagLess(a, b tag.Tag) bool {
+	return a.Group < b.Group || (a.Group == b.Group && a.Element < b.Element)
 }
