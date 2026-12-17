@@ -23,12 +23,16 @@ subsampling, quality estimate), associated images, and scanner metadata
 `openslide-show-properties`.
 
 For a slide with more than one pyramid, channel or focal plane (fluorescence
-from OME-TIFF, Leica SCN or DICOM; OME-TIFF Z-stacks; multi-image OME-TIFF),
+from OME-TIFF, Leica SCN or DICOM; OME-TIFF and DICOM Z-stacks; multi-image
+OME-TIFF),
 a **Pyramids** section lists each pyramid's size, its channels (pixel format,
 stored bits, display color, name) and its focal planes (count, offset range,
 spacing, nominal plane). The Levels section then names the plane it
 describes, `P0 C0 Z<nominal>`. `--json` always carries a `pyramids` array,
-brightfield slides included (one `RGB8` channel, one focal plane).
+brightfield slides included (one `RGB8` channel, one focal plane). An
+extended-depth-of-field image (a DICOM Z-stack's EDF pyramid, stored beside
+the Z-stack as pyramid 0) is marked `extended depth of field`, and
+`"extended_depth_of_field": true` in JSON.
 
 ```sh
 wsitools info slide.svs

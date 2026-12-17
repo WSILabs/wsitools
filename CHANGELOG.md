@@ -15,6 +15,19 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   a slide had 22 channels or 64 focal planes. `--json` adds a `pyramids`
   array for every slide, brightfield included; brightfield text output is
   unchanged.
+- **`info` marks extended-depth-of-field images, and reads DICOM
+  Z-stacks** (wsireader v0.85.0). A 3DHISTECH DICOM Z-stack, which used to be
+  refused, shows its EDF image as pyramid 0 (`extended depth of field`;
+  `extended_depth_of_field` in `--json`) and its 5 focal planes, 1 µm apart,
+  as pyramid 1.
+
+### Changed
+
+- **wsireader v0.85.0:** DICOM focal planes (Z) and EDF pyramids. A
+  TILED_FULL concatenation missing its last part is now refused instead of
+  reading blank tiles, and a folder holding several copies of a series opens
+  the complete one. Conversions of a DICOM Z-stack copy pyramid 0, the EDF
+  image.
 
 ## [0.35.0] - 2026-12-17
 

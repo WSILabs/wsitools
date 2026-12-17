@@ -14,7 +14,9 @@ import (
 // planes, as wsireader's common model reports them for every format. A
 // brightfield slide has one pyramid with one RGB channel and one focal
 // plane; fluorescence slides (OME-TIFF, Leica SCN, DICOM) have a channel
-// per stain, and OME-TIFF Z-stacks a focal plane per Z.
+// per stain, and Z-stacks (OME-TIFF, DICOM) a focal plane per Z. A DICOM
+// Z-stack scanned with an extended-depth-of-field image adds that image as
+// pyramid 0.
 type infoPyramid struct {
 	Index             int              `json:"index"`
 	Name              string           `json:"name,omitempty"`
@@ -24,6 +26,9 @@ type infoPyramid struct {
 	Channels          []infoChannel    `json:"channels"`
 	FocalPlanes       []infoFocalPlane `json:"focal_planes"`
 	NominalFocalPlane int              `json:"nominal_focal_plane"`
+	// ExtendedDepthOfField marks an image the scanner combined from several
+	// focal planes (DICOM stores one beside a Z-stack, as pyramid 0).
+	ExtendedDepthOfField bool `json:"extended_depth_of_field,omitempty"`
 }
 
 type infoChannel struct {
@@ -53,12 +58,13 @@ func infoPyramids(slide *wsireader.Slide) []infoPyramid {
 	for _, p := range slide.Pyramids() {
 		sz := p.Size()
 		ip := infoPyramid{
-			Index:             p.Index,
-			Name:              p.Name,
-			Width:             sz.W,
-			Height:            sz.H,
-			Levels:            p.LevelCount(),
-			NominalFocalPlane: p.NominalFocalPlane,
+			Index:                p.Index,
+			Name:                 p.Name,
+			Width:                sz.W,
+			Height:               sz.H,
+			Levels:               p.LevelCount(),
+			NominalFocalPlane:    p.NominalFocalPlane,
+			ExtendedDepthOfField: p.ExtendedDepthOfField,
 		}
 		for c, ch := range p.Channels {
 			ic := infoChannel{
@@ -97,10 +103,10 @@ func channelFormat(p *wsireader.Pyramid, c int) string {
 
 // plainBrightfield reports whether pyrs is the ordinary case of one
 // pyramid with one RGB channel and one focal plane, which the text output
-// doesn't spell out.
+// doesn't spell out (an extended-depth-of-field image is spelled out).
 func plainBrightfield(pyrs []infoPyramid) bool {
 	return len(pyrs) == 1 && len(pyrs[0].Channels) == 1 && len(pyrs[0].FocalPlanes) <= 1 &&
-		pyrs[0].Channels[0].Format == "RGB8"
+		pyrs[0].Channels[0].Format == "RGB8" && !pyrs[0].ExtendedDepthOfField
 }
 
 // renderInfoPyramids writes the Pyramids section of the text output: each
@@ -117,7 +123,11 @@ func renderInfoPyramids(w io.Writer, pyrs []infoPyramid) {
 		if p.Name != "" {
 			name = fmt.Sprintf("  %q", p.Name)
 		}
-		fmt.Fprintf(w, "  P%d%s  %d × %d, %s\n", p.Index, name, p.Width, p.Height, plural(p.Levels, "level"))
+		edf := ""
+		if p.ExtendedDepthOfField {
+			edf = ", extended depth of field"
+		}
+		fmt.Fprintf(w, "  P%d%s  %d × %d, %s%s\n", p.Index, name, p.Width, p.Height, plural(p.Levels, "level"), edf)
 		fmt.Fprintf(w, "    Channels: %d\n", len(p.Channels))
 		for _, c := range p.Channels {
 			line := fmt.Sprintf("      C%-3d %-6s", c.Index, c.Format)

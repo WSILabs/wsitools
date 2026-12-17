@@ -67,3 +67,15 @@ func TestFocalPlaneSummaryUneven(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestRenderInfoPyramidsEDF: an extended-depth-of-field pyramid is marked,
+// and is spelled out even when it is the slide's only pyramid.
+func TestRenderInfoPyramidsEDF(t *testing.T) {
+	edf := brightfieldPyramid()
+	edf.ExtendedDepthOfField = true
+	var buf bytes.Buffer
+	renderInfoPyramids(&buf, []infoPyramid{edf})
+	if want := "P0  2220 × 2967, 1 level, extended depth of field\n"; !strings.Contains(buf.String(), want) {
+		t.Errorf("missing %q in:\n%s", want, buf.String())
+	}
+}
