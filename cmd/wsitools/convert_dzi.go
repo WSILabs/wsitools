@@ -20,6 +20,7 @@ import (
 	"github.com/wsilabs/wsitools/internal/dzi"
 	"github.com/wsilabs/wsitools/internal/retile"
 	"github.com/wsilabs/wsitools/internal/source"
+	"github.com/wsilabs/wsitools/internal/szi"
 )
 
 // runConvertDZI emits a Deep Zoom Image pyramid from input to cvOutput.
@@ -44,6 +45,13 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 		}
 	}
 	root := filepath.Dir(manifestPath)
+	md := src.Metadata()
+	sidecar := filepath.Join(root, dziScanPropertiesFile)
+	if !cvForce && hasScanProperties(md) {
+		if _, err := os.Stat(sidecar); err == nil {
+			return fmt.Errorf("%s exists (use --force); wsireader reads one per directory, so give each .dzi its own directory", sidecar)
+		}
+	}
 	name := filepath.Base(base)
 
 	// Source L0 dimensions; the output is reduced by --factor / --target-mag.
@@ -88,26 +96,9 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 		tileSize, overlap = res.tileSize, res.overlap
 		infof("lossless: base tiles copied verbatim (tile-size %d, overlap 0); edges + lower levels regenerated\n", tileSize)
 	}
-	// Carry source scale metadata into the .dzi manifest (as namespaced wsi:*
-	// attributes; opentile-go#113 / wsitools#29), scaled for --factor/--target-mag
-	// (MPP ×factor, magnification ÷factor) so the manifest describes the OUTPUT.
-	md := src.Metadata()
-	mppX, mppY := md.MPPX, md.MPPY
-	if mppX == 0 {
-		mppX = md.MPP
-	}
-	if mppY == 0 {
-		mppY = md.MPP
-	}
-	mppX, mppY, mag := scaleMPPMag(mppX, mppY, md.Magnification, factor)
-	mpp := md.MPP
-	if mpp != 0 {
-		mpp *= float64(factor)
-	}
 	cfg := dzi.Config{
 		Name: name, Width: outW, Height: outH,
 		Format: dziFormat, TileSize: tileSize, Overlap: overlap,
-		MPP: mpp, MPPX: mppX, MPPY: mppY, Magnification: mag,
 	}
 	w, err := dzi.NewWriter(&dirFS{root: root}, cfg)
 	if err != nil {
@@ -121,6 +112,14 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 	}
 	if err := w.Close(); err != nil {
 		return err
+	}
+	// Scale and scanner metadata go in a scan-properties.xml sidecar, the
+	// file an SZI carries, which wsireader reads beside a .dzi (wsitools#29,
+	// wsireader#7). The .dzi manifest stays standard Deep Zoom.
+	if md = scaledMetadata(md, factor); hasScanProperties(md) {
+		if err := writeDZIScanProperties(sidecar, md, outW, outH); err != nil {
+			return err
+		}
 	}
 	infof("wrote %s + %s_files/ (%s)\n", manifestPath, base, time.Since(start).Round(time.Millisecond))
 	return nil
@@ -359,4 +358,37 @@ func parseDZIQuality(s string) int {
 		return 85
 	}
 	return q
+}
+
+// dziScanPropertiesFile is the metadata sidecar written beside a .dzi.
+const dziScanPropertiesFile = "scan-properties.xml"
+
+// scaledMetadata returns md describing an output reduced by factor: MPP
+// grows and magnification shrinks. factor 1 returns md unchanged.
+func scaledMetadata(md source.Metadata, factor int) source.Metadata {
+	md.MPPX, md.MPPY, md.Magnification = scaleMPPMag(md.MPPX, md.MPPY, md.Magnification, factor)
+	md.MPP *= float64(factor)
+	return md
+}
+
+// hasScanProperties reports whether md has anything for scan-properties.xml
+// beyond the image size.
+func hasScanProperties(md source.Metadata) bool {
+	return md.MPP != 0 || md.MPPX != 0 || md.MPPY != 0 || md.Magnification != 0 ||
+		md.Make != "" || md.Model != "" || md.SerialNumber != "" || md.Software != "" ||
+		!md.AcquisitionDateTime.IsZero()
+}
+
+// writeDZIScanProperties writes the scan-properties.xml sidecar for a w×h
+// DZI. Its ImageWidth and ImageHeight tie it to that .dzi.
+func writeDZIScanProperties(path string, md source.Metadata, w, h int) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := szi.WriteScanProperties(f, md, w, h); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
