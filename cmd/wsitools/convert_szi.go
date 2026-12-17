@@ -98,7 +98,7 @@ func runConvertSZI(cmd *cobra.Command, input string, start time.Time) error {
 	if err := emitDZIPyramid(cmd.Context(), slide, w, cfg, srcRegion, cvLossless, &l0); err != nil {
 		return err
 	}
-	if err := w.WriteScanProperties(src.Metadata()); err != nil {
+	if err := w.WriteScanProperties(scaledMetadata(src.Metadata(), factor)); err != nil {
 		return err
 	}
 	if err := writeAssociatedPNGs(src, w.WriteAssociated); err != nil {

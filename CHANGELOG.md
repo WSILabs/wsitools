@@ -4,6 +4,25 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- **`convert --to dzi` writes scale metadata to a `scan-properties.xml`
+  beside the `.dzi`** (#29). The file is the one an SZI carries: MPP,
+  magnification, scanner details and acquisition time, plus the image size
+  that ties it to its `.dzi`. wsireader reads it back (wsireader#7), so
+  `info` on the output now reports the source's MPP and magnification. The
+  `.dzi` manifest is standard Deep Zoom again: the namespaced `wsi:MPP`,
+  `wsi:Magnification` and related attributes written since v0.27.0 are gone,
+  since no reader used them. wsireader reads one sidecar per directory, so a
+  second DZI into a directory that already holds one is refused without
+  `--force`.
+
+### Fixed
+
+- **`convert --to szi --factor` (and `--target-mag`) wrote the source's MPP
+  and magnification** into `scan-properties.xml`, not the reduced output's.
+  They are now scaled, as for the other targets.
+
 ## [0.34.0] - 2026-12-16
 
 ### Added

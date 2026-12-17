@@ -221,7 +221,9 @@ conversion), `--rect X,Y,W,H` (crop during conversion), `--workers`.
   [ome-tiff-limitations.md](ome-tiff-limitations.md)).
 - **`dzi`** — DeepZoom pyramid, OpenSeadragon-compatible (256×256 tiles, 1 px
   overlap, JPEG Q=85 default). Associated images are written as lossless PNG
-  sidecars under `<stem>_associated/<type>.png`.
+  sidecars under `<stem>_associated/<type>.png`. MPP, magnification and scanner
+  details go in a `scan-properties.xml` beside the `.dzi` (the file an SZI
+  carries), so write each DZI to its own directory.
 - **`szi`** — Smart Zoom Image: a DZI pyramid wrapped in a store-method ZIP,
   plus an optional `scan-properties.xml` from source metadata.
 - **`dicom`** *(experimental)* — DICOM-WSI VOLUME instances. See
