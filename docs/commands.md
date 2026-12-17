@@ -22,9 +22,18 @@ subsampling, quality estimate), associated images, and scanner metadata
 (make/model/serial/software/MPP/magnification/ICC presence). Analog of
 `openslide-show-properties`.
 
+For a slide with more than one pyramid, channel or focal plane (fluorescence
+from OME-TIFF, Leica SCN or DICOM; OME-TIFF Z-stacks; multi-image OME-TIFF),
+a **Pyramids** section lists each pyramid's size, its channels (pixel format,
+stored bits, display color, name) and its focal planes (count, offset range,
+spacing, nominal plane). The Levels section then names the plane it
+describes, `P0 C0 Z<nominal>`. `--json` always carries a `pyramids` array,
+brightfield slides included (one `RGB8` channel, one focal plane).
+
 ```sh
 wsitools info slide.svs
 wsitools info --json slide.svs | jq .levels     # machine-readable
+wsitools info --json stack.ome.tiff | jq '.pyramids[0].channels[].name'
 wsitools info --properties slide.svs            # full vendor property bag (text mode)
 ```
 
