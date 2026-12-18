@@ -237,10 +237,10 @@ fixtures (compare `hash` and file bytes where they're deterministic).
 - **R1 — NDPI Z-stacks convert wrong without any warning.** wsireader
   reads their focal planes as extra pyramid levels (#12), so our warning
   can't see them, and `convert` would write a corrupt pyramid. No sample
-  exists to confirm the layout. Mitigation (filed as wsireader#94): wsireader refuses NDPI
-  files whose levels don't halve consistently, or that carry a nonzero
-  `ZOffsetFromSlideCenter` on more than one same-size page, until #12 is
-  done.
+  exists to confirm the layout. Mitigation (filed as wsireader#94): wsireader refuses, at
+  open, an NDPI with several same-size pages at different
+  `ZOffsetFromSlideCenter` values, until #12 is done. Single-plane NDPI
+  (every current fixture) is unaffected.
 - **R2 — Output size ×N.** A 5-plane DICOM of the full sample is ~7 GB.
   The memory cap (`internal/memlimit`) applies per plane. Check peak RSS
   on the full sample in Phase 3, not just the crop.
