@@ -1,6 +1,6 @@
 # Z-stacks in wsitools — Plan
 
-**Status:** decisions D1–D4 and D6 settled 2026-12-17; D5 open. Brightfield only: fluorescence
+**Status:** decisions D1–D6 settled 2026-12-17. Brightfield only: fluorescence
 output is deferred (see the end).
 
 **Goal:** wsitools handles focal planes (Z) end to end. It should report
@@ -72,7 +72,7 @@ fluorescence. Every other format is either unsampled or refused at open
 
 ## 5. Decisions
 
-Settled with the owner on 2026-12-17, except D5.
+Settled with the owner on 2026-12-17.
 
 | # | Question | Decision |
 |---|---|---|
@@ -80,12 +80,12 @@ Settled with the owner on 2026-12-17, except D5.
 | D2 | How to ask for "everything" | **`--z all`** = every focal plane of the selected pyramid. **`--pyramid all`** = every pyramid. Together they mirror the source. |
 | D3 | Which targets store Z | **DICOM first, then OME-TIFF.** svs, tiff, cog-wsi, dzi, szi, ife and bif refuse a multi-plane request by name. BIF Z waits for a DP 600 sample. |
 | D4 | `hash --mode pixel` on a multi-plane slide | **Hash every plane, and add `--pyramid/--z`** to hash one. Single-plane slides keep `sha256-pixel-v2`, so existing hashes stay valid. Multi-plane slides get a new versioned digest over every plane in pyramid/Z order. |
-| D5 | Whether and how DICOM output carries the EDF image beside the Z-stack | **Open.** See below. |
+| D5 | Whether and how DICOM output carries the EDF image beside the Z-stack | **Same series, as the source** (option 1 below): EDF instances marked `ExtendedDepthOfField YES` beside the Z instances. Full EDF labeling needs G2. |
 | D6 | Non-uniform Z spacing | **Refuse until a sample has it.** wsireader refuses DICOM sparse Z at open, so we couldn't read our own output back. |
 | — | Phase 1.4, EDF labeling in the DICOM writer | **Fix in Phase 1.** |
 | — | Risk R1, NDPI Z read as levels | **File a wsireader issue** asking for a guard. |
 
-### D5 — open: EDF image and Z-stack in one DICOM output
+### D5 — EDF image and Z-stack in one DICOM output
 
 The owner didn't expect a scanner to put both in one slide. What we know
 from the one sample:
@@ -99,9 +99,9 @@ from the one sample:
   Frame of Reference. wsireader v0.85.0 reads them as two pyramids.
 - No other sample (DICOM or another format) has an EDF image at all.
 
-The options when Phase 3 writes `--pyramid all --z all`:
+The options when Phase 3 writes `--pyramid all --z all` (**option 1 chosen**):
 
-1. **Same series, as the source** (mirror 3DHISTECH). Round-trips through
+1. **Same series, as the source** (mirror 3DHISTECH). **Chosen.** Round-trips through
    wsireader as P0 + P1, and viewers that ignore Z still show the EDF
    image.
 2. **Separate series** for the EDF image. Simpler per series, but it no
@@ -110,10 +110,14 @@ The options when Phase 3 writes `--pyramid all --z all`:
 3. **Never write the EDF image** with Z. It's only available as a
    single-plane convert (`--pyramid 0`). The output is a plain Z-stack.
 
-Phase 3 can start without D5: `--z all` (one pyramid, no EDF image) doesn't
-depend on it. D5 only decides what `--pyramid all` writes to DICOM. It's
-worth checking how other DICOM-WSI writers (wsidicomizer, Sectra, Philips)
-handle EDF before deciding.
+Why option 1: it mirrors the only real layout we hold, so a DICOM-to-DICOM
+`--pyramid all --z all` keeps the source's structure. wsireader already
+splits it back into P0 (EDF) + P1 (Z), so the output can be checked tile
+for tile. Viewers that ignore Z still show the sharp EDF image. Option 2
+would also need series pairing that no sample exercises. Caveats: full
+labeling (`NumberOfFocalPlanes`, `DistanceBetweenFocalPlanes`) waits on
+G2. And if another vendor's sample stores the EDF image in a separate
+series, reading that is wsireader work; it doesn't change what we write.
 
 ## 6. Phases
 
@@ -175,7 +179,7 @@ fixtures (compare `hash` and file bytes where they're deterministic).
   - `ImagedVolumeDepth` = N × spacing (3DHISTECH writes 5 µm for 5 planes
     at 1 µm; confirm the definition in C.8.12.4 before coding).
   - `ExtendedDepthOfField NO`.
-- **EDF (D5, open):** if D5 settles on option 1, `--pyramid all` writes the EDF pyramid's instances in the
+- **EDF (D5):** `--pyramid all` writes the EDF pyramid's instances in the
   same series, with matching FrameOfReference and Container
   Identifier. Decide whether they share a Pyramid UID (0008,0019) after
   reading C.8.12.4.1 and wsireader's EDF/Z split rule. They can share a
