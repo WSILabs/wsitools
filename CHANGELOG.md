@@ -4,9 +4,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-17
+
 ### Added
 
-- **`info` reports pyramids, channels and focal planes.** For fluorescence
+- **`info` reports pyramids, channels and focal planes** (#101). For fluorescence
   slides (OME-TIFF, Leica SCN, DICOM), OME-TIFF Z-stacks and multi-image
   OME-TIFF, a Pyramids section lists each pyramid's channels (pixel format,
   stored bits, display color, name) and focal planes (count, offset range,
@@ -16,7 +18,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   array for every slide, brightfield included; brightfield text output is
   unchanged.
 - **`info` marks extended-depth-of-field images, and reads DICOM
-  Z-stacks** (wsireader v0.85.0). A 3DHISTECH DICOM Z-stack, which used to be
+  Z-stacks** (#102, wsireader v0.85.0). A 3DHISTECH DICOM Z-stack, which used to be
   refused, shows its EDF image as pyramid 0 (`extended depth of field`;
   `extended_depth_of_field` in `--json`) and its 5 focal planes, 1 µm apart,
   as pyramid 1.
@@ -29,7 +31,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   the complete one. Conversions of a DICOM Z-stack copy pyramid 0, the EDF
   image.
 - **`convert`, `downsample` and `crop` warn when the output leaves part of
-  the input out.** They write the default image only (pyramid 0 at its
+  the input out** (#104). They write the default image only (pyramid 0 at its
   nominal focal plane) and used to drop the rest without a word: a DICOM
   Z-stack's 5 focal planes beside its extended-depth-of-field image, or the
   other three images of a multi-image OME-TIFF (Leica-2). Now each warns
