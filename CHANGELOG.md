@@ -13,6 +13,19 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   nominal focal plane. `--z` defaults to the pyramid's nominal plane; an
   out-of-range number fails naming what the slide holds. Every target
   carries the chosen plane: tile-copy outputs hold its tiles verbatim.
+- **`hash --mode pixel` covers every plane.** A slide with more than one
+  plane (a DICOM Z-stack and its extended-depth-of-field image, a
+  multi-image OME-TIFF) hashes as `sha256-pixel-v3:`, the SHA-256 of one
+  `p<pyramid> z<focal plane> <v2 hex>` line per plane; `--json` lists each
+  plane's digest. `--pyramid` and `--z` hash one plane as
+  `sha256-pixel-v2:`. Single-plane slides keep their `sha256-pixel-v2`
+  digests.
+
+### Changed
+
+- **`hash --mode pixel` on a multi-plane slide prints a new digest.** It used
+  to hash the default plane only, as `sha256-pixel-v2`, so a change to any
+  other plane went unnoticed. Use `--pyramid 0` for the old digest.
 
 ## [0.36.0] - 2026-12-17
 
