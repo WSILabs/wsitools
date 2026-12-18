@@ -118,6 +118,7 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	if err := assertRGB8Source(input); err != nil {
 		return err
 	}
+	warnDroppedPlanes(input)
 
 	if cvFactor != 1 || cvTargetMag != 0 {
 		if cvFactor != 1 && !isValidFactor(cvFactor) {
