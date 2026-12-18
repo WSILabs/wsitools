@@ -102,9 +102,11 @@ wsitools hash --mode pixel --pyramid 1 --z 3 zstack/
 
 ### `validate`
 Check a slide's structural conformance: level geometry, tile-grid math, monotone
-pyramid downsampling, per-format checks, decodability of the base tile, and
-JPEG 2000 colorspace-tag correctness. Prints findings (info / warning / error)
-as text or `--json`.
+pyramid downsampling, per-format checks, decodability of the base tile of
+every plane (each pyramid, channel and focal plane), and JPEG 2000
+colorspace-tag correctness. Prints findings (info / warning / error) as text
+or `--json`. For a slide with more than one plane, the text header counts the
+planes decoded (`valid · 6 planes decoded`); `--json` carries `planes`.
 
 Exit codes: `0` valid · `2` invalid (findings crossed the gate) · `1`
 operational error (path missing/unreadable). `--strict` treats warnings as

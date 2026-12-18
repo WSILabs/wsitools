@@ -23,6 +23,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 - **`region --z`** reads any focal plane of a Z-stack, and `--pyramid`
   names the pyramid to read. `--image`, its old name, still works but is
   deprecated. `region` used to read only each pyramid's nominal focal plane.
+- **`validate` decodes every plane.** The decodability probe (the base tile
+  of L0) used to cover the default plane only; it now covers every pyramid,
+  channel and focal plane, so an unreadable Z plane or second image fails
+  validation. A finding names the pyramid and the first failing plane, and
+  counts the failing planes. A multi-plane slide's text header counts the
+  planes decoded, and `--json` adds `planes`.
 
 ### Changed
 

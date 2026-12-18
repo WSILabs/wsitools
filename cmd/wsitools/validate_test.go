@@ -164,6 +164,27 @@ func TestRenderValidateTextClean(t *testing.T) {
 	}
 }
 
+func TestRenderValidateTextPlanes(t *testing.T) {
+	for _, c := range []struct {
+		planes int
+		want   string
+	}{
+		{0, "z · dicom · valid\n"},
+		{1, "z · dicom · valid\n"},
+		{6, "z · dicom · valid · 6 planes decoded\n"},
+	} {
+		res := buildValidateResult("z", &wsireader.Report{Format: wsireader.Format("dicom")})
+		res.Planes = c.planes
+		var b bytes.Buffer
+		if err := renderValidateText(&b, &res, false); err != nil {
+			t.Fatal(err)
+		}
+		if b.String() != c.want {
+			t.Errorf("planes %d: got %q, want %q", c.planes, b.String(), c.want)
+		}
+	}
+}
+
 func TestRenderValidateTextFindings(t *testing.T) {
 	report := &wsireader.Report{
 		Format: wsireader.Format("svs"),
