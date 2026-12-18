@@ -92,10 +92,13 @@ external names as they are (e.g. a `LICENCE` filename glob).
   masquerade as a green run. **Unset** is a no-op (unit-only / fresh-checkout
   case; the Go helpers then fall back to the `./sample_files` symlink). If you
   hit the error, fix the path or `unset WSI_TOOLS_TESTDIR`.
-- CI downloads fixtures from `wsilabs/wsi-fixtures` **v9** (`svs.tar` — incl. the
+- CI downloads fixtures from `wsilabs/wsi-fixtures` **v16** (`svs.tar` — incl. the
   `590_crop` ImageScope export crops, `ndpi.tar`, `cog-wsi.tar`, `dicom.tar` —
-  the 3DHISTECH JP2K/HTJ2K DICOM-WSM fixtures, `dicom-grundium.tar` — scan_621
-  Grundium, split out of `dicom.tar` in v9, `ome-tiff.tar`), verifies them against `.github/fixtures.sha256`, and runs both
+  the 3DHISTECH JP2K/HTJ2K DICOM-WSM fixtures, Leica-4 and the 3DHISTECH
+  Z-stack crop (`3DHISTECH-ZSTACK-crop`, EDF + 5 focal planes),
+  `dicom-grundium.tar` — scan_621 Grundium, split out of `dicom.tar` in v9,
+  `ome-tiff.tar` — incl. the fluorescence/Z crops XT375, retina_large and
+  LuCa-7color), verifies them against `.github/fixtures.sha256`, and runs both
   the unit suite and the `-tags integration` suite on every push and PR (see
   `.github/workflows/ci.yml`).
 - For local work, soft-link to wsireader's fixture pool:

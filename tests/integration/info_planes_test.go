@@ -13,8 +13,9 @@ import (
 // TestInfoPyramids: info --json reports every pyramid's channels and focal
 // planes, whatever the format: brightfield as one RGB channel and one plane,
 // fluorescence (OME-TIFF, Leica SCN) as a gray channel per stain with its
-// name, and an OME-TIFF Z-stack with its focal planes. The fluorescence and
-// Z samples are local fixtures, not in CI's set; each skips when absent.
+// name, and an OME-TIFF Z-stack with its focal planes. The OME-TIFF crops are
+// in CI's fixtures (wsi-fixtures v16); Leica-Fluorescence-1 is local only.
+// Each skips when absent.
 func TestInfoPyramids(t *testing.T) {
 	bin := buildOnce(t)
 	dir := testdir(t)
@@ -71,7 +72,7 @@ func TestInfoPyramids(t *testing.T) {
 // TestInfoDICOMZStack: a DICOM Z-stack scanned with an extended-depth-of-field
 // image (3DHISTECH, wsi-fixtures v16 dicom/3DHISTECH-ZSTACK-crop) reports the
 // EDF image as pyramid 0 and the 5-plane Z-stack, 1 µm apart, as pyramid 1.
-// Not in CI's fixture set yet; skips when absent.
+// Skips when absent.
 func TestInfoDICOMZStack(t *testing.T) {
 	bin := buildOnce(t)
 	p := filepath.Join(testdir(t), "dicom", "3DHISTECH-ZSTACK-crop")
