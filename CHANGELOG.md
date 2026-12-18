@@ -28,6 +28,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   reading blank tiles, and a folder holding several copies of a series opens
   the complete one. Conversions of a DICOM Z-stack copy pyramid 0, the EDF
   image.
+- **`convert`, `downsample` and `crop` warn when the output leaves part of
+  the input out.** They write the default image only (pyramid 0 at its
+  nominal focal plane) and used to drop the rest without a word: a DICOM
+  Z-stack's 5 focal planes beside its extended-depth-of-field image, or the
+  other three images of a multi-image OME-TIFF (Leica-2). Now each warns
+  once on stderr, naming what is left out.
+- **CI fixtures: wsi-fixtures v16** (#103), adding the DICOM Z-stack crop
+  and the OME-TIFF fluorescence and Z crops, so their tests run in CI.
 
 ## [0.35.0] - 2026-12-17
 

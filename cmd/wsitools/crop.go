@@ -61,6 +61,7 @@ effective snapped rect when the input is not already tile-aligned.`,
 			return err
 		}
 		workers := cropWorkers
+		warnDroppedPlanes(args[0])
 		return runCrop(cmd.Context(), args[0], cropOutput, x, y, w, h,
 			cropQuality, workers, 1, cropTileOrder, cropBigTIFF, cropForce, cropNoAssoc, cropLossless, "", "", "", time.Now())
 	},

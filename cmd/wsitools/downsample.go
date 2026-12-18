@@ -114,6 +114,7 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 	if err := assertRGB8Source(input); err != nil {
 		return err
 	}
+	warnDroppedPlanes(input)
 
 	slog.Info("starting downsample",
 		"input", input,

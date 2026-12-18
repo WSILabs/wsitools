@@ -212,6 +212,14 @@ re-encoded losslessly in its own codec when the tiles can't be copied (e.g.
 `--tile-size`).
 Conversion is streaming — no full-resolution raster is held in memory.
 
+`convert`, `downsample` and `crop` write the slide's default image only:
+pyramid 0 at its nominal focal plane. When the input holds more (a DICOM
+Z-stack's focal planes beside its extended-depth-of-field image, the other
+images of a multi-image OME-TIFF), they warn on stderr, e.g.
+`warning: the output holds only pyramid 0 (extended depth of field) of the
+input; pyramid 1 (a Z-stack of 5 focal planes) is left out`. `info` lists
+what the input holds. Fluorescence slides are refused.
+
 ```sh
 wsitools convert --to cog-wsi  -o slide.cog.tiff slide.svs   # lossless tile-copy
 wsitools convert --to ome-tiff -o slide.ome.tiff slide.svs
