@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/decoder"
 
 	"github.com/wsilabs/wsitools/internal/cliout"
@@ -25,8 +26,10 @@ type stitchedLevel interface {
 }
 
 var (
-	hashMode string
-	hashJSON *bool
+	hashMode    string
+	hashJSON    *bool
+	hashPyramid int
+	hashZ       int
 )
 
 var hashCmd = &cobra.Command{
@@ -44,15 +47,29 @@ lossless conversion keeps its hash. Errors cleanly if the L0 compression
 isn't decodable. NOT byte-for-byte compatible with openslide's quickhash1
 algorithm.
 
+A slide with more than one plane (a Z-stack's focal planes, the pyramids
+of a multi-image OME-TIFF or of a DICOM Z-stack beside its
+extended-depth-of-field image) hashes every plane: sha256-pixel-v3 is the
+SHA-256 of one line per plane, "p<pyramid> z<focal plane> <v2 hex>\n", in
+pyramid then focal-plane order (--json lists each plane's v2 digest).
+--pyramid and --z hash a single plane, as sha256-pixel-v2, so the digest
+equals that of a convert of that plane.
+
 The output prefix names the algorithm: sha256: (file), sha256-pixel-v2:
-(pixel). wsitools before 0.28.1 printed sha256-pixel:, which hashed whole
-tiles in tile order (padding included); those digests are not comparable.`,
+(pixel, one plane), sha256-pixel-v3: (pixel, every plane). wsitools before
+0.28.1 printed sha256-pixel:, which hashed whole tiles in tile order
+(padding included); those digests are not comparable. Before 0.37.0 a
+multi-plane slide hashed only its default plane, as sha256-pixel-v2.`,
 	Args: cobra.ExactArgs(1),
 	RunE: runHash,
 }
 
 func init() {
 	hashCmd.Flags().StringVar(&hashMode, "mode", "file", "hash mode: file|pixel")
+	hashCmd.Flags().IntVar(&hashPyramid, "pyramid", 0,
+		"With --mode pixel, hash one plane: the pyramid (see `info`); default every plane")
+	hashCmd.Flags().IntVar(&hashZ, "z", source.NominalZ,
+		"With --mode pixel, hash one plane: the focal plane, 0-based (see `info`); default the pyramid's nominal plane")
 	hashJSON = cliout.RegisterJSONFlag(hashCmd)
 	rootCmd.AddCommand(hashCmd)
 }
@@ -65,11 +82,29 @@ type hashResult struct {
 	Mode      string `json:"mode"`
 	Hex       string `json:"hex"`
 	Path      string `json:"path"`
+	// Planes lists each plane's v2 digest for a v3 (every-plane) hash.
+	Planes []planeHash `json:"planes,omitempty"`
+}
+
+// planeHash is one plane's sha256-pixel-v2 digest in a v3 hash.
+type planeHash struct {
+	Pyramid       int     `json:"pyramid"`
+	Z             int     `json:"z"`
+	OffsetMicrons float64 `json:"offset_microns"`
+	// ExtendedDepthOfField marks a plane of an extended-depth-of-field
+	// pyramid, an image composed from several focal planes.
+	ExtendedDepthOfField bool   `json:"extended_depth_of_field,omitempty"`
+	Hex                  string `json:"hex"`
 }
 
 func runHash(cmd *cobra.Command, args []string) error {
 	cmd.SilenceUsage = true
 	path := args[0]
+
+	onePlane := cmd.Flags().Changed("pyramid") || cmd.Flags().Changed("z")
+	if onePlane && hashMode != "pixel" {
+		return fmt.Errorf("--pyramid and --z choose a plane to hash; they need --mode pixel")
+	}
 
 	switch hashMode {
 	case "file":
@@ -80,19 +115,27 @@ func runHash(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		return emitHash(cmd, "sha256", "file", h, path)
+		return emitHash(cmd, hashResult{Prefix: "sha256", Algorithm: "sha256", Mode: "file", Hex: h, Path: path})
 	case "pixel":
-		h, err := hashL0Pixels(path)
+		var sel *source.PlaneSelection
+		if onePlane {
+			sel = &source.PlaneSelection{Pyramid: hashPyramid, Z: hashZ}
+		}
+		r, err := hashPixels(path, sel)
 		if err != nil {
 			return err
 		}
-		return emitHash(cmd, "sha256", "pixel", h, path)
+		return emitHash(cmd, r)
 	}
 	return fmt.Errorf("--mode must be file or pixel, got %q", hashMode)
 }
 
-// pixelHashPrefix names the pixel-hash algorithm (see the command help).
-const pixelHashPrefix = "sha256-pixel-v2"
+// The pixel-hash algorithms (see the command help): v2 hashes one plane,
+// v3 every plane of a multi-plane slide.
+const (
+	pixelHashPrefix       = "sha256-pixel-v2"
+	pixelHashPrefixPlanes = "sha256-pixel-v3"
+)
 
 func hashFile(path string) (string, error) {
 	f, err := os.Open(path)
@@ -107,15 +150,73 @@ func hashFile(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func hashL0Pixels(path string) (string, error) {
-	src, err := source.Open(path)
+// hashPixels hashes the plane sel chooses (v2), or with sel nil every
+// plane of the slide: v2 when it has one, else v3.
+func hashPixels(path string, sel *source.PlaneSelection) (hashResult, error) {
+	r := hashResult{Prefix: pixelHashPrefix, Algorithm: "sha256", Mode: "pixel", Path: path}
+	var planes []source.PlaneSelection
+	if sel != nil {
+		planes = []source.PlaneSelection{*sel}
+	} else {
+		s, err := wsireader.OpenFile(path)
+		if err != nil {
+			// source.Open reports it (and refuses ambiguous DICOM series).
+			planes = []source.PlaneSelection{source.DefaultSelection}
+		} else {
+			for _, p := range s.Pyramids() {
+				for z := range p.FocalPlanes {
+					planes = append(planes, source.PlaneSelection{Pyramid: p.Index, Z: z})
+				}
+			}
+			s.Close()
+			if len(planes) <= 1 {
+				planes = []source.PlaneSelection{source.DefaultSelection}
+			}
+		}
+	}
+
+	// The source reads the selected plane, and refuses a selection out of
+	// range or one that isn't RGB brightfield.
+	defer source.SelectPlane(source.DefaultSelection)
+	source.SelectPlane(planes[0])
+	src, slide, err := source.OpenWithSlide(path)
 	if err != nil {
-		return "", err
+		return r, err
 	}
 	defer src.Close()
+
+	if len(planes) == 1 {
+		r.Hex, err = hashL0Pixels(src)
+		return r, err
+	}
+	r.Prefix = pixelHashPrefixPlanes
+	all := sha256.New()
+	for _, sel := range planes {
+		source.SelectPlane(sel)
+		pl, err := source.ResolvePlane(slide, sel)
+		if err != nil {
+			return r, err
+		}
+		if err := source.CheckBrightfield(slide); err != nil {
+			return r, fmt.Errorf("pyramid %d: %w", sel.Pyramid, err)
+		}
+		h, err := hashL0Pixels(src)
+		if err != nil {
+			return r, fmt.Errorf("pyramid %d, focal plane %d: %w", sel.Pyramid, sel.Z, err)
+		}
+		fmt.Fprintf(all, "p%d z%d %s\n", sel.Pyramid, sel.Z, h)
+		r.Planes = append(r.Planes, planeHash{Pyramid: sel.Pyramid, Z: sel.Z, OffsetMicrons: pl.FocalPlane.OffsetMicrons,
+			ExtendedDepthOfField: pl.Pyramid().ExtendedDepthOfField, Hex: h})
+	}
+	r.Hex = hex.EncodeToString(all.Sum(nil))
+	return r, nil
+}
+
+// hashL0Pixels is the sha256-pixel-v2 digest of the plane src reads.
+func hashL0Pixels(src source.Source) (string, error) {
 	levels := src.Levels()
 	if len(levels) == 0 {
-		return "", fmt.Errorf("no levels in %s", path)
+		return "", fmt.Errorf("no levels")
 	}
 	l0 := levels[0]
 	h := sha256.New()
@@ -175,15 +276,10 @@ func hashL0Pixels(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func emitHash(cmd *cobra.Command, algorithm, mode, hexStr, path string) error {
-	prefix := "sha256"
-	if mode == "pixel" {
-		prefix = pixelHashPrefix
-	}
-	r := hashResult{Prefix: prefix, Algorithm: algorithm, Mode: mode, Hex: hexStr, Path: path}
+func emitHash(cmd *cobra.Command, r hashResult) error {
 	return cliout.Render(*hashJSON, cmd.OutOrStdout(),
 		func(w io.Writer) error {
-			fmt.Fprintf(w, "%s:%s %s\n", r.Prefix, hexStr, path)
+			fmt.Fprintf(w, "%s:%s %s\n", r.Prefix, r.Hex, r.Path)
 			return nil
 		}, r)
 }

@@ -82,10 +82,17 @@ Content hash for cache identity / dedup.
   a lossless conversion keeps its hash. Use this for DICOM (file-mode is
   undefined for a multi-file series). Before 0.28.1 the prefix was
   `sha256-pixel:` (whole tiles in tile order); those digests aren't comparable.
+- A slide with more than one plane (a Z-stack's focal planes, the pyramids of
+  a multi-image OME-TIFF) hashes every plane, printed as `sha256-pixel-v3:`:
+  the SHA-256 of one line per plane, `p<pyramid> z<focal plane> <v2 hex>`, in
+  pyramid then focal-plane order. `--json` lists each plane's v2 digest.
+  `--pyramid N` and `--z N` hash one plane as `sha256-pixel-v2:`, the digest a
+  lossless `convert` of that plane keeps.
 
 ```sh
 wsitools hash slide.svs
 wsitools hash --mode pixel slide.svs
+wsitools hash --mode pixel --pyramid 1 --z 3 zstack/
 ```
 
 ### `validate`
