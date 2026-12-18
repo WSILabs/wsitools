@@ -22,7 +22,7 @@ import (
 // hands a spoolSource to emitDICOM. md/assoc/format describe the OUTPUT (md
 // scale-adjusted by the caller). codecName selects the frame codec (default jpeg).
 func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsireader.Region, outL0 wsireader.Size, codecName string, quality, workers int, format string, md source.Metadata, assoc []source.AssociatedImage, opts dicomwriter.Options, output string, force bool) error {
-	levels := octaveLevelSpecsFor(outL0, resolveTileSize(slide.Default().Levels[0].TileSize.W, cvTileSize))
+	levels := octaveLevelSpecsFor(outL0, resolveTileSize(source.WritePlane(slide).Levels[0].TileSize.W, cvTileSize))
 
 	// Honor the source's JPEG chroma subsampling on the re-encode (no-op for a
 	// non-JPEG source or a J2K-family output codec) so a 4:2:2/4:4:4 source isn't

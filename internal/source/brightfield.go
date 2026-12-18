@@ -11,11 +11,12 @@ import (
 // slide whose channels wsireader (v0.82.0+) opens as gray planes, one per
 // channel. wsitools' writers and edits handle RGB brightfield only, and
 // reading just the default plane would silently drop every other channel.
-// The error wraps ErrUnsupportedFormat.
+// It checks the selected plane (SelectPlane), and fails too when the
+// selection is out of range. The error wraps ErrUnsupportedFormat.
 func CheckBrightfield(s *wsireader.Slide) error {
-	pl := s.Default()
-	if pl == nil {
-		return fmt.Errorf("%w: %s has no planes", ErrUnsupportedFormat, s.Format())
+	pl, err := ResolvePlane(s, Selection())
+	if err != nil {
+		return err
 	}
 	pyr := pl.Pyramid()
 	if n := len(pyr.Channels); n > 1 {

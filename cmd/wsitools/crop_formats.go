@@ -238,7 +238,7 @@ func cropToSVS(p cropEmitParams) error {
 	rawDesc, _ := source.ReadSourceImageDescription(p.input)
 	desc, derr := ParseImageDescription(rawDesc)
 	svsSource := p.src.Format() == wsireader.FormatSVS && derr == nil
-	baseW, baseH := p.src.Default().Levels[0].Size.W, p.src.Default().Levels[0].Size.H
+	baseW, baseH := source.WritePlane(p.src).Levels[0].Size.W, source.WritePlane(p.src).Levels[0].Size.H
 
 	var cropDesc string
 	var outMPP, outMag float64

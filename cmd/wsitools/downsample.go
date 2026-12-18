@@ -54,6 +54,8 @@ const (
 var (
 	dsOutput    string
 	dsFactor    int
+	dsPyramid   int
+	dsZ         int
 	dsTargetMag int
 	dsQuality   int
 	dsWorkers   int
@@ -95,6 +97,7 @@ func init() {
 	downsampleCmd.Flags().IntVar(&dsFactor, "factor", 2, "downsample factor (must be a power of 2 in {2,4,8,16})")
 	downsampleCmd.Flags().IntVar(&dsTargetMag, "target-mag", 0, "alternative to --factor: derive factor from source AppMag")
 	downsampleCmd.Flags().IntVar(&dsQuality, "quality", 85, "JPEG quality 1..100")
+	addPlaneFlags(downsampleCmd, &dsPyramid, &dsZ)
 	downsampleCmd.Flags().IntVar(&dsWorkers, "workers", runtime.NumCPU(), "worker goroutines")
 	downsampleCmd.Flags().BoolVarP(&dsForce, "force", "f", false, "overwrite output if it exists")
 	downsampleCmd.Flags().StringVar(&dsTileOrder, "tile-order", "row-major",
@@ -114,7 +117,10 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 	if err := assertRGB8Source(input); err != nil {
 		return err
 	}
-	warnDroppedPlanes(input)
+	if err := selectPlane(input, dsPyramid, dsZ); err != nil {
+		return err
+	}
+	defer source.SelectPlane(source.DefaultSelection)
 
 	slog.Info("starting downsample",
 		"input", input,
@@ -251,7 +257,7 @@ func countTilesForLevel(w, h, outTile int) int {
 // fac+knobs select the tile encoder; pass jpegcodec.Factory{}+{"q":strconv.Itoa(quality)}
 // for the default JPEG path.
 func buildPyramid(ctx context.Context, src *wsireader.Slide, w *streamwriter.Writer, factor int, fac codec.EncoderFactory, knobs map[string]string, workers int, postL0Hook func() error) error {
-	srcL0 := &src.Default().Levels[0]
+	srcL0 := &source.WritePlane(src).Levels[0]
 	srcSize := wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H}
 	outL0 := wsireader.Size{W: srcSize.W / factor, H: srcSize.H / factor}
 	if outL0.W <= 0 || outL0.H <= 0 {

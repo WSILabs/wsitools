@@ -47,7 +47,7 @@ func DroppedPlanes(s *wsireader.Slide) string {
 	if plural || len(left) > 1 {
 		verb = "are"
 	}
-	return fmt.Sprintf("the output holds only %s of the input; %s %s left out", kept, joinAnd(left), verb)
+	return fmt.Sprintf("the output holds only %s of the input; %s %s left out (choose another with --pyramid and --z)", kept, joinAnd(left), verb)
 }
 
 // joinAnd joins items as "a", "a and b" or "a, b and c".

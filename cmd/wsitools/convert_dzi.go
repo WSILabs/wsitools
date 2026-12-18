@@ -55,7 +55,7 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 	name := filepath.Base(base)
 
 	// Source L0 dimensions; the output is reduced by --factor / --target-mag.
-	levels := slide.Default().Levels
+	levels := source.WritePlane(slide).Levels
 	if len(levels) == 0 {
 		return fmt.Errorf("slide has no pyramid levels")
 	}
