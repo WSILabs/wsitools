@@ -20,6 +20,9 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   plane's digest. `--pyramid` and `--z` hash one plane as
   `sha256-pixel-v2:`. Single-plane slides keep their `sha256-pixel-v2`
   digests.
+- **`region --z`** reads any focal plane of a Z-stack, and `--pyramid`
+  names the pyramid to read. `--image`, its old name, still works but is
+  deprecated. `region` used to read only each pyramid's nominal focal plane.
 
 ### Changed
 

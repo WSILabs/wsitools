@@ -10,21 +10,24 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/decoder"
+
+	"github.com/wsilabs/wsitools/internal/source"
 )
 
 // Package-level flag globals (cobra binds Var/IntVar/StringVar into
 // these). Reset at test entry where mutation matters.
 var (
-	regionLevel  int
-	regionRect   string
-	regionX      int
-	regionY      int
-	regionW      int
-	regionH      int
-	regionImage  int
-	regionFormat string
-	regionOutput string
-	regionForce  bool
+	regionLevel   int
+	regionRect    string
+	regionX       int
+	regionY       int
+	regionW       int
+	regionH       int
+	regionPyramid int
+	regionZ       int
+	regionFormat  string
+	regionOutput  string
+	regionForce   bool
 )
 
 // resolveRect resolves the region rectangle from the region command's flags.
@@ -51,7 +54,10 @@ func init() {
 	regionCmd.Flags().IntVar(&regionY, "y", 0, "Region Y (level coords)")
 	regionCmd.Flags().IntVar(&regionW, "w", 0, "Region width (level pixels)")
 	regionCmd.Flags().IntVar(&regionH, "h", 0, "Region height (level pixels)")
-	regionCmd.Flags().IntVar(&regionImage, "image", 0, "Image index (multi-image OME-TIFF)")
+	addPlaneFlags(regionCmd, &regionPyramid, &regionZ)
+	// --image is the old name of --pyramid.
+	regionCmd.Flags().IntVar(&regionPyramid, "image", 0, "Pyramid to read")
+	_ = regionCmd.Flags().MarkDeprecated("image", "use --pyramid")
 	regionCmd.Flags().StringVar(&regionFormat, "format", "rgb", "Output pixel format: rgb|rgba")
 	regionCmd.Flags().StringVarP(&regionOutput, "output", "o", "", "Output PNG path")
 	regionCmd.Flags().BoolVarP(&regionForce, "force", "f", false, "Overwrite existing output file")
@@ -71,6 +77,10 @@ func runRegion(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("output exists; pass --force to overwrite (%q)", regionOutput)
 	}
 
+	if cmd.Flags().Changed("image") && cmd.Flags().Changed("pyramid") {
+		return fmt.Errorf("--image is the old name of --pyramid; pass only --pyramid")
+	}
+
 	x, y, w, h, err := resolveRect(cmd)
 	if err != nil {
 		return err
@@ -83,15 +93,10 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	}
 	defer slide.Close()
 
-	// Validate --image and --level against opened slide.
-	images := slide.Pyramids()
-	if regionImage < 0 || regionImage >= len(images) {
-		return fmt.Errorf("--image %d out of range [0, %d)", regionImage, len(images))
-	}
-	pyr := images[regionImage]
-	plane, err := pyr.Plane(0, pyr.NominalFocalPlane)
+	// Validate --pyramid, --z and --level against the opened slide.
+	plane, err := source.ResolvePlane(slide, source.PlaneSelection{Pyramid: regionPyramid, Z: regionZ})
 	if err != nil {
-		return fmt.Errorf("--image %d: %w", regionImage, err)
+		return err
 	}
 	levels := plane.Levels
 	if regionLevel < 0 || regionLevel >= len(levels) {
@@ -112,7 +117,7 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	// Read the region.
 	lv, err := plane.Level(regionLevel)
 	if err != nil {
-		return fmt.Errorf("level (%d,%d): %w", regionImage, regionLevel, err)
+		return fmt.Errorf("pyramid %d, focal plane %d, level %d: %w", plane.Pyramid().Index, plane.Z, regionLevel, err)
 	}
 	img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: x, Y: y}, Size: wsireader.Size{W: w, H: h}}, opts...)
 	if err != nil {

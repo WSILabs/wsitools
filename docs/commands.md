@@ -60,7 +60,12 @@ Extract a rectangular pixel region as PNG. Analog of `openslide-write-png`.
 
 ```sh
 wsitools region --x 10000 --y 8000 --w 1024 --h 1024 --level 0 -o tile.png slide.svs
+wsitools region --pyramid 1 --z 0 --rect 0,0,1024,1024 --level 0 -o z0.png zstack/
 ```
+
+`--pyramid N` and `--z N` choose the image to read, numbered as `info` lists
+them (default: pyramid 0 at its nominal focal plane). `--image` is the old
+name of `--pyramid` and still works.
 
 ### `extract`
 Save an associated image (label / macro / thumbnail / overview) as PNG (default)
