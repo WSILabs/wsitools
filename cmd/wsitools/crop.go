@@ -31,6 +31,8 @@ var (
 	cropForce     bool
 	cropNoAssoc   bool
 	cropLossless  bool
+	cropPyramid   int
+	cropZ         int
 )
 
 var cropCmd = &cobra.Command{
@@ -61,7 +63,10 @@ effective snapped rect when the input is not already tile-aligned.`,
 			return err
 		}
 		workers := cropWorkers
-		warnDroppedPlanes(args[0])
+		if err := selectPlane(args[0], cropPyramid, cropZ); err != nil {
+			return err
+		}
+		defer source.SelectPlane(source.DefaultSelection)
 		return runCrop(cmd.Context(), args[0], cropOutput, x, y, w, h,
 			cropQuality, workers, 1, cropTileOrder, cropBigTIFF, cropForce, cropNoAssoc, cropLossless, "", "", "", time.Now())
 	},
@@ -75,6 +80,7 @@ func init() {
 	cropCmd.Flags().IntVar(&cropH, "h", 0, "Crop height (level-0 pixels)")
 	cropCmd.Flags().StringVarP(&cropOutput, "output", "o", "", "Output path, same container as source (required)")
 	cropCmd.Flags().IntVar(&cropQuality, "quality", 0, "JPEG quality 1-100 (default: per-codec, 85 for jpeg)")
+	addPlaneFlags(cropCmd, &cropPyramid, &cropZ)
 	cropCmd.Flags().IntVar(&cropWorkers, "workers", 0, "Encode workers (default: NumCPU)")
 	cropCmd.Flags().StringVar(&cropTileOrder, "tile-order", "row-major", "Tile order: row-major|column-major|hilbert|morton (SVS and BIF: row-major only; DICOM writes TILED_SPARSE for the others)")
 	cropCmd.Flags().StringVar(&cropBigTIFF, "bigtiff", "auto", "BigTIFF mode: auto|on|off")
@@ -203,7 +209,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	// only right when the tiles don't overlap. A stitched source (a Ventana BIF)
 	// must be composited, i.e. re-encoded.
 	if lossless {
-		for _, l := range src.Default().Levels {
+		for _, l := range source.WritePlane(src).Levels {
 			if l.Overlapping {
 				return fmt.Errorf("--lossless can't crop %s: its tiles overlap (a stitched scan, e.g. a Ventana BIF), "+
 					"so they can't be copied verbatim; drop --lossless to re-encode the crop", input)
@@ -211,7 +217,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		}
 	}
 
-	srcL0 := &src.Default().Levels[0]
+	srcL0 := &source.WritePlane(src).Levels[0]
 	if lossless {
 		if err := checkLosslessTarget(target, srcL0); err != nil {
 			return err

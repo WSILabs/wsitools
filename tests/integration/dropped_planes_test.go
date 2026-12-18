@@ -25,7 +25,7 @@ func TestWarnDroppedPlanes(t *testing.T) {
 	svs := filepath.Join(dir, "svs", "CMU-1-Small-Region.svs")
 	fluor := filepath.Join(dir, "ome-tiff", "retina_large_crop.ome.tiff")
 	const want = "warning: the output holds only pyramid 0 (extended depth of field) of the input; " +
-		"pyramid 1 (a Z-stack of 5 focal planes) is left out"
+		"pyramid 1 (a Z-stack of 5 focal planes) is left out (choose another with --pyramid and --z)"
 	out := t.TempDir()
 	for _, tc := range []struct {
 		name         string

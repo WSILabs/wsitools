@@ -161,7 +161,7 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	if ferr != nil {
 		return 0, false, ferr
 	}
-	srcSize := slide.Default().Levels[0].Size
+	srcSize := source.WritePlane(slide).Levels[0].Size
 
 	// Source region: the full L0, or the rect (in L0 coords).
 	rx, ry, rw, rh := 0, 0, srcSize.W, srcSize.H

@@ -32,6 +32,8 @@ var (
 	cvLossless bool
 
 	cvFactor    int
+	cvPyramid   int
+	cvZ         int
 	cvTargetMag int
 
 	cvRect  string
@@ -96,6 +98,7 @@ func init() {
 			"accept row-major only.")
 	convertCmd.Flags().StringVar(&cvCodec, "codec", "", "output tile codec (jpeg|jpeg2000|jpegxl|avif|webp|htj2k, or lossless lzw|deflate|none; jpeg|png for dzi|szi); absent = tile-copy when eligible")
 	convertCmd.Flags().StringVar(&cvQuality, "quality", "", "codec quality (codec-specific; comma-separated k=v knobs accepted)")
+	addPlaneFlags(convertCmd, &cvPyramid, &cvZ)
 	convertCmd.Flags().IntVar(&cvWorkers, "workers", 0, "pipeline workers (0 = GOMAXPROCS)")
 	convertCmd.Flags().BoolVar(&cvLossless, "lossless", false, "copy source level-0 tiles verbatim: with --to dzi|szi, the JPEG base tiles; with --rect and another target, the tile-snapped crop (smaller levels re-encoded)")
 	convertCmd.Flags().IntVar(&cvFactor, "factor", 1, "downsample factor for any --to target (1 = no scaling; one of {2,4,8,16})")
@@ -118,7 +121,10 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	if err := assertRGB8Source(input); err != nil {
 		return err
 	}
-	warnDroppedPlanes(input)
+	if err := selectPlane(input, cvPyramid, cvZ); err != nil {
+		return err
+	}
+	defer source.SelectPlane(source.DefaultSelection)
 
 	if cvFactor != 1 || cvTargetMag != 0 {
 		if cvFactor != 1 && !isValidFactor(cvFactor) {

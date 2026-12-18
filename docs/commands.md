@@ -212,13 +212,22 @@ re-encoded losslessly in its own codec when the tiles can't be copied (e.g.
 `--tile-size`).
 Conversion is streaming — no full-resolution raster is held in memory.
 
-`convert`, `downsample` and `crop` write the slide's default image only:
-pyramid 0 at its nominal focal plane. When the input holds more (a DICOM
-Z-stack's focal planes beside its extended-depth-of-field image, the other
-images of a multi-image OME-TIFF), they warn on stderr, e.g.
-`warning: the output holds only pyramid 0 (extended depth of field) of the
-input; pyramid 1 (a Z-stack of 5 focal planes) is left out`. `info` lists
-what the input holds. Fluorescence slides are refused.
+`convert`, `downsample` and `crop` write one image of the slide: by default
+pyramid 0 at its nominal focal plane. `--pyramid N` and `--z N` choose
+another, numbered as `info` lists them (`P1`, `Z0`): a focal plane of a
+DICOM Z-stack stored beside its extended-depth-of-field image, or another
+image of a multi-image OME-TIFF. `--z` defaults to the pyramid's nominal
+plane. A number out of range fails, naming what the slide holds. With
+neither flag, when the input holds more than the default image, they warn
+on stderr, e.g. `warning: the output holds only pyramid 0 (extended depth
+of field) of the input; pyramid 1 (a Z-stack of 5 focal planes) is left out
+(choose another with --pyramid and --z)`. Fluorescence slides are refused.
+
+```sh
+wsitools info zstack/                                   # P0 EDF, P1 Z0..Z4
+wsitools convert --to svs --pyramid 1 --z 0 -o z0.svs zstack/
+wsitools crop --pyramid 1 --z 4 --rect 0,0,4096,4096 -o top zstack/
+```
 
 ```sh
 wsitools convert --to cog-wsi  -o slide.cog.tiff slide.svs   # lossless tile-copy

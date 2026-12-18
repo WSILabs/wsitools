@@ -9,6 +9,8 @@ import (
 	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsireader/resample"
+
+	"github.com/wsilabs/wsitools/internal/source"
 )
 
 // Spec configures one streaming retile pass.
@@ -91,7 +93,7 @@ func Run(ctx context.Context, spec Spec) error {
 		wsireader.WithStripKernel(spec.Kernel),
 		wsireader.WithStripWorkers(workers),
 	}
-	it := spec.Slide.Default().ScaledStrips(spec.SrcRegion, spec.OutL0, spec.Levels[0].TileH, stripOpts...)
+	it := source.WritePlane(spec.Slide).ScaledStrips(spec.SrcRegion, spec.OutL0, spec.Levels[0].TileH, stripOpts...)
 	defer it.Close()
 
 	var srcErr error

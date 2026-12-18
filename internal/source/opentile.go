@@ -60,7 +60,7 @@ func openWithSlide(path string, anyPixels bool) (Source, *wsireader.Slide, error
 	// (Size, TileSize, Grid). If a future format reports zero TileSize
 	// on level 0, reject early with a clear diagnostic rather than
 	// surfacing the failure deep in the transcode pipeline.
-	if levels := t.Default().Levels; len(levels) > 0 {
+	if levels := planeFor(t, anyPixels).Levels; len(levels) > 0 {
 		lvl0 := levels[0]
 		if lvl0.TileSize.W == 0 || lvl0.TileSize.H == 0 {
 			t.Close()
@@ -73,7 +73,18 @@ func openWithSlide(path string, anyPixels bool) (Source, *wsireader.Slide, error
 			return nil, nil, err
 		}
 	}
-	return FromSlide(t, path), t, nil
+	src := FromSlide(t, path).(*opentileSource)
+	src.anyPixels = anyPixels
+	return src, t, nil
+}
+
+// planeFor is the plane a source reads: the default plane for a read-only
+// command (anyPixels), else the write commands' selection (WritePlane).
+func planeFor(t *wsireader.Slide, anyPixels bool) *wsireader.Plane {
+	if anyPixels {
+		return t.Default()
+	}
+	return WritePlane(t)
 }
 
 // FromSlide wraps an already-open opentile slide as a Source, without reopening
@@ -91,6 +102,9 @@ type opentileSource struct {
 	t    *wsireader.Slide
 	path string
 	desc string
+	// anyPixels marks a read-only source (OpenAnyWithSlide), which reads
+	// the default plane whatever the write selection.
+	anyPixels bool
 
 	closeOnce sync.Once
 	closeErr  error
@@ -108,7 +122,7 @@ func (s *opentileSource) Close() error {
 }
 
 func (s *opentileSource) Levels() []Level {
-	levels := s.t.Default().Levels
+	levels := planeFor(s.t, s.anyPixels).Levels
 	out := make([]Level, 0, len(levels))
 	for i := range levels {
 		out = append(out, &opentileLevel{lvl: &levels[i], index: i})

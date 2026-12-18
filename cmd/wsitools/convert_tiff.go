@@ -436,7 +436,7 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 		// Non-engine path (lossless transcode or non-octave-aligned source): a
 		// strict 1:1 decode-source-tile→re-encode pipeline that cannot re-tile.
 		// Reject a differing --tile-size rather than emit malformed output.
-		if srcL0TileW := slide.Default().Levels[0].TileSize.W; cvTileSize > 0 && cvTileSize != srcL0TileW {
+		if srcL0TileW := source.WritePlane(slide).Levels[0].TileSize.W; cvTileSize > 0 && cvTileSize != srcL0TileW {
 			w.Abort()
 			return fmt.Errorf("--tile-size %d differs from the source tiling (%d) and this path (lossless or non-octave-aligned source) cannot re-tile; omit --tile-size, or use a lossy octave-aligned conversion", cvTileSize, srcL0TileW)
 		}
@@ -1090,7 +1090,7 @@ func emitSVSThumbnailAtL0(src source.Source, w *streamwriter.Writer, lvlIndex in
 	// from the pyramid. Genuine Aperio SVS always carries a thumbnail at IFD 1, so
 	// render one from L0 to match (longest edge thumbLongSide, baseline JPEG).
 	if slide != nil {
-		l0 := slide.Default().Levels[0]
+		l0 := source.WritePlane(slide).Levels[0]
 		rect := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: l0.Size}
 		jpegBytes, tw, th, terr := streamCropThumbnail(slide, rect, l0.Size.W, l0.Size.H, synthThumbnailQuality)
 		if terr != nil {

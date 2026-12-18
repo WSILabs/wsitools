@@ -153,7 +153,7 @@ func encodeThumbnailJPEG(rgb []byte, tw, th, quality int) ([]byte, error) {
 // streaming (engine) crop path, which holds no decoded raster.
 func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, quality int) (jpegBytes []byte, tw, th int, err error) {
 	tw, th = thumbDims(ew, eh, thumbLongSide)
-	it := slide.Default().ScaledStrips(rect, wsireader.Size{W: tw, H: th}, th, wsireader.WithStripKernel(otresample.Box))
+	it := source.WritePlane(slide).ScaledStrips(rect, wsireader.Size{W: tw, H: th}, th, wsireader.WithStripKernel(otresample.Box))
 	defer it.Close()
 	rgb := make([]byte, tw*th*3)
 	filled := 0

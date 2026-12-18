@@ -4,6 +4,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **`--pyramid` and `--z` on `convert`, `downsample` and `crop`** choose the
+  image they read, numbered as `info` lists them: a focal plane of a DICOM
+  Z-stack (pyramid 1 beside the extended-depth-of-field image), or another
+  image of a multi-image OME-TIFF. They used to read only pyramid 0 at its
+  nominal focal plane. `--z` defaults to the pyramid's nominal plane; an
+  out-of-range number fails naming what the slide holds. Every target
+  carries the chosen plane: tile-copy outputs hold its tiles verbatim.
+
 ## [0.36.0] - 2026-12-17
 
 ### Added
