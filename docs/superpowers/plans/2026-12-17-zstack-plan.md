@@ -1,6 +1,6 @@
 # Z-stacks in wsitools — Plan
 
-**Status:** proposal for review, 2026-12-17. Brightfield only: fluorescence
+**Status:** decisions D1–D4 and D6 settled 2026-12-17; D5 open. Brightfield only: fluorescence
 output is deferred (see the end).
 
 **Goal:** wsitools handles focal planes (Z) end to end. It should report
@@ -35,7 +35,7 @@ fluorescence. Every other format is either unsampled or refused at open
 | MRXS focus layer | not read | samples' focus layers are empty |
 | SVS, generic TIFF, COG-WSI, Philips, IFE, DZI/SZI | no Z in the format | — |
 
-## 3. What wsitools does today (v0.36.0 + `feat/select-plane`)
+## 3. What wsitools does today (main, after #109)
 
 - **`info`**: lists pyramids, channels and focal planes (offsets, spacing,
   nominal) and marks the EDF pyramid. ✅
@@ -70,20 +70,54 @@ fluorescence. Every other format is either unsampled or refused at open
 4. **Brightfield first.** Z-stacks with channels are out of scope until
    fluorescence output exists.
 
-## 5. Decisions needed
+## 5. Decisions
 
-| # | Question | Options | Recommendation |
-|---|---|---|---|
-| D1 | What does `convert` do by default when the target can store Z? | (a) keep writing one plane, with `--z all` opting in; (b) carry everything by default | **(a) for now.** Revisit after the DICOM Z writer has shipped and been validated: flipping the default changes output size (×N) and runtime. |
-| D2 | How do you ask for "everything"? | `--z all` (all planes of the selected pyramid); `--pyramid all` (every pyramid: EDF + Z) | **Both.** `--pyramid all --z all` mirrors the source. `--z all` alone writes the Z-stack without its EDF image. |
-| D3 | Which targets store Z? | DICOM, OME-TIFF; everything else refuses | **DICOM first** (we hold a real sample in that format, and wsireader round-trips it), **then OME-TIFF.** Refuse for svs, tiff, cog-wsi, dzi, szi, ife, bif. BIF Z waits for a DP 600 sample. |
-| D4 | `hash --mode pixel` on a multi-plane slide | (a) hash every plane; (b) add `--pyramid/--z` | **(a) plus (b).** Single-plane slides keep their current `sha256-pixel-v2` digest, so existing hashes stay valid. A multi-plane slide gets a new versioned digest (`-v3`) over every plane in pyramid/Z order. |
-| D5 | EDF output in DICOM | Write EDF instances as `ExtendedDepthOfField YES` (+ `NumberOfFocalPlanes`, `DistanceBetweenFocalPlanes`) in the same series as the Z instances, as 3DHISTECH does | **Yes.** The EDF fields need wsireader to expose them (G2). |
-| D6 | Non-uniform Z spacing (OME `<Plane PositionZ>`, DICOM sparse) | TILED_SPARSE with per-frame Z offsets; or refuse | **Refuse** until a sample has it. wsireader refuses DICOM sparse Z at open, so we couldn't read our own output back. |
+Settled with the owner on 2026-12-17, except D5.
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | What `convert` does by default when the target can store Z | **Keep writing one plane** (pyramid 0 at its nominal plane, plus the warning). Carrying every plane is opt-in. Revisit after the DICOM Z writer has shipped and been validated. |
+| D2 | How to ask for "everything" | **`--z all`** = every focal plane of the selected pyramid. **`--pyramid all`** = every pyramid. Together they mirror the source. |
+| D3 | Which targets store Z | **DICOM first, then OME-TIFF.** svs, tiff, cog-wsi, dzi, szi, ife and bif refuse a multi-plane request by name. BIF Z waits for a DP 600 sample. |
+| D4 | `hash --mode pixel` on a multi-plane slide | **Hash every plane, and add `--pyramid/--z`** to hash one. Single-plane slides keep `sha256-pixel-v2`, so existing hashes stay valid. Multi-plane slides get a new versioned digest over every plane in pyramid/Z order. |
+| D5 | Whether and how DICOM output carries the EDF image beside the Z-stack | **Open.** See below. |
+| D6 | Non-uniform Z spacing | **Refuse until a sample has it.** wsireader refuses DICOM sparse Z at open, so we couldn't read our own output back. |
+| — | Phase 1.4, EDF labeling in the DICOM writer | **Fix in Phase 1.** |
+| — | Risk R1, NDPI Z read as levels | **File a wsireader issue** asking for a guard. |
+
+### D5 — open: EDF image and Z-stack in one DICOM output
+
+The owner didn't expect a scanner to put both in one slide. What we know
+from the one sample:
+
+- 3DHISTECH's export holds **both in the same series**. Every level is
+  stored as an EDF instance (`ExtendedDepthOfField YES`, one plane,
+  "made from 5 planes 1 µm apart") and a Z instance (`NO`, 5 planes).
+  The EDF image is what a viewer shows by default. The Z-stack is there
+  for refocusing.
+- The DICOM standard allows this: both are VOLUME images of the same
+  Frame of Reference. wsireader v0.85.0 reads them as two pyramids.
+- No other sample (DICOM or another format) has an EDF image at all.
+
+The options when Phase 3 writes `--pyramid all --z all`:
+
+1. **Same series, as the source** (mirror 3DHISTECH). Round-trips through
+   wsireader as P0 + P1, and viewers that ignore Z still show the EDF
+   image.
+2. **Separate series** for the EDF image. Simpler per series, but it no
+   longer mirrors the source, and wsireader would need a series UID to
+   pick it.
+3. **Never write the EDF image** with Z. It's only available as a
+   single-plane convert (`--pyramid 0`). The output is a plain Z-stack.
+
+Phase 3 can start without D5: `--z all` (one pyramid, no EDF image) doesn't
+depend on it. D5 only decides what `--pyramid all` writes to DICOM. It's
+worth checking how other DICOM-WSI writers (wsidicomizer, Sectra, Philips)
+handle EDF before deciding.
 
 ## 6. Phases
 
-### Phase 0 — select one plane ✅ (this branch)
+### Phase 0 — select one plane ✅ (#109)
 - `--pyramid N`, `--z N` on `convert`/`downsample`/`crop`, through
   `source.WritePlane`.
 - The warning names what's left out and points to the flags.
@@ -141,8 +175,8 @@ fixtures (compare `hash` and file bytes where they're deterministic).
   - `ImagedVolumeDepth` = N × spacing (3DHISTECH writes 5 µm for 5 planes
     at 1 µm; confirm the definition in C.8.12.4 before coding).
   - `ExtendedDepthOfField NO`.
-- **EDF:** with `--pyramid all`, write the EDF pyramid's instances in the
-  same series (D5), with matching FrameOfReference and Container
+- **EDF (D5, open):** if D5 settles on option 1, `--pyramid all` writes the EDF pyramid's instances in the
+  same series, with matching FrameOfReference and Container
   Identifier. Decide whether they share a Pyramid UID (0008,0019) after
   reading C.8.12.4.1 and wsireader's EDF/Z split rule. They can share a
   level size; wsireader splits on `ExtendedDepthOfField`.
