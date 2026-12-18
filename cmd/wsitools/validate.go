@@ -34,10 +34,13 @@ type validateFinding struct {
 
 // validateResult is the JSON-facing shape of one validated file.
 type validateResult struct {
-	Path     string            `json:"path"`
-	Format   string            `json:"format"`
-	OK       bool              `json:"ok"`
-	Worst    string            `json:"worst"`
+	Path   string `json:"path"`
+	Format string `json:"format"`
+	OK     bool   `json:"ok"`
+	Worst  string `json:"worst"`
+	// Planes is the number of planes (pyramid, channel, focal plane) whose
+	// first L0 tile decoded; 0 when the decode probe didn't run.
+	Planes   int               `json:"planes,omitempty"`
 	Findings []validateFinding `json:"findings"`
 }
 
@@ -125,6 +128,9 @@ func renderValidateText(w io.Writer, r *validateResult, failed bool) error {
 			verb = fmt.Sprintf("OK (%d findings)", len(r.Findings))
 		}
 	}
+	if r.Planes > 1 {
+		verb += fmt.Sprintf(" · %d planes decoded", r.Planes)
+	}
 	if _, err := fmt.Fprintf(w, "%s · %s · %s\n", r.Path, r.Format, verb); err != nil {
 		return err
 	}
@@ -171,28 +177,71 @@ func init() {
 	rootCmd.AddCommand(validateCmd)
 }
 
-// probeUndecodableL0 opens the slide and decodes its L0 (0,0) tile as a
-// readability probe. It returns (reason, true) when the file cannot be decoded —
-// unopenable, no levels, or a tile codec this reader doesn't support (opentile
-// "codec not registered … tag N") — and ("", false) when the tile decodes. One
-// small tile is cheap and is the definitive "readable by this tool" signal. (#43)
-func probeUndecodableL0(path string) (string, bool) {
+// probeUndecodableL0 opens the slide and decodes the L0 (0,0) tile of every
+// plane (each pyramid, channel and focal plane) as a readability probe. One
+// small tile per plane is cheap and is the definitive "readable by this tool"
+// signal (#43); probing every plane catches a Z-stack or multi-image file
+// whose other planes are unreadable. It returns the number of planes that
+// decoded, and one error finding per pyramid with planes that didn't (Count
+// the number of such planes): unopenable, no levels, or a tile codec this
+// reader doesn't support (opentile "codec not registered … tag N").
+func probeUndecodableL0(path string) (int, []validateFinding) {
 	// OpenAnyWithSlide, and a decode in the plane's native format: a
 	// fluorescence slide (gray channels) is valid even though wsitools'
 	// writers refuse it.
 	src, slide, err := source.OpenAnyWithSlide(path)
 	if err != nil {
-		return fmt.Sprintf("structurally valid but not openable for decode: %v", err), true
+		return 0, []validateFinding{undecodable(nil, fmt.Sprintf("structurally valid but not openable for decode: %v", err), 1)}
 	}
 	defer src.Close()
-	levels := slide.Default().Levels
-	if len(levels) == 0 {
-		return "no pyramid levels to decode", true
+	decoded := 0
+	var findings []validateFinding
+	for _, p := range slide.Pyramids() {
+		var first string
+		bad := 0
+		for i := range p.Planes {
+			pl := &p.Planes[i]
+			var msg string
+			if len(pl.Levels) == 0 {
+				msg = "no pyramid levels to decode"
+			} else if _, err := pl.Levels[0].DecodedTile(0, 0); err != nil {
+				msg = fmt.Sprintf("L0 tile (0,0) is not decodable (unsupported/unregistered tile codec?): %v", err)
+			} else {
+				decoded++
+				continue
+			}
+			if len(p.Planes) > 1 {
+				msg = fmt.Sprintf("channel %d, focal plane %d: %s", pl.C, pl.Z, msg)
+			}
+			if bad == 0 {
+				first = msg
+			}
+			bad++
+		}
+		if len(p.Planes) == 0 {
+			first, bad = "no planes to decode", 1
+		}
+		if bad > 0 {
+			if bad > 1 {
+				first = fmt.Sprintf("%d of %d planes fail; first: %s", bad, len(p.Planes), first)
+			}
+			findings = append(findings, undecodable(locusPtr(p.Index), first, bad))
+		}
 	}
-	if _, err := levels[0].DecodedTile(0, 0); err != nil {
-		return fmt.Sprintf("L0 tile (0,0) is not decodable (unsupported/unregistered tile codec?): %v", err), true
+	if decoded == 0 && len(findings) == 0 {
+		findings = append(findings, undecodable(nil, "no pyramid levels to decode", 1))
 	}
-	return "", false
+	return decoded, findings
+}
+
+// undecodable is an undecodable-tile error finding at pyramid (nil for the
+// whole file), L0 when the pyramid is known.
+func undecodable(pyramid *int, msg string, count int) validateFinding {
+	f := validateFinding{Severity: wsireader.Error.String(), Code: "undecodable-tile", Message: msg, Pyramid: pyramid, Count: count}
+	if pyramid != nil {
+		f.Level = locusPtr(0)
+	}
+	return f
 }
 
 // probeColorspaceMismatchL0 checks, for a JPEG 2000 L0 tagged with an Aperio
@@ -294,16 +343,13 @@ func runValidate(cmd *cobra.Command, args []string) error {
 	// well-formed TIFF offsets/tags yet carry tiles in a codec this reader can't
 	// decode (e.g. htj2k tiles written into an SVS), so region/hash fail while
 	// validate would report "valid" — false assurance. When the structural report
-	// passed, probe-decode an L0 tile; if it can't be decoded, add an error
-	// finding so "valid" implies "readable by this tool". (#43)
+	// passed, probe-decode an L0 tile of every plane; if one can't be decoded,
+	// add an error finding so "valid" implies "readable by this tool". (#43)
 	if !failed {
-		if msg, bad := probeUndecodableL0(path); bad {
-			result.Findings = append(result.Findings, validateFinding{
-				Severity: wsireader.Error.String(),
-				Code:     "undecodable-tile",
-				Message:  msg,
-				Count:    1,
-			})
+		decoded, bad := probeUndecodableL0(path)
+		result.Planes = decoded
+		if len(bad) > 0 {
+			result.Findings = append(result.Findings, bad...)
 			result.OK = false
 			result.Worst = wsireader.Error.String()
 			failed = true
