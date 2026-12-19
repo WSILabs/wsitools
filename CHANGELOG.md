@@ -35,6 +35,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 - **`hash --mode pixel` on a multi-plane slide prints a new digest.** It used
   to hash the default plane only, as `sha256-pixel-v2`, so a change to any
   other plane went unnoticed. Use `--pyramid 0` for the old digest.
+- **wsireader v0.88.0.** An NDPI whose focal planes would have opened as
+  extra pyramid levels is now refused (no such sample is known). A DICOM
+  label, overview or thumbnail reports the size it decodes to (3DHISTECH
+  wrote one thumbnail's size swapped), and one whose frame spans several
+  fragments reads whole. `validate` now reports a damaged JPEG label,
+  overview or thumbnail (`corrupt-data`), and a DICOM one whose recorded
+  size doesn't fit its frame (`non-conformant-format`, an error): the
+  3DHISTECH Z-stack validates as invalid for its thumbnail.
 
 ## [0.36.0] - 2026-12-17
 
