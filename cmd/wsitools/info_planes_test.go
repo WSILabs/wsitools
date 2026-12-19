@@ -79,3 +79,24 @@ func TestRenderInfoPyramidsEDF(t *testing.T) {
 		t.Errorf("missing %q in:\n%s", want, buf.String())
 	}
 }
+
+// TestEDFSummary: how an extended-depth-of-field image was made, as far as
+// the file records it.
+func TestEDFSummary(t *testing.T) {
+	for _, c := range []struct {
+		n    int
+		d    float64
+		want string
+	}{
+		{5, 1, "extended depth of field from 5 focal planes 1 µm apart"},
+		{3, 0.25, "extended depth of field from 3 focal planes 0.25 µm apart"},
+		{5, 0, "extended depth of field from 5 focal planes"},
+		{0, 2, "extended depth of field from focal planes 2 µm apart"},
+		{0, 0, "extended depth of field"},
+	} {
+		p := infoPyramid{ExtendedDepthOfField: true, EDFFocalPlanes: c.n, EDFFocalPlaneSpacingMicrons: c.d}
+		if got := edfSummary(p); got != c.want {
+			t.Errorf("%d planes, %g µm: got %q, want %q", c.n, c.d, got, c.want)
+		}
+	}
+}

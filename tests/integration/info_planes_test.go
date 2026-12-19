@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -71,8 +72,8 @@ func TestInfoPyramids(t *testing.T) {
 
 // TestInfoDICOMZStack: a DICOM Z-stack scanned with an extended-depth-of-field
 // image (3DHISTECH, wsi-fixtures v16 dicom/3DHISTECH-ZSTACK-crop) reports the
-// EDF image as pyramid 0 and the 5-plane Z-stack, 1 µm apart, as pyramid 1.
-// Skips when absent.
+// EDF image as pyramid 0, made from 5 focal planes 1 µm apart, and the
+// 5-plane Z-stack, 1 µm apart, as pyramid 1. Skips when absent.
 func TestInfoDICOMZStack(t *testing.T) {
 	bin := buildOnce(t)
 	p := filepath.Join(testdir(t), "dicom", "3DHISTECH-ZSTACK-crop")
@@ -85,8 +86,10 @@ func TestInfoDICOMZStack(t *testing.T) {
 	}
 	var res struct {
 		Pyramids []struct {
-			EDF         bool `json:"extended_depth_of_field"`
-			FocalPlanes []struct {
+			EDF          bool    `json:"extended_depth_of_field"`
+			EDFPlanes    int     `json:"edf_focal_planes"`
+			EDFSpacingUm float64 `json:"edf_focal_plane_spacing_microns"`
+			FocalPlanes  []struct {
 				OffsetMicrons float64 `json:"offset_microns"`
 			} `json:"focal_planes"`
 			NominalFocalPlane int `json:"nominal_focal_plane"`
@@ -98,8 +101,19 @@ func TestInfoDICOMZStack(t *testing.T) {
 	if len(res.Pyramids) != 2 {
 		t.Fatalf("%d pyramids, want 2 (EDF + Z-stack)", len(res.Pyramids))
 	}
-	if p0 := res.Pyramids[0]; !p0.EDF || len(p0.FocalPlanes) != 1 {
-		t.Errorf("P0: EDF %v, %d planes; want EDF, 1 plane", p0.EDF, len(p0.FocalPlanes))
+	if p0 := res.Pyramids[0]; !p0.EDF || len(p0.FocalPlanes) != 1 || p0.EDFPlanes != 5 || p0.EDFSpacingUm != 1 {
+		t.Errorf("P0: EDF %v from %d planes %g µm apart, %d planes; want EDF from 5 planes 1 µm apart, 1 plane",
+			p0.EDF, p0.EDFPlanes, p0.EDFSpacingUm, len(p0.FocalPlanes))
+	}
+	if p1 := res.Pyramids[1]; p1.EDFPlanes != 0 || p1.EDFSpacingUm != 0 {
+		t.Errorf("P1: EDF provenance %d, %g; want none (not EDF)", p1.EDFPlanes, p1.EDFSpacingUm)
+	}
+	text, err := exec.Command(bin, "info", p).Output()
+	if err != nil {
+		t.Fatalf("info: %v", err)
+	}
+	if want := "extended depth of field from 5 focal planes 1 µm apart"; !strings.Contains(string(text), want) {
+		t.Errorf("text output lacks %q:\n%s", want, text)
 	}
 	p1 := res.Pyramids[1]
 	if p1.EDF || len(p1.FocalPlanes) != 5 || p1.NominalFocalPlane != 2 {
