@@ -60,7 +60,9 @@ func openWithSlide(path string, anyPixels bool) (Source, *wsireader.Slide, error
 	// (Size, TileSize, Grid). If a future format reports zero TileSize
 	// on level 0, reject early with a clear diagnostic rather than
 	// surfacing the failure deep in the transcode pipeline.
-	if levels := planeFor(t, anyPixels).Levels; len(levels) > 0 {
+	plane := planeFor(t, anyPixels)
+	if plane != nil && len(plane.Levels) > 0 {
+		levels := plane.Levels
 		lvl0 := levels[0]
 		if lvl0.TileSize.W == 0 || lvl0.TileSize.H == 0 {
 			t.Close()
@@ -75,6 +77,7 @@ func openWithSlide(path string, anyPixels bool) (Source, *wsireader.Slide, error
 	}
 	src := FromSlide(t, path).(*opentileSource)
 	src.anyPixels = anyPixels
+	src.plane = plane
 	return src, t, nil
 }
 
@@ -90,21 +93,30 @@ func planeFor(t *wsireader.Slide, anyPixels bool) *wsireader.Plane {
 // FromSlide wraps an already-open opentile slide as a Source, without reopening
 // the file. Used by callers that already hold a *wsireader.Slide (e.g. the crop
 // emitter, whose front-end opened the slide). The returned Source's Close closes
-// the underlying slide.
+// the underlying slide. It reads the write commands' selected plane
+// (WritePlane), bound now.
 func FromSlide(t *wsireader.Slide, path string) Source {
 	// ReadSourceImageDescription returns ("", err) for non-TIFF sources (IFE) —
 	// silence the error and treat "" as "no description".
 	desc, _ := ReadSourceImageDescription(path)
-	return &opentileSource{t: t, path: path, desc: desc}
+	return &opentileSource{t: t, path: path, desc: desc, plane: WritePlane(t)}
 }
 
 type opentileSource struct {
 	t    *wsireader.Slide
 	path string
 	desc string
+	// plane is the plane the source reads, bound when it's opened: the
+	// write commands' selection (SelectPlane), or the default plane for a
+	// read-only source. PlaneView binds another plane of the same slide.
+	plane *wsireader.Plane
 	// anyPixels marks a read-only source (OpenAnyWithSlide), which reads
-	// the default plane whatever the write selection.
+	// the default plane whatever the write selection, and whose planes
+	// needn't be RGB.
 	anyPixels bool
+	// view marks a PlaneView: it shares its parent's slide and leaves
+	// closing it to the parent.
+	view bool
 
 	closeOnce sync.Once
 	closeErr  error
@@ -117,12 +129,18 @@ func (s *opentileSource) SourceImageDescription() string { return s.desc }
 // renaming the output over the input (Windows can't replace an open file),
 // and the caller's deferred Close then does nothing.
 func (s *opentileSource) Close() error {
+	if s.view {
+		return nil
+	}
 	s.closeOnce.Do(func() { s.closeErr = s.t.Close() })
 	return s.closeErr
 }
 
 func (s *opentileSource) Levels() []Level {
-	levels := planeFor(s.t, s.anyPixels).Levels
+	if s.plane == nil {
+		return nil
+	}
+	levels := s.plane.Levels
 	out := make([]Level, 0, len(levels))
 	for i := range levels {
 		out = append(out, &opentileLevel{lvl: &levels[i], index: i})
@@ -153,8 +171,8 @@ func (s *opentileSource) Metadata() Metadata {
 	if len(md.ScannerSoftware) > 0 {
 		m.Software = md.ScannerSoftware[0]
 	}
-	if pl := planeFor(s.t, s.anyPixels); pl != nil {
-		if p := pl.Pyramid(); p != nil && p.ExtendedDepthOfField {
+	if s.plane != nil {
+		if p := s.plane.Pyramid(); p != nil && p.ExtendedDepthOfField {
 			m.ExtendedDepthOfField = true
 			m.EDFFocalPlanes = p.EDFFocalPlanes
 			m.EDFFocalPlaneSpacingMicrons = p.EDFFocalPlaneSpacingMicrons

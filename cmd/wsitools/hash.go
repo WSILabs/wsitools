@@ -9,7 +9,6 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/decoder"
 
 	"github.com/wsilabs/wsitools/internal/cliout"
@@ -154,59 +153,41 @@ func hashFile(path string) (string, error) {
 // plane of the slide: v2 when it has one, else v3.
 func hashPixels(path string, sel *source.PlaneSelection) (hashResult, error) {
 	r := hashResult{Prefix: pixelHashPrefix, Algorithm: "sha256", Mode: "pixel", Path: path}
-	var planes []source.PlaneSelection
-	if sel != nil {
-		planes = []source.PlaneSelection{*sel}
-	} else {
-		s, err := wsireader.OpenFile(path)
-		if err != nil {
-			// source.Open reports it (and refuses ambiguous DICOM series).
-			planes = []source.PlaneSelection{source.DefaultSelection}
-		} else {
-			for _, p := range s.Pyramids() {
-				for z := range p.FocalPlanes {
-					planes = append(planes, source.PlaneSelection{Pyramid: p.Index, Z: z})
-				}
-			}
-			s.Close()
-			if len(planes) <= 1 {
-				planes = []source.PlaneSelection{source.DefaultSelection}
-			}
-		}
-	}
 
-	// The source reads the selected plane, and refuses a selection out of
-	// range or one that isn't RGB brightfield.
-	defer source.SelectPlane(source.DefaultSelection)
-	source.SelectPlane(planes[0])
+	// The source reads the selected plane (the default one when sel is nil),
+	// and refuses a selection out of range or one that isn't RGB brightfield.
+	if sel != nil {
+		defer source.SelectPlane(source.DefaultSelection)
+		source.SelectPlane(*sel)
+	}
 	src, slide, err := source.OpenWithSlide(path)
 	if err != nil {
 		return r, err
 	}
 	defer src.Close()
 
-	if len(planes) == 1 {
+	var planes source.PlaneSet
+	if sel == nil {
+		planes = source.AllPlanes(slide)
+	}
+	if len(planes) <= 1 {
 		r.Hex, err = hashL0Pixels(src)
 		return r, err
 	}
 	r.Prefix = pixelHashPrefixPlanes
 	all := sha256.New()
-	for _, sel := range planes {
-		source.SelectPlane(sel)
-		pl, err := source.ResolvePlane(slide, sel)
+	for _, pl := range planes {
+		v, err := source.PlaneView(src, pl.PlaneSelection)
 		if err != nil {
-			return r, err
+			return r, fmt.Errorf("pyramid %d: %w", pl.Pyramid, err)
 		}
-		if err := source.CheckBrightfield(slide); err != nil {
-			return r, fmt.Errorf("pyramid %d: %w", sel.Pyramid, err)
-		}
-		h, err := hashL0Pixels(src)
+		h, err := hashL0Pixels(v)
 		if err != nil {
-			return r, fmt.Errorf("pyramid %d, focal plane %d: %w", sel.Pyramid, sel.Z, err)
+			return r, fmt.Errorf("pyramid %d, focal plane %d: %w", pl.Pyramid, pl.Z, err)
 		}
-		fmt.Fprintf(all, "p%d z%d %s\n", sel.Pyramid, sel.Z, h)
-		r.Planes = append(r.Planes, planeHash{Pyramid: sel.Pyramid, Z: sel.Z, OffsetMicrons: pl.FocalPlane.OffsetMicrons,
-			ExtendedDepthOfField: pl.Pyramid().ExtendedDepthOfField, Hex: h})
+		fmt.Fprintf(all, "p%d z%d %s\n", pl.Pyramid, pl.Z, h)
+		r.Planes = append(r.Planes, planeHash{Pyramid: pl.Pyramid, Z: pl.Z, OffsetMicrons: pl.OffsetMicrons,
+			ExtendedDepthOfField: pl.ExtendedDepthOfField, Hex: h})
 	}
 	r.Hex = hex.EncodeToString(all.Sum(nil))
 	return r, nil
