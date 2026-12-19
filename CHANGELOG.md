@@ -4,39 +4,42 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-19
+
 ### Added
 
-- **`--pyramid` and `--z` on `convert`, `downsample` and `crop`** choose the
-  image they read, numbered as `info` lists them: a focal plane of a DICOM
+- **`--pyramid` and `--z` on `convert`, `downsample` and `crop`** (#109)
+  choose the image they read, numbered as `info` lists them: a focal plane of a DICOM
   Z-stack (pyramid 1 beside the extended-depth-of-field image), or another
   image of a multi-image OME-TIFF. They used to read only pyramid 0 at its
   nominal focal plane. `--z` defaults to the pyramid's nominal plane; an
   out-of-range number fails naming what the slide holds. Every target
   carries the chosen plane: tile-copy outputs hold its tiles verbatim.
-- **`hash --mode pixel` covers every plane.** A slide with more than one
+- **`hash --mode pixel` covers every plane** (#112). A slide with more than one
   plane (a DICOM Z-stack and its extended-depth-of-field image, a
   multi-image OME-TIFF) hashes as `sha256-pixel-v3:`, the SHA-256 of one
   `p<pyramid> z<focal plane> <v2 hex>` line per plane; `--json` lists each
   plane's digest. `--pyramid` and `--z` hash one plane as
   `sha256-pixel-v2:`. Single-plane slides keep their `sha256-pixel-v2`
   digests.
-- **`region --z`** reads any focal plane of a Z-stack, and `--pyramid`
+- **`region --z`** (#111) reads any focal plane of a Z-stack, and `--pyramid`
   names the pyramid to read. `--image`, its old name, still works but is
   deprecated. `region` used to read only each pyramid's nominal focal plane.
-- **`validate` decodes every plane.** The decodability probe (the base tile
+- **`validate` decodes every plane** (#113). The decodability probe (the base tile
   of L0) used to cover the default plane only; it now covers every pyramid,
   channel and focal plane, so an unreadable Z plane or second image fails
   validation. A finding names the pyramid and the first failing plane, and
   counts the failing planes. A multi-plane slide's text header counts the
   planes decoded, and `--json` adds `planes`.
-- **`info` says how an extended-depth-of-field image was made**, when the
+- **`info` says how an extended-depth-of-field image was made** (#117), when the
   file records it: "extended depth of field from 5 focal planes 1 µm
   apart" for the 3DHISTECH Z-stack, and `edf_focal_planes` /
   `edf_focal_plane_spacing_microns` in `--json`.
 
 ### Fixed
 
-- **DICOM output of an extended-depth-of-field image is labeled as one.**
+- **DICOM output of an extended-depth-of-field image is labeled as one**
+  (#115).
   The writer always wrote `ExtendedDepthOfField NO`, so a `convert`,
   `downsample` or `crop` of a DICOM Z-stack's EDF image (pyramid 0, the
   default) claimed a single focal plane. It now writes `YES` with Number
@@ -46,10 +49,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Changed
 
-- **`hash --mode pixel` on a multi-plane slide prints a new digest.** It used
+- **`hash --mode pixel` on a multi-plane slide prints a new digest** (#112). It used
   to hash the default plane only, as `sha256-pixel-v2`, so a change to any
   other plane went unnoticed. Use `--pyramid 0` for the old digest.
-- **wsireader v0.89.0.** An NDPI whose focal planes would have opened as
+- **wsireader v0.89.0** (#114, #116). An NDPI whose focal planes would have opened as
   extra pyramid levels is now refused (no such sample is known). A DICOM
   label, overview or thumbnail reports the size it decodes to (3DHISTECH
   wrote one thumbnail's size swapped), and one whose frame spans several
