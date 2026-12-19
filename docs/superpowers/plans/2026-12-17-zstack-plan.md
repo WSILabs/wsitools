@@ -209,7 +209,13 @@ Settled from PS3.3 (2026e) and the 3DHISTECH sample before 3.1:
   shared; each part's Number of Frames is free. 3DHISTECH splits its
   5-plane L0 into 117 + 43 frames.
 
-Status: 3.1 in progress.
+Status: 3.1 #119 merged. 3.2 (concatenations) skipped 2026-12-19: today's
+single instance per level is readable, and splitting would change the
+layout of big single-plane outputs too; revisit if a reader we care about
+fails on big instances. 3.3 `--pyramid all`: every pyramid, each with
+every focal plane, in one series, each with its own Pyramid UID; refused
+unless the pyramids are an EDF image and a same-size other pyramid (the
+only pairing wsireader can split back apart).
 - **Layout (mirror the reader, PS3.3 C.7.6.17.3):** one instance per
   level holding every plane, TILED_FULL frames row by row, then plane by
   plane (plane z = frames [z·n, (z+1)·n)).

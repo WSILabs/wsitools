@@ -16,6 +16,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   The frames are copied, not re-encoded, so `--z all` doesn't combine with
   a codec, resize, crop or non-row-major tile order, and the planes must be
   evenly spaced. Other targets and commands refuse it.
+- **`convert --to dicom --pyramid all` copies a whole DICOM Z-stack**: the
+  extended-depth-of-field image and the Z-stack together, in one series,
+  each pyramid with its own Pyramid UID, every focal plane included. The
+  3DHISTECH Z-stack's copy hashes the same as the source over every plane.
+  A slide whose pyramids a DICOM series can't hold (more than two, or two
+  that aren't an EDF image and a same-size Z-stack) is refused.
 
 ## [0.37.0] - 2026-12-19
 

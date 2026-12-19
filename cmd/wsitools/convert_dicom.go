@@ -109,6 +109,16 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	}
 
 	opts := dicomwriter.Options{Identity: dicomIdentity(src.Metadata(), input), TileOrder: dicomTileOrder(cvTileOrder)}
+	if cvPyramid == source.AllPyramids {
+		// --pyramid all: every pyramid, each with every focal plane, in one
+		// series.
+		pyrs, err := dicomSeriesPyramids(src, slide)
+		if err != nil {
+			return err
+		}
+		opts.Associated = !cvNoAssociated
+		return writeDICOMSeries(pyrs, opts, start)
+	}
 	if cvZ == source.AllZ {
 		// --z all: every focal plane of the pyramid, as one Z-stack.
 		planes, spacing, err := source.FocalPlaneViews(src, cvPyramid)
@@ -124,28 +134,85 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	return writeDICOMPyramid(emit, opts, start)
 }
 
-// checkAllZ refuses --z all where convert can't write a Z-stack: any target
-// but DICOM, and, for DICOM, any route but a verbatim frame copy (a
-// re-encode, a resize or crop, a tile order other than row-major, which
-// TILED_SPARSE would need).
+// checkAllZ refuses --z all and --pyramid all where convert can't write
+// them: any target but DICOM, and, for DICOM, any route but a verbatim
+// frame copy (a re-encode, a resize or crop, a tile order other than
+// row-major, which TILED_SPARSE would need). --pyramid all writes every
+// focal plane, so it takes no --z but all, and no --level.
 func checkAllZ(cmd *cobra.Command) error {
-	if cvZ != source.AllZ {
+	flag := ""
+	switch {
+	case cvPyramid == source.AllPyramids:
+		flag = "--pyramid all"
+		if cmd.Flags().Changed("z") && cvZ != source.AllZ {
+			return fmt.Errorf("--pyramid all writes every focal plane of every pyramid; drop --z %d", cvZ)
+		}
+		if cmd.Flags().Changed("level") {
+			return fmt.Errorf("--pyramid all writes every pyramid's full pyramid; drop --level")
+		}
+	case cvZ == source.AllZ:
+		flag = "--z all"
+	default:
 		return nil
 	}
 	if cvTo != "dicom" {
-		return fmt.Errorf("--z all: only --to dicom writes every focal plane (a Z-stack); --to %s holds one", cvTo)
+		return fmt.Errorf("%s: only --to dicom writes several planes; --to %s holds one", flag, cvTo)
 	}
 	for _, f := range []string{"codec", "quality", "tile-size", "factor", "target-mag", "lossless"} {
 		if cmd.Flags().Changed(f) {
-			return fmt.Errorf("--z all copies every focal plane's frames verbatim; it can't be combined with --%s yet", f)
+			return fmt.Errorf("%s copies every plane's frames verbatim; it can't be combined with --%s yet", flag, f)
 		}
 	}
 	if rectFlagsSet(cmd) {
-		return fmt.Errorf("--z all copies every focal plane's frames verbatim; it can't be combined with --rect yet")
+		return fmt.Errorf("%s copies every plane's frames verbatim; it can't be combined with --rect yet", flag)
 	}
 	if o := dicomTileOrder(cvTileOrder); o != nil && o != tileorder.RowMajor {
-		return fmt.Errorf("--z all: a DICOM Z-stack is TILED_FULL, whose frames are row-major; drop --tile-order %s", cvTileOrder)
+		return fmt.Errorf("%s: a DICOM Z-stack is TILED_FULL, whose frames are row-major; drop --tile-order %s", flag, cvTileOrder)
 	}
+	return nil
+}
+
+// dicomSeriesPyramids opens every pyramid of slide, each with every focal
+// plane, for --pyramid all. A DICOM series holds at most two pyramids, an
+// extended-depth-of-field image and one other of the same size (the way
+// 3DHISTECH stores a Z-stack, and the way readers tell them apart), so a
+// slide with more, or two that a reader couldn't separate, is refused.
+func dicomSeriesPyramids(src source.Source, slide *wsireader.Slide) ([]dicomwriter.Pyramid, error) {
+	ps := slide.Pyramids()
+	if len(ps) > 2 {
+		return nil, fmt.Errorf("--pyramid all: the slide has %d pyramids; a DICOM series holds at most two (an extended-depth-of-field image and a Z-stack), so write them one --pyramid at a time", len(ps))
+	}
+	if len(ps) == 2 {
+		if ps[0].ExtendedDepthOfField == ps[1].ExtendedDepthOfField || ps[0].Size() != ps[1].Size() {
+			return nil, fmt.Errorf("--pyramid all: a DICOM series holds two pyramids only as an extended-depth-of-field image and a Z-stack of the same size; write them one --pyramid at a time")
+		}
+	}
+	var out []dicomwriter.Pyramid
+	for _, p := range ps {
+		planes, spacing, err := source.FocalPlaneViews(src, p.Index)
+		if err != nil {
+			return nil, err
+		}
+		pyr := dicomwriter.Pyramid{Src: planes[p.NominalFocalPlane]}
+		if len(planes) > 1 {
+			pyr.FocalPlanes, pyr.FocalPlaneSpacingMicrons = planes, spacing
+		}
+		out = append(out, pyr)
+	}
+	return out, nil
+}
+
+// writeDICOMSeries writes pyrs into cvOutput (a directory) as one series.
+func writeDICOMSeries(pyrs []dicomwriter.Pyramid, opts dicomwriter.Options, start time.Time) error {
+	if err := emitDICOMDir(cvOutput, cvForce, func(newWriter func(string) (io.WriteCloser, error)) error {
+		if err := dicomwriter.WriteSeries(pyrs, opts, newWriter); err != nil {
+			return fmt.Errorf("write DICOM series: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	reportDICOMDir(start)
 	return nil
 }
 
@@ -204,6 +271,18 @@ func dicomTileOrder(name string) tileorder.OrderStrategy {
 // pyramid. Shared by writeDICOMPyramid (convert --to dicom) and the
 // downsample/crop DICOM emitters.
 func emitDICOM(src source.Source, opts dicomwriter.Options, outDir string, force bool) error {
+	return emitDICOMDir(outDir, force, func(newWriter func(string) (io.WriteCloser, error)) error {
+		if err := dicomwriter.WritePyramid(src, opts, newWriter); err != nil {
+			return fmt.Errorf("write DICOM pyramid: %w", err)
+		}
+		return nil
+	})
+}
+
+// emitDICOMDir runs write with a writer factory that creates <name>.dcm in
+// a temp sibling of outDir, then renames the temp dir into place, so a
+// failed run never leaves a partial output.
+func emitDICOMDir(outDir string, force bool, write func(newWriter func(string) (io.WriteCloser, error)) error) error {
 	parent := filepath.Dir(outDir)
 	tmp, err := os.MkdirTemp(parent, ".wsitools-dcm-*")
 	if err != nil {
@@ -212,9 +291,9 @@ func emitDICOM(src source.Source, opts dicomwriter.Options, outDir string, force
 	factory := func(name string) (io.WriteCloser, error) {
 		return os.Create(filepath.Join(tmp, name+".dcm"))
 	}
-	if err := dicomwriter.WritePyramid(src, opts, factory); err != nil {
+	if err := write(factory); err != nil {
 		_ = os.RemoveAll(tmp)
-		return fmt.Errorf("write DICOM pyramid: %w", err)
+		return err
 	}
 	if force {
 		if err := os.RemoveAll(outDir); err != nil {
@@ -236,6 +315,12 @@ func writeDICOMPyramid(src source.Source, opts dicomwriter.Options, start time.T
 	if err := emitDICOM(src, opts, cvOutput, cvForce); err != nil {
 		return err
 	}
+	reportDICOMDir(start)
+	return nil
+}
+
+// reportDICOMDir logs and prints what convert wrote into cvOutput.
+func reportDICOMDir(start time.Time) {
 	entries, _ := os.ReadDir(cvOutput)
 	n := 0
 	var total int64
@@ -251,5 +336,4 @@ func writeDICOMPyramid(src source.Source, opts dicomwriter.Options, start time.T
 		"output", cvOutput, "instances", n, "size", formatBytes(total),
 		"elapsed", time.Since(start).Round(time.Millisecond))
 	infof("wrote %s (%d instances, %s, %s)\n", cvOutput, n, formatBytes(total), time.Since(start).Round(time.Millisecond))
-	return nil
 }

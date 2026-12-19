@@ -249,11 +249,23 @@ set. The frames are copied verbatim, so `--z all` can't be combined with
 planes must be evenly spaced. Every other target and command refuses
 `--z all`.
 
+`convert --to dicom --pyramid all` writes every pyramid, each with every
+focal plane, into one series: a DICOM Z-stack and its
+extended-depth-of-field image together, as 3DHISTECH stores them. Each
+pyramid gets its own Pyramid UID, and the instances are named
+`pyramid-<p>-level-<n>.dcm`. A DICOM series holds two pyramids only as an
+extended-depth-of-field image and another of the same size, so a slide
+with more pyramids (a multi-image OME-TIFF), or two that a reader couldn't
+tell apart, is refused: write those one `--pyramid` at a time.
+`--pyramid all` takes no `--level` and no `--z` but `all`, and has the
+same limits as `--z all`.
+
 ```sh
 wsitools info zstack/                                   # P0 EDF, P1 Z0..Z4
 wsitools convert --to svs --pyramid 1 --z 0 -o z0.svs zstack/
 wsitools crop --pyramid 1 --z 4 --rect 0,0,4096,4096 -o top zstack/
 wsitools convert --to dicom --pyramid 1 --z all -o z/ zstack/   # all 5 planes
+wsitools convert --to dicom --pyramid all -o copy/ zstack/      # EDF + Z-stack
 ```
 
 ```sh

@@ -123,7 +123,68 @@ func newSharedUIDs() SharedUIDs {
 // source's selected level must carry JPEG-baseline tiles (DICOM sources always
 // do; non-DICOM sources are codec-gated in buildDescriptor).
 func WriteVolumeInstance(w io.Writer, src source.Source, level int, opts Options) error {
-	return writeInstance(w, src, level, newSharedUIDs(), opts)
+	return writeInstance(w, src, level, level+1, newSharedUIDs(), opts)
+}
+
+// Pyramid is one pyramid of a series WriteSeries writes: Src reads its
+// representative plane (levels, metadata), and FocalPlanes, when it holds
+// more than one source, makes it a Z-stack (as Options.FocalPlanes).
+type Pyramid struct {
+	Src                      source.Source
+	FocalPlanes              []source.Source
+	FocalPlaneSpacingMicrons float64
+}
+
+// WriteSeries writes several pyramids of one slide into one series, as
+// 3DHISTECH stores a Z-stack beside its extended-depth-of-field image:
+// every instance shares the Study, Series, Frame of Reference and
+// specimen; each pyramid gets its own Pyramid UID; Instance Numbers run
+// on across the pyramids, then the associated images (pyrs[0].Src's, when
+// opts.Associated). Instances are named "pyramid-<p>-level-<n>". The
+// pyramids' own FocalPlanes replace opts.FocalPlanes.
+func WriteSeries(pyrs []Pyramid, opts Options, newWriter func(name string) (io.WriteCloser, error)) error {
+	if len(pyrs) == 0 {
+		return errors.New("no pyramid to write")
+	}
+	shared := newSharedUIDs()
+	instanceNumber := 1
+	for p, pyr := range pyrs {
+		if p > 0 {
+			shared.Pyramid = NewUID()
+		}
+		po := opts
+		po.FocalPlanes, po.FocalPlaneSpacingMicrons = pyr.FocalPlanes, pyr.FocalPlaneSpacingMicrons
+		for level := range pyr.Src.Levels() {
+			if err := writeNamed(newWriter, fmt.Sprintf("pyramid-%d-level-%d", p, level), func(w io.Writer) error {
+				return writeInstance(w, pyr.Src, level, instanceNumber, shared, po)
+			}); err != nil {
+				return err
+			}
+			instanceNumber++
+		}
+	}
+	if !opts.Associated {
+		return nil
+	}
+	return writeAssociatedAll(pyrs[0].Src, shared, instanceNumber, opts, newWriter)
+}
+
+// writeNamed opens the writer for instance name, writes it with write, and
+// closes it.
+func writeNamed(newWriter func(name string) (io.WriteCloser, error), name string, write func(io.Writer) error) error {
+	w, err := newWriter(name)
+	if err != nil {
+		return fmt.Errorf("open writer for %s: %w", name, err)
+	}
+	werr := write(w)
+	cerr := w.Close()
+	if werr != nil {
+		return fmt.Errorf("write %s: %w", name, werr)
+	}
+	if cerr != nil {
+		return fmt.Errorf("close %s: %w", name, cerr)
+	}
+	return nil
 }
 
 // WritePyramid emits the full resolution pyramid (one WSM VOLUME instance per
@@ -135,24 +196,21 @@ func WritePyramid(src source.Source, opts Options, newWriter func(name string) (
 	shared := newSharedUIDs()
 	levels := src.Levels()
 	for level := range levels {
-		name := fmt.Sprintf("level-%d", level)
-		w, err := newWriter(name)
-		if err != nil {
-			return fmt.Errorf("open writer for %s: %w", name, err)
-		}
-		werr := writeInstance(w, src, level, shared, opts)
-		cerr := w.Close()
-		if werr != nil {
-			return fmt.Errorf("write %s: %w", name, werr)
-		}
-		if cerr != nil {
-			return fmt.Errorf("close %s: %w", name, cerr)
+		if err := writeNamed(newWriter, fmt.Sprintf("level-%d", level), func(w io.Writer) error {
+			return writeInstance(w, src, level, level+1, shared, opts)
+		}); err != nil {
+			return err
 		}
 	}
 	if !opts.Associated {
 		return nil
 	}
-	instanceNumber := len(levels) + 1
+	return writeAssociatedAll(src, shared, len(levels)+1, opts, newWriter)
+}
+
+// writeAssociatedAll writes src's associated images, numbered from
+// instanceNumber, skipping (with a warning) any that can't be tile-copied.
+func writeAssociatedAll(src source.Source, shared SharedUIDs, instanceNumber int, opts Options, newWriter func(name string) (io.WriteCloser, error)) error {
 	for _, a := range src.Associated() {
 		name := a.Type()
 		// Buffer the instance first so a skip (or any write error) never leaves a
@@ -313,8 +371,9 @@ func tightRGB(di *decoder.Image) []byte {
 }
 
 // writeInstance assembles + writes one WSM VOLUME instance for src level `level`
-// (InstanceNumber level+1) to w, using the shared UIDs and a fresh SOPInstanceUID.
-func writeInstance(w io.Writer, src source.Source, level int, shared SharedUIDs, opts Options) error {
+// (Instance Number instanceNumber) to w, using the shared UIDs and a fresh
+// SOPInstanceUID.
+func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, shared SharedUIDs, opts Options) error {
 	if level < 0 || level >= len(src.Levels()) {
 		return fmt.Errorf("level %d out of range (0..%d)", level, len(src.Levels())-1)
 	}
@@ -375,7 +434,7 @@ func writeInstance(w io.Writer, src source.Source, level int, shared SharedUIDs,
 		NumFrames:            numFrames,
 		ImageType:            imageType,
 		SpecimenLabelInImage: "NO",
-		InstanceNumber:       level + 1,
+		InstanceNumber:       instanceNumber,
 		PixelSpacingX:        psX,
 		PixelSpacingY:        psY,
 		ImagedVolumeW:        imgW,

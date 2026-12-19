@@ -171,6 +171,11 @@ dicom-validate: build
 			echo "=== dciodvfy (Z-stack, 5 focal planes) $$L ==="; \
 			"$(DCIODVFY)" "$$L" || RC=$$?; \
 		done; \
+		./bin/wsitools convert --to dicom --pyramid all -f -o "$$DIR6/all" "$$ZS"; \
+		for L in "$$DIR6"/all/pyramid-*.dcm; do \
+			echo "=== dciodvfy (EDF + Z-stack series) $$L ==="; \
+			"$(DCIODVFY)" "$$L" || RC=$$?; \
+		done; \
 		rm -rf "$$DIR6"; \
 	else echo "missing $$ZS; skipping Z-stack"; fi; \
 	exit $$RC
