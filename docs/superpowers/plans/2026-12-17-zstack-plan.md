@@ -172,6 +172,16 @@ Exit criterion: no behavior change. The whole suite passes, and a
 `PlaneSet` of one produces byte-identical outputs to v0.36.0 on the
 fixtures (compare `hash` and file bytes where they're deterministic).
 
+Status: 2.1 makes a source read the plane it was opened with, not a
+package-level selection read on every call. `source.PlaneView(src, sel)`
+opens another plane of the same slide, and `source.AllPlanes` is the
+`PlaneSet` of every plane. `hash` reads its planes this way. `hash`,
+`convert`, `downsample` and `crop` outputs on the fixtures match v0.37.0.
+The writers still find their plane through `source.WritePlane(slide)`:
+each moves to a plane parameter in the PR that first makes it write
+several planes (DICOM `convert` in Phase 3; derivedsource for DICOM
+`downsample`/`crop`; the TIFF pipeline in Phase 4), not ahead of it.
+
 ### Phase 3 — DICOM Z output
 `convert --to dicom --z all` (and `--pyramid all`). `downsample` and
 `crop` into DICOM follow once `convert` is solid.

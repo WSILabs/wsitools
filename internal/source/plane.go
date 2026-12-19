@@ -81,6 +81,60 @@ func WritePlane(s *wsireader.Slide) *wsireader.Plane {
 	return s.Default()
 }
 
+// PlaneView returns a Source over the same open slide as src that reads
+// the plane sel chooses, for a command that reads several planes of one
+// slide (hash; the multi-plane writers). It shares src's slide: closing it
+// does nothing, and it is valid until src is closed. It refuses a
+// selection out of range and, unless src is a read-only source
+// (OpenAnyWithSlide), a plane that isn't RGB brightfield.
+func PlaneView(src Source, sel PlaneSelection) (Source, error) {
+	s, ok := src.(*opentileSource)
+	if !ok {
+		return nil, fmt.Errorf("source: %T has no planes to choose from", src)
+	}
+	pl, err := ResolvePlane(s.t, sel)
+	if err != nil {
+		return nil, err
+	}
+	if !s.anyPixels {
+		if err := checkPlaneBrightfield(s.t, pl); err != nil {
+			return nil, err
+		}
+	}
+	return &opentileSource{t: s.t, path: s.path, desc: s.desc, plane: pl, anyPixels: s.anyPixels, view: true}, nil
+}
+
+// PlaneInfo is one plane of a PlaneSet: its selection (Z resolved, never
+// NominalZ) and where it sits.
+type PlaneInfo struct {
+	PlaneSelection
+	// OffsetMicrons is the plane's distance from its pyramid's nominal
+	// focal plane.
+	OffsetMicrons float64
+	// ExtendedDepthOfField marks a plane of an EDF pyramid.
+	ExtendedDepthOfField bool
+}
+
+// PlaneSet is the ordered planes a command reads, pyramid by pyramid and,
+// within a pyramid, focal plane by focal plane (channel 0: fluorescence is
+// refused). Open a Source for each with PlaneView.
+type PlaneSet []PlaneInfo
+
+// AllPlanes is every plane of s: each pyramid's focal planes in order.
+func AllPlanes(s *wsireader.Slide) PlaneSet {
+	var out PlaneSet
+	for _, p := range s.Pyramids() {
+		for z, fp := range p.FocalPlanes {
+			out = append(out, PlaneInfo{
+				PlaneSelection:       PlaneSelection{Pyramid: p.Index, Z: z},
+				OffsetMicrons:        fp.OffsetMicrons,
+				ExtendedDepthOfField: p.ExtendedDepthOfField,
+			})
+		}
+	}
+	return out
+}
+
 // countRange renders "1 pyramid (0)" or "5 focal planes (0–4)".
 func countRange(n int, noun string) string {
 	switch n {

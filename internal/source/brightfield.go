@@ -18,6 +18,11 @@ func CheckBrightfield(s *wsireader.Slide) error {
 	if err != nil {
 		return err
 	}
+	return checkPlaneBrightfield(s, pl)
+}
+
+// checkPlaneBrightfield is CheckBrightfield for plane pl of s.
+func checkPlaneBrightfield(s *wsireader.Slide, pl *wsireader.Plane) error {
 	pyr := pl.Pyramid()
 	if n := len(pyr.Channels); n > 1 {
 		return fmt.Errorf("%w: %s is a fluorescence slide with %d channels; wsitools handles RGB brightfield slides only",
