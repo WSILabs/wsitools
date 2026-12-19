@@ -108,11 +108,45 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		emit = derivedsource.TranscodeToJPEG(src, quality, workers, sourceJPEGSubsampling(slide))
 	}
 
-	identity := dicomIdentity(src.Metadata(), input)
-	if cmd.Flags().Changed("level") {
-		return writeDICOMSingle(emit, identity, start)
+	opts := dicomwriter.Options{Identity: dicomIdentity(src.Metadata(), input), TileOrder: dicomTileOrder(cvTileOrder)}
+	if cvZ == source.AllZ {
+		// --z all: every focal plane of the pyramid, as one Z-stack.
+		planes, spacing, err := source.FocalPlaneViews(src, cvPyramid)
+		if err != nil {
+			return err
+		}
+		opts.FocalPlanes, opts.FocalPlaneSpacingMicrons = planes, spacing
 	}
-	return writeDICOMPyramid(emit, identity, start)
+	if cmd.Flags().Changed("level") {
+		return writeDICOMSingle(emit, opts, start)
+	}
+	opts.Associated = !cvNoAssociated
+	return writeDICOMPyramid(emit, opts, start)
+}
+
+// checkAllZ refuses --z all where convert can't write a Z-stack: any target
+// but DICOM, and, for DICOM, any route but a verbatim frame copy (a
+// re-encode, a resize or crop, a tile order other than row-major, which
+// TILED_SPARSE would need).
+func checkAllZ(cmd *cobra.Command) error {
+	if cvZ != source.AllZ {
+		return nil
+	}
+	if cvTo != "dicom" {
+		return fmt.Errorf("--z all: only --to dicom writes every focal plane (a Z-stack); --to %s holds one", cvTo)
+	}
+	for _, f := range []string{"codec", "quality", "tile-size", "factor", "target-mag", "lossless"} {
+		if cmd.Flags().Changed(f) {
+			return fmt.Errorf("--z all copies every focal plane's frames verbatim; it can't be combined with --%s yet", f)
+		}
+	}
+	if rectFlagsSet(cmd) {
+		return fmt.Errorf("--z all copies every focal plane's frames verbatim; it can't be combined with --rect yet")
+	}
+	if o := dicomTileOrder(cvTileOrder); o != nil && o != tileorder.RowMajor {
+		return fmt.Errorf("--z all: a DICOM Z-stack is TILED_FULL, whose frames are row-major; drop --tile-order %s", cvTileOrder)
+	}
+	return nil
 }
 
 // dicomReencodeQuality parses the --quality flag (default 90) for the
@@ -131,12 +165,12 @@ func dicomReencodeQuality() (int, error) {
 }
 
 // writeDICOMSingle emits one WSM instance for cvDICOMLevel to the cvOutput file.
-func writeDICOMSingle(src source.Source, identity dicomwriter.Identity, start time.Time) error {
+func writeDICOMSingle(src source.Source, opts dicomwriter.Options, start time.Time) error {
 	f, err := os.Create(cvOutput)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", cvOutput, err)
 	}
-	if err := dicomwriter.WriteVolumeInstance(f, src, cvDICOMLevel, dicomwriter.Options{Identity: identity, TileOrder: dicomTileOrder(cvTileOrder)}); err != nil {
+	if err := dicomwriter.WriteVolumeInstance(f, src, cvDICOMLevel, opts); err != nil {
 		f.Close()
 		_ = os.Remove(cvOutput)
 		return fmt.Errorf("write DICOM instance: %w", err)
@@ -198,8 +232,8 @@ func emitDICOM(src source.Source, opts dicomwriter.Options, outDir string, force
 // writeDICOMPyramid emits the full pyramid into cvOutput (a directory) as
 // level-<n>.dcm. It writes into a temp sibling dir and renames into place so a
 // failed run never leaves a partial pyramid.
-func writeDICOMPyramid(src source.Source, identity dicomwriter.Identity, start time.Time) error {
-	if err := emitDICOM(src, dicomwriter.Options{Associated: !cvNoAssociated, Identity: identity, TileOrder: dicomTileOrder(cvTileOrder)}, cvOutput, cvForce); err != nil {
+func writeDICOMPyramid(src source.Source, opts dicomwriter.Options, start time.Time) error {
+	if err := emitDICOM(src, opts, cvOutput, cvForce); err != nil {
 		return err
 	}
 	entries, _ := os.ReadDir(cvOutput)

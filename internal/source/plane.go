@@ -2,6 +2,7 @@ package source
 
 import (
 	"fmt"
+	"math"
 	"sync/atomic"
 
 	"github.com/wsilabs/wsireader"
@@ -20,6 +21,12 @@ type PlaneSelection struct {
 
 // NominalZ selects a pyramid's nominal focal plane.
 const NominalZ = -1
+
+// AllZ selects every focal plane of the pyramid (--z all), for a writer
+// that stores a Z-stack. Where one plane is read (the source's Levels and
+// Metadata), it stands for the nominal plane; FocalPlaneViews opens them
+// all.
+const AllZ = -2
 
 // DefaultSelection is the slide's default plane.
 var DefaultSelection = PlaneSelection{Pyramid: 0, Z: NominalZ}
@@ -57,7 +64,7 @@ func ResolvePlane(s *wsireader.Slide, sel PlaneSelection) (*wsireader.Plane, err
 	}
 	p := pyrs[sel.Pyramid]
 	z := sel.Z
-	if z == NominalZ {
+	if z == NominalZ || z == AllZ {
 		z = p.NominalFocalPlane
 	}
 	if z < 0 || z >= len(p.FocalPlanes) {
@@ -102,6 +109,43 @@ func PlaneView(src Source, sel PlaneSelection) (Source, error) {
 		}
 	}
 	return &opentileSource{t: s.t, path: s.path, desc: s.desc, plane: pl, anyPixels: s.anyPixels, view: true}, nil
+}
+
+// FocalPlaneViews opens every focal plane of pyramid on src's slide
+// (PlaneView), from the glass toward the coverslip, and returns them with
+// the distance between adjacent planes in µm. The planes must be evenly
+// spaced: DICOM records a single spacing (Spacing Between Slices). A
+// pyramid of one plane gives that plane and spacing 0.
+func FocalPlaneViews(src Source, pyramid int) ([]Source, float64, error) {
+	s, ok := src.(*opentileSource)
+	if !ok {
+		return nil, 0, fmt.Errorf("source: %T has no planes to choose from", src)
+	}
+	pyrs := s.t.Pyramids()
+	if pyramid < 0 || pyramid >= len(pyrs) {
+		return nil, 0, fmt.Errorf("--pyramid %d: the slide has %s", pyramid, countRange(len(pyrs), "pyramid"))
+	}
+	fps := pyrs[pyramid].FocalPlanes
+	var spacing float64
+	for z := 1; z < len(fps); z++ {
+		d := fps[z].OffsetMicrons - fps[z-1].OffsetMicrons
+		if z == 1 {
+			spacing = d
+		}
+		if !(d > 0) || math.Abs(d-spacing) > 1e-6 {
+			return nil, 0, fmt.Errorf("pyramid %d: focal planes aren't evenly spaced from the glass up (%g µm then %g µm between planes %d and %d); a DICOM Z-stack records one spacing",
+				pyramid, spacing, d, z-1, z)
+		}
+	}
+	views := make([]Source, 0, len(fps))
+	for z := range fps {
+		v, err := PlaneView(src, PlaneSelection{Pyramid: pyramid, Z: z})
+		if err != nil {
+			return nil, 0, err
+		}
+		views = append(views, v)
+	}
+	return views, spacing, nil
 }
 
 // PlaneInfo is one plane of a PlaneSet: its selection (Z resolved, never

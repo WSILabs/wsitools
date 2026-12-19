@@ -185,6 +185,31 @@ several planes (DICOM `convert` in Phase 3; derivedsource for DICOM
 ### Phase 3 — DICOM Z output
 `convert --to dicom --z all` (and `--pyramid all`). `downsample` and
 `crop` into DICOM follow once `convert` is solid.
+
+Steps: 3.1 `convert --to dicom --z all`, verbatim frame copy (one
+instance per level, no concatenations); 3.2 concatenations for big
+levels; 3.3 `--pyramid all` (the EDF image beside the Z-stack); 3.4 a
+re-encode (`--codec`), then `downsample` and `crop` into DICOM.
+
+Settled from PS3.3 (2026e) and the 3DHISTECH sample before 3.1:
+- Imaged Volume Depth (0048,0003) is in µm and is the volume's maximum
+  extent (C.8.12.4.1.2); the standard gives no formula. 3DHISTECH writes
+  N × spacing (5 µm for 5 planes 1 µm apart) on every instance, so we do.
+- Spacing Between Slices (0018,0088) is in **mm**, in the Pixel Measures
+  shared functional group, required for TILED_FULL with several focal
+  planes (C.7.6.16.2.1). 3DHISTECH: 0.001, with Slice Thickness 0.001.
+- The standard doesn't require even spacing, but one Spacing Between
+  Slices can only describe even spacing, so 3.1 refuses uneven planes.
+- 3DHISTECH writes no Pyramid UID. We write one per pyramid; for 3.3 the
+  EDF image gets its own (wsireader tells the two apart by
+  Extended Depth of Field either way).
+- Concatenation (C.7.6.16.2.2.4): Concatenation UID, Concatenation Frame
+  Offset Number (from 0), In-concatenation Number (from 1) and SOP
+  Instance UID of Concatenation Source on every part; Instance Number
+  shared; each part's Number of Frames is free. 3DHISTECH splits its
+  5-plane L0 into 117 + 43 frames.
+
+Status: 3.1 in progress.
 - **Layout (mirror the reader, PS3.3 C.7.6.17.3):** one instance per
   level holding every plane, TILED_FULL frames row by row, then plane by
   plane (plane z = frames [z·n, (z+1)·n)).

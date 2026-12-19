@@ -97,6 +97,12 @@ type instanceSpec struct {
 	// order: the instance is TILED_SPARSE, and each frame gets a Plane
 	// Position (Slide). nil is TILED_FULL (wsitools#93).
 	FrameTiles []image.Point
+
+	// FocalPlanes is the number of focal planes the instance holds (0 or 1:
+	// one). FocalPlaneSpacingMicrons is the distance between adjacent ones,
+	// set when there are several.
+	FocalPlanes              int
+	FocalPlaneSpacingMicrons float64
 }
 
 // perFrameItems builds the Per-Frame Functional Groups Sequence of a
@@ -188,6 +194,16 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		edfFlag = "YES"
 	}
 
+	// A Z-stack: Total Pixel Matrix Focal Planes N, and Imaged Volume Depth
+	// (µm, the volume's extent; PS3.3 C.8.12.4.1.2) N × the spacing, as the
+	// 3DHISTECH Z-stack records it (5 µm for 5 planes 1 µm apart).
+	focalPlanes := max(spec.FocalPlanes, 1)
+	zStack := focalPlanes > 1 && spec.FocalPlaneSpacingMicrons > 0
+	volumeDepth := 1.0
+	if zStack {
+		volumeDepth = float64(focalPlanes) * spec.FocalPlaneSpacingMicrons
+	}
+
 	ratioStr := fmt.Sprintf("%.4g", spec.LossyRatio)
 	lossyFlag := "00"
 	if spec.Lossy {
@@ -261,17 +277,20 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 	// Shared Functional Groups, in ascending tag order. A TILED_SPARSE
 	// instance also needs the Optical Path Identification macro; its one
 	// optical path ("0") is shared by every frame.
+	// Pixel Measures: a Z-stack adds Spacing Between Slices (mm), required
+	// for TILED_FULL with several focal planes (PS3.3 C.7.6.16.2.1).
+	pixelMeasures := []*dicom.Element{mk(tag.SliceThickness, []string{"0.001"})}
+	if zStack {
+		pixelMeasures = append(pixelMeasures,
+			mk(tag.SpacingBetweenSlices, []string{formatDS(spec.FocalPlaneSpacingMicrons / 1000)}))
+	}
+	// PixelSpacing is row\col == Y\X (DS, ≤16 chars).
+	pixelMeasures = append(pixelMeasures, mk(tag.PixelSpacing, []string{
+		formatDS(spec.PixelSpacingY),
+		formatDS(spec.PixelSpacingX),
+	}))
 	sharedGroups := []*dicom.Element{
-		mk(tag.PixelMeasuresSequence, [][]*dicom.Element{
-			{
-				mk(tag.SliceThickness, []string{"0.001"}),
-				// PixelSpacing is row\col == Y\X (DS, ≤16 chars).
-				mk(tag.PixelSpacing, []string{
-					formatDS(spec.PixelSpacingY),
-					formatDS(spec.PixelSpacingX),
-				}),
-			},
-		}),
+		mk(tag.PixelMeasuresSequence, [][]*dicom.Element{pixelMeasures}),
 		mk(tag.WholeSlideMicroscopyImageFrameTypeSequence, [][]*dicom.Element{
 			{mk(tag.FrameType, spec.ImageType)},
 		}),
@@ -380,7 +399,7 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		// ---- Whole Slide Microscopy Image (group 0048) ----
 		mk(tag.ImagedVolumeWidth, []float64{spec.ImagedVolumeW}),
 		mk(tag.ImagedVolumeHeight, []float64{spec.ImagedVolumeH}),
-		mk(tag.ImagedVolumeDepth, []float64{1}),
+		mk(tag.ImagedVolumeDepth, []float64{volumeDepth}),
 		mk(tag.TotalPixelMatrixColumns, []int{spec.Size.X}),
 		mk(tag.TotalPixelMatrixRows, []int{spec.Size.Y}),
 		mk(tag.TotalPixelMatrixOriginSequence, [][]*dicom.Element{
@@ -398,7 +417,7 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.ImageOrientationSlide, []string{"0", "1", "0", "1", "0", "0"}),
 		mk(tag.OpticalPathSequence, [][]*dicom.Element{opticalPathItem}),
 		mk(tag.NumberOfOpticalPaths, []int{1}),
-		mk(tag.TotalPixelMatrixFocalPlanes, []int{1}),
+		mk(tag.TotalPixelMatrixFocalPlanes, []int{focalPlanes}),
 
 		// ---- Slide Label (group 2200) — required when the image contains the
 		// label (SpecimenLabelInImage == "YES", i.e. LABEL/OVERVIEW flavors). Both

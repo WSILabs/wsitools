@@ -158,6 +158,21 @@ dicom-validate: build
 		done; \
 		rm -rf "$$DIR5"; \
 	else echo "missing $$LZW; skipping A4b LZW->JPEG"; fi; \
+	ZS="$$WSI_TOOLS_TESTDIR/dicom/3DHISTECH-ZSTACK-crop"; \
+	if [ -d "$$ZS" ]; then \
+		DIR6=$$(mktemp -d -t wsm-z.XXXXXX); \
+		./bin/wsitools convert --to dicom -f -o "$$DIR6/edf" "$$ZS"; \
+		for L in "$$DIR6"/edf/level-*.dcm; do \
+			echo "=== dciodvfy (EDF image) $$L ==="; \
+			"$(DCIODVFY)" "$$L" || RC=$$?; \
+		done; \
+		./bin/wsitools convert --to dicom --pyramid 1 --z all -f -o "$$DIR6/z" "$$ZS"; \
+		for L in "$$DIR6"/z/level-*.dcm; do \
+			echo "=== dciodvfy (Z-stack, 5 focal planes) $$L ==="; \
+			"$(DCIODVFY)" "$$L" || RC=$$?; \
+		done; \
+		rm -rf "$$DIR6"; \
+	else echo "missing $$ZS; skipping Z-stack"; fi; \
 	exit $$RC
 
 # Emits IFE slides (JPEG + AVIF codec variants) from the CMU-1-Small-Region.svs

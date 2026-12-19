@@ -4,6 +4,19 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **`convert --to dicom --z all` writes a DICOM Z-stack.** Every focal
+  plane of the chosen pyramid goes into one output: each level is one
+  instance holding every plane's frames, copied verbatim, plane after
+  plane from the glass toward the coverslip (TILED_FULL, PS3.3
+  C.7.6.17.3). It records Total Pixel Matrix Focal Planes, Spacing Between
+  Slices and Imaged Volume Depth. On the 3DHISTECH Z-stack
+  (`--pyramid 1 --z all`), every plane of the output equals the source's.
+  The frames are copied, not re-encoded, so `--z all` doesn't combine with
+  a codec, resize, crop or non-row-major tile order, and the planes must be
+  evenly spaced. Other targets and commands refuse it.
+
 ## [0.37.0] - 2026-12-19
 
 ### Added

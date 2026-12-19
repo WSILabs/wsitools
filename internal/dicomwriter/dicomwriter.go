@@ -7,6 +7,7 @@ import (
 	"image"
 	"io"
 	"log/slog"
+	"math"
 
 	"github.com/WSILabs/dicom"
 	"github.com/WSILabs/dicom/pkg/frame"
@@ -33,6 +34,52 @@ type Options struct {
 	// definition. Any other order writes TILED_SPARSE instances, where each
 	// frame carries its own Plane Position (Slide) (wsitools#93).
 	TileOrder tileorder.OrderStrategy
+	// FocalPlanes, when it holds more than one source, makes every VOLUME
+	// instance a Z-stack: each level holds the frames of every plane, one
+	// plane after another from the glass toward the coverslip (the TILED_FULL
+	// order, PS3.3 C.7.6.17.3). Each is a plane of the same pyramid
+	// (source.PlaneView), so its levels match src's; src supplies the
+	// metadata and associated images. FocalPlaneSpacingMicrons is the
+	// distance between adjacent planes. A Z-stack must be TILED_FULL (a
+	// TileOrder of row-major).
+	FocalPlanes              []source.Source
+	FocalPlaneSpacingMicrons float64
+}
+
+// volumePlanes is the planes a VOLUME instance holds: opts.FocalPlanes for a
+// Z-stack, else src alone.
+func volumePlanes(src source.Source, opts Options) []source.Source {
+	if len(opts.FocalPlanes) > 1 {
+		return opts.FocalPlanes
+	}
+	return []source.Source{src}
+}
+
+// checkZStack refuses a Z-stack the writer can't express: a TILED_SPARSE
+// one, an unusable spacing, or planes whose level doesn't match src's.
+func checkZStack(src source.Source, level int, planes []source.Source, opts Options, sparse bool) error {
+	if len(planes) < 2 {
+		return nil
+	}
+	if sparse {
+		return fmt.Errorf("a Z-stack (%d focal planes) must be TILED_FULL: write it row-major", len(planes))
+	}
+	if d := opts.FocalPlaneSpacingMicrons; !(d > 0) || math.IsInf(d, 0) {
+		return fmt.Errorf("a Z-stack needs a positive spacing between focal planes, got %g µm", d)
+	}
+	ref := src.Levels()[level]
+	for z, pl := range planes {
+		levels := pl.Levels()
+		if level >= len(levels) {
+			return fmt.Errorf("focal plane %d has %d levels, want at least %d", z, len(levels), level+1)
+		}
+		l := levels[level]
+		if l.Size() != ref.Size() || l.TileSize() != ref.TileSize() || l.Compression() != ref.Compression() {
+			return fmt.Errorf("focal plane %d level %d is %v tiles %v %v; the pyramid's is %v tiles %v %v",
+				z, level, l.Size(), l.TileSize(), l.Compression(), ref.Size(), ref.TileSize(), ref.Compression())
+		}
+	}
+	return nil
 }
 
 // errSkipAssociated marks an associated image that can't be tile-copied (e.g. an
@@ -276,11 +323,15 @@ func writeInstance(w io.Writer, src source.Source, level int, shared SharedUIDs,
 	tileSize := lvl.TileSize()
 	grid := lvl.Grid()
 	frameTiles := sparseFrameTiles(grid, opts.TileOrder)
-	pd, compressedBytes, err := encapsulatePixelData(src, level, frameTiles)
+	planes := volumePlanes(src, opts)
+	if err := checkZStack(src, level, planes, opts, frameTiles != nil); err != nil {
+		return err
+	}
+	pd, compressedBytes, err := encapsulatePixelData(planes, level, frameTiles)
 	if err != nil {
 		return err
 	}
-	numFrames := grid.X * grid.Y
+	numFrames := grid.X * grid.Y * len(planes)
 	uncompressed := int64(numFrames) * int64(tileSize.X) * int64(tileSize.Y) * 3
 	lossyRatio := 1.0
 	if compressedBytes > 0 {
@@ -333,6 +384,10 @@ func writeInstance(w io.Writer, src source.Source, level int, shared SharedUIDs,
 		ImageDescriptor:      desc,
 		Identity:             opts.Identity,
 		FrameTiles:           frameTiles,
+		FocalPlanes:          len(planes),
+	}
+	if len(planes) > 1 {
+		spec.FocalPlaneSpacingMicrons = opts.FocalPlaneSpacingMicrons
 	}
 
 	uids := UIDSet{

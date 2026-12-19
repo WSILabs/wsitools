@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strconv"
 
 	"github.com/spf13/cobra"
 	"github.com/wsilabs/wsireader"
@@ -13,12 +14,49 @@ import (
 )
 
 // addPlaneFlags registers --pyramid and --z, which choose the plane a write
-// command reads.
+// command reads. --z also takes "all" (source.AllZ), which only
+// convert --to dicom writes; every other command refuses it
+// (refuseAllZ).
 func addPlaneFlags(cmd *cobra.Command, pyramid, z *int) {
 	cmd.Flags().IntVar(pyramid, "pyramid", 0,
 		"Pyramid to read (see `info`): e.g. 1 for a DICOM Z-stack stored beside its extended-depth-of-field image, or another image of a multi-image OME-TIFF")
-	cmd.Flags().IntVar(z, "z", source.NominalZ,
-		"Focal plane to read from the pyramid, 0-based (see `info`); default its nominal plane")
+	*z = source.NominalZ
+	cmd.Flags().Var((*zFlag)(z), "z",
+		"Focal plane to read from the pyramid, 0-based (see `info`); default its nominal plane. "+
+			"\"all\" writes every focal plane as a Z-stack (convert --to dicom only)")
+}
+
+// zFlag is --z: a focal plane number, or "all" (source.AllZ).
+type zFlag int
+
+func (z *zFlag) String() string {
+	if int(*z) == source.AllZ {
+		return "all"
+	}
+	return strconv.Itoa(int(*z))
+}
+
+func (z *zFlag) Set(s string) error {
+	if s == "all" {
+		*z = zFlag(source.AllZ)
+		return nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < source.NominalZ {
+		return fmt.Errorf("want a focal plane number (0 or more) or \"all\"")
+	}
+	*z = zFlag(n)
+	return nil
+}
+
+func (z *zFlag) Type() string { return "int|all" }
+
+// refuseAllZ fails --z all for a command that reads one plane.
+func refuseAllZ(command string, z int) error {
+	if z == source.AllZ {
+		return fmt.Errorf("--z all: %s reads one focal plane; only convert --to dicom writes them all (a Z-stack)", command)
+	}
+	return nil
 }
 
 // selectPlane sets the plane the command reads (--pyramid, --z) and checks
@@ -47,6 +85,10 @@ func selectPlaneTo(w io.Writer, input string, sel source.PlaneSelection) error {
 	}
 	if source.CheckBrightfield(s) != nil {
 		return nil // refused by the command itself; a warning would be noise
+	}
+	if sel.Z == source.AllZ {
+		slog.Info("reading every focal plane", "pyramid", pl.Pyramid().Index, "focal_planes", len(pl.Pyramid().FocalPlanes))
+		return nil
 	}
 	if !sel.IsDefault() {
 		slog.Info("reading plane", "pyramid", pl.Pyramid().Index, "z", pl.Z, "offset_microns", pl.FocalPlane.OffsetMicrons)

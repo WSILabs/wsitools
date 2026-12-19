@@ -94,6 +94,9 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	defer slide.Close()
 
 	// Validate --pyramid, --z and --level against the opened slide.
+	if err := refuseAllZ("region", regionZ); err != nil {
+		return err
+	}
 	plane, err := source.ResolvePlane(slide, source.PlaneSelection{Pyramid: regionPyramid, Z: regionZ})
 	if err != nil {
 		return err

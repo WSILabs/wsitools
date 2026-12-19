@@ -239,10 +239,21 @@ on stderr, e.g. `warning: the output holds only pyramid 0 (extended depth
 of field) of the input; pyramid 1 (a Z-stack of 5 focal planes) is left out
 (choose another with --pyramid and --z)`. Fluorescence slides are refused.
 
+`convert --to dicom --z all` writes every focal plane of the pyramid as
+one DICOM Z-stack: each level is one instance holding every plane's
+frames, from the glass toward the coverslip (TILED_FULL), with Total
+Pixel Matrix Focal Planes, Spacing Between Slices and Imaged Volume Depth
+set. The frames are copied verbatim, so `--z all` can't be combined with
+`--codec`, `--quality`, `--tile-size`, `--factor`, `--target-mag`,
+`--rect`, `--lossless`, or a `--tile-order` other than row-major. The
+planes must be evenly spaced. Every other target and command refuses
+`--z all`.
+
 ```sh
 wsitools info zstack/                                   # P0 EDF, P1 Z0..Z4
 wsitools convert --to svs --pyramid 1 --z 0 -o z0.svs zstack/
 wsitools crop --pyramid 1 --z 4 --rect 0,0,4096,4096 -o top zstack/
+wsitools convert --to dicom --pyramid 1 --z all -o z/ zstack/   # all 5 planes
 ```
 
 ```sh

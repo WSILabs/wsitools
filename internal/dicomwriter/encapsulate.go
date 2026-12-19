@@ -12,11 +12,12 @@ import (
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
-// encapsulatePixelData reads every tile of src level `level` and
+// encapsulatePixelData reads every tile of level `level` of each plane and
 // re-encapsulates the verbatim compressed frame bytes into a single
 // encapsulated PixelData element. Frames follow frameTiles, the tile each
-// frame holds, when it is non-nil (TILED_SPARSE). Otherwise they are in
-// TILED_FULL order: row-major, column fastest, frameIndex = ty*gridX + tx.
+// frame holds, when it is non-nil (TILED_SPARSE, one plane). Otherwise they
+// are in TILED_FULL order: along each row, down the rows, then plane by
+// plane (PS3.3 C.7.6.17.3), frameIndex = z*gridX*gridY + ty*gridX + tx.
 //
 // For a DICOM source, TileInto returns the raw encapsulated JPEG frame bytes
 // exactly as stored, so the copy is byte-for-byte — except an odd-length frame
@@ -31,12 +32,12 @@ import (
 //
 // The second return value is the total compressed byte count across all frames,
 // used by the caller to compute LossyImageCompressionRatio.
-func encapsulatePixelData(src source.Source, level int, frameTiles []image.Point) (*dicom.Element, int64, error) {
+func encapsulatePixelData(planes []source.Source, level int, frameTiles []image.Point) (*dicom.Element, int64, error) {
+	src := planes[0]
 	if level < 0 || level >= len(src.Levels()) {
 		return nil, 0, fmt.Errorf("level %d out of range (0..%d)", level, len(src.Levels())-1)
 	}
-	lvl := src.Levels()[level]
-	grid := lvl.Grid()
+	grid := src.Levels()[level].Grid()
 	if frameTiles == nil {
 		frameTiles = make([]image.Point, 0, grid.X*grid.Y)
 		for ty := 0; ty < grid.Y; ty++ {
@@ -46,29 +47,35 @@ func encapsulatePixelData(src source.Source, level int, frameTiles []image.Point
 		}
 	}
 
-	buf := make([]byte, lvl.TileMaxSize())
-	frames := make([]*frame.Frame, 0, len(frameTiles))
+	frames := make([]*frame.Frame, 0, len(frameTiles)*len(planes))
 	var totalBytes int64
-	for _, t := range frameTiles {
-		tx, ty := t.X, t.Y
-		n, err := lvl.TileInto(tx, ty, buf)
-		if err != nil {
-			return nil, 0, fmt.Errorf("read tile (%d,%d): %w", tx, ty, err)
+	for z, pl := range planes {
+		lvl := pl.Levels()[level]
+		buf := make([]byte, lvl.TileMaxSize())
+		for _, t := range frameTiles {
+			tx, ty := t.X, t.Y
+			n, err := lvl.TileInto(tx, ty, buf)
+			if err != nil {
+				if len(planes) > 1 {
+					return nil, 0, fmt.Errorf("focal plane %d: read tile (%d,%d): %w", z, tx, ty, err)
+				}
+				return nil, 0, fmt.Errorf("read tile (%d,%d): %w", tx, ty, err)
+			}
+			// Copy out of the reused buffer before the next iteration overwrites it.
+			data := append([]byte(nil), buf[:n]...)
+			totalBytes += int64(n)
+			// DICOM encapsulated fragment Items must have even length
+			// (PS3.5 §7.5/§A.4). Pad an odd-length JPEG frame with a
+			// trailing 0x00; decoders ignore bytes after the EOI marker,
+			// so pixel data is preserved verbatim.
+			if len(data)%2 != 0 {
+				data = append(data, 0x00)
+			}
+			frames = append(frames, &frame.Frame{
+				Encapsulated:     true,
+				EncapsulatedData: frame.EncapsulatedFrame{Data: data},
+			})
 		}
-		// Copy out of the reused buffer before the next iteration overwrites it.
-		data := append([]byte(nil), buf[:n]...)
-		totalBytes += int64(n)
-		// DICOM encapsulated fragment Items must have even length
-		// (PS3.5 §7.5/§A.4). Pad an odd-length JPEG frame with a
-		// trailing 0x00; decoders ignore bytes after the EOI marker,
-		// so pixel data is preserved verbatim.
-		if len(data)%2 != 0 {
-			data = append(data, 0x00)
-		}
-		frames = append(frames, &frame.Frame{
-			Encapsulated:     true,
-			EncapsulatedData: frame.EncapsulatedFrame{Data: data},
-		})
 	}
 
 	pdValue, err := dicom.NewValue(dicom.PixelDataInfo{
