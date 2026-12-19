@@ -39,7 +39,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   extra pyramid levels is now refused (no such sample is known). A DICOM
   label, overview or thumbnail reports the size it decodes to (3DHISTECH
   wrote one thumbnail's size swapped), and one whose frame spans several
-  fragments reads whole.
+  fragments reads whole. `validate` now reports a damaged JPEG label,
+  overview or thumbnail (`corrupt-data`), and a DICOM one whose recorded
+  size doesn't fit its frame (`non-conformant-format`, an error): the
+  3DHISTECH Z-stack validates as invalid for its thumbnail.
 
 ## [0.36.0] - 2026-12-17
 

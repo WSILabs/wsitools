@@ -12,9 +12,9 @@ import (
 )
 
 // TestValidatePlanes: validate decodes a tile of every plane, not only the
-// default one: the 3DHISTECH DICOM Z-stack's extended-depth-of-field image
-// and its five focal planes (6), every channel of a fluorescence OME-TIFF,
-// and a single plane for a brightfield SVS (whose text output is unchanged).
+// default one: every channel and focal plane of a fluorescence OME-TIFF
+// (retina_large_crop, a Z-stack; LuCa-7color_crop), and a single plane for
+// a brightfield SVS (whose text output is unchanged).
 func TestValidatePlanes(t *testing.T) {
 	bin := buildOnce(t)
 	root := testdir(t)
@@ -22,7 +22,7 @@ func TestValidatePlanes(t *testing.T) {
 		rel    string
 		planes int
 	}{
-		{"dicom/3DHISTECH-ZSTACK-crop", 6},
+		{"ome-tiff/retina_large_crop.ome.tiff", 192},
 		{"ome-tiff/LuCa-7color_crop.ome.tiff", 5},
 		{"svs/CMU-1-Small-Region.svs", 1},
 	} {
@@ -54,5 +54,33 @@ func TestValidatePlanes(t *testing.T) {
 				t.Errorf("text output %q: plane count shown %v, want %v", text, hasCount, c.planes > 1)
 			}
 		})
+	}
+}
+
+// TestValidateZStackThumbnail: the 3DHISTECH Z-stack crop is invalid, and
+// only for its thumbnail, whose Total Pixel Matrix 3DHISTECH wrote swapped
+// (2024 × 896 for an 896 × 2024 frame; wsireader v0.86.0 reports it).
+func TestValidateZStackThumbnail(t *testing.T) {
+	bin := buildOnce(t)
+	zstack := filepath.Join(testdir(t), "dicom", "3DHISTECH-ZSTACK-crop")
+	if _, err := os.Stat(zstack); err != nil {
+		t.Skip("dicom/3DHISTECH-ZSTACK-crop: fixture missing")
+	}
+	out, err := exec.Command(bin, "validate", "--json", zstack).Output()
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 {
+		t.Fatalf("validate: %v, want exit 2 (invalid)\n%s", err, out)
+	}
+	var r struct {
+		Findings []struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(out, &r); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, out)
+	}
+	if len(r.Findings) != 1 || r.Findings[0].Code != "non-conformant-format" ||
+		!strings.Contains(r.Findings[0].Message, "thumbnail") || !strings.Contains(r.Findings[0].Message, "2024 × 896") {
+		t.Errorf("findings %+v, want only the swapped-thumbnail non-conformant-format", r.Findings)
 	}
 }
