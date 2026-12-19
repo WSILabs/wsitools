@@ -35,10 +35,11 @@ fluorescence. Every other format is either unsampled or refused at open
 | MRXS focus layer | not read | samples' focus layers are empty |
 | SVS, generic TIFF, COG-WSI, Philips, IFE, DZI/SZI | no Z in the format | — |
 
-## 3. What wsitools does today (main, after #109)
+## 3. What wsitools does today (main, after Phase 1)
 
 - **`info`**: lists pyramids, channels and focal planes (offsets, spacing,
-  nominal) and marks the EDF pyramid. ✅
+  nominal) and marks the EDF pyramid, with how it was made (5 planes 1 µm
+  apart). ✅
 - **`convert` / `downsample` / `crop`**: write **one** plane. By default
   it's pyramid 0 at its nominal plane; with `--pyramid N --z N` it's the
   one you pick. With no flags, they warn when the input holds more. Every
@@ -46,14 +47,16 @@ fluorescence. Every other format is either unsampled or refused at open
   verbatim. ✅
 - **DICOM label/overview edits** copy the other instances verbatim, so the
   Z-stack survives. ✅ (checked on the crop)
-- **`region`**: has `--image` (pyramid) but no `--z`. It always reads the
-  nominal plane. ❌
-- **`hash --mode pixel`**: hashes the default plane only, so a Z-stack and
-  its EDF image hash the same whatever happens to the Z planes. ❌
-- **`validate`**: decodes the default plane only. ❌
-- **DICOM writer**: always writes `ExtendedDepthOfField NO`,
-  `TotalPixelMatrixFocalPlanes 1` and `ImagedVolumeDepth 1`, even when it
-  copies an EDF image. ❌ (mislabels an EDF output)
+- **`region`**: `--pyramid` and `--z` read any plane (`--image` is a
+  deprecated alias of `--pyramid`). ✅ (#111)
+- **`hash --mode pixel`**: covers every plane (`sha256-pixel-v3`);
+  `--pyramid`/`--z` hash one. ✅ (#112)
+- **`validate`**: decodes a tile of every plane of every pyramid. ✅ (#113)
+- **DICOM writer**: an EDF output says `ExtendedDepthOfField YES` with
+  Number of / Distance Between Focal Planes. ✅ (#115; wsireader v0.89.0's
+  `Validate` checks them, #116.) Still one plane per output:
+  `TotalPixelMatrixFocalPlanes 1` and `ImagedVolumeDepth 1` until
+  Phase 3.
 
 ## 4. Principles
 
@@ -144,8 +147,8 @@ series, reading that is wsireader work; it doesn't change what we write.
    when it is `YES`, so this waited on G2 (wsireader#96, shipped in
    v0.88.0). When a source doesn't record them, the output says `NO`.
 
-Status: 1.1 #111, 1.2 #112, 1.3 #113 merged; 1.4 after the v0.88.0 bump
-(#114).
+Status: done. 1.1 #111, 1.2 #112, 1.3 #113, 1.4 #115 (after the v0.88.0
+bump, #114).
 
 Tests: the Z crop in CI. `hash` differs when a Z plane changes. `validate`
 lists 6 planes. dciodvfy passes on an EDF output.

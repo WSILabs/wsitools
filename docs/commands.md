@@ -31,8 +31,10 @@ spacing, nominal plane). The Levels section then names the plane it
 describes, `P0 C0 Z<nominal>`. `--json` always carries a `pyramids` array,
 brightfield slides included (one `RGB8` channel, one focal plane). An
 extended-depth-of-field image (a DICOM Z-stack's EDF pyramid, stored beside
-the Z-stack as pyramid 0) is marked `extended depth of field`, and
-`"extended_depth_of_field": true` in JSON.
+the Z-stack as pyramid 0) is marked `extended depth of field`, with how
+it was made when the file records it (`from 5 focal planes 1 µm apart`);
+in JSON, `"extended_depth_of_field": true`, `edf_focal_planes` and
+`edf_focal_plane_spacing_microns`.
 
 ```sh
 wsitools info slide.svs

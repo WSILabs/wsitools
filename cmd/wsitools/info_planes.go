@@ -29,6 +29,12 @@ type infoPyramid struct {
 	// ExtendedDepthOfField marks an image the scanner combined from several
 	// focal planes (DICOM stores one beside a Z-stack, as pyramid 0).
 	ExtendedDepthOfField bool `json:"extended_depth_of_field,omitempty"`
+	// EDFFocalPlanes and EDFFocalPlaneSpacingMicrons say how an
+	// extended-depth-of-field image was made: the number of focal planes
+	// combined and their spacing in µm. Omitted when the file doesn't
+	// record them.
+	EDFFocalPlanes              int     `json:"edf_focal_planes,omitempty"`
+	EDFFocalPlaneSpacingMicrons float64 `json:"edf_focal_plane_spacing_microns,omitempty"`
 }
 
 type infoChannel struct {
@@ -65,6 +71,10 @@ func infoPyramids(slide *wsireader.Slide) []infoPyramid {
 			Levels:               p.LevelCount(),
 			NominalFocalPlane:    p.NominalFocalPlane,
 			ExtendedDepthOfField: p.ExtendedDepthOfField,
+		}
+		if p.ExtendedDepthOfField {
+			ip.EDFFocalPlanes = p.EDFFocalPlanes
+			ip.EDFFocalPlaneSpacingMicrons = p.EDFFocalPlaneSpacingMicrons
 		}
 		for c, ch := range p.Channels {
 			ic := infoChannel{
@@ -125,7 +135,7 @@ func renderInfoPyramids(w io.Writer, pyrs []infoPyramid) {
 		}
 		edf := ""
 		if p.ExtendedDepthOfField {
-			edf = ", extended depth of field"
+			edf = ", " + edfSummary(p)
 		}
 		fmt.Fprintf(w, "  P%d%s  %d × %d, %s%s\n", p.Index, name, p.Width, p.Height, plural(p.Levels, "level"), edf)
 		fmt.Fprintf(w, "    Channels: %d\n", len(p.Channels))
@@ -144,6 +154,22 @@ func renderInfoPyramids(w io.Writer, pyrs []infoPyramid) {
 		}
 		fmt.Fprintf(w, "    Focal planes: %s\n", focalPlaneSummary(p))
 	}
+}
+
+// edfSummary describes an extended-depth-of-field image and, as far as the
+// file records it, how it was made: "extended depth of field from 5 focal
+// planes 1 µm apart".
+func edfSummary(p infoPyramid) string {
+	s := "extended depth of field"
+	switch n, d := p.EDFFocalPlanes, p.EDFFocalPlaneSpacingMicrons; {
+	case n > 0 && d > 0:
+		s += fmt.Sprintf(" from %s %s µm apart", plural(n, "focal plane"), fmtMicrons(d))
+	case n > 0:
+		s += " from " + plural(n, "focal plane")
+	case d > 0:
+		s += fmt.Sprintf(" from focal planes %s µm apart", fmtMicrons(d))
+	}
+	return s
 }
 
 // plural renders n with a singular or plural noun ("1 level", "3 levels").

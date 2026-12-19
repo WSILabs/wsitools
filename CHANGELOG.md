@@ -29,6 +29,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   validation. A finding names the pyramid and the first failing plane, and
   counts the failing planes. A multi-plane slide's text header counts the
   planes decoded, and `--json` adds `planes`.
+- **`info` says how an extended-depth-of-field image was made**, when the
+  file records it: "extended depth of field from 5 focal planes 1 µm
+  apart" for the 3DHISTECH Z-stack, and `edf_focal_planes` /
+  `edf_focal_plane_spacing_microns` in `--json`.
 
 ### Fixed
 
