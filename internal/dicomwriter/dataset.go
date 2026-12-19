@@ -176,6 +176,18 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		serial = writerSoftware
 	}
 
+	// Extended Depth of Field: YES for a VOLUME instance whose pixels the
+	// scanner combined from several focal planes, with Number of / Distance
+	// Between Focal Planes, which PS3.3 C.8.12.4 requires then (Type 1C).
+	// When the source doesn't record them, YES can't be written
+	// conformantly, so the instance says NO. Associated images are NO.
+	edf := md.ExtendedDepthOfField && md.EDFFocalPlanes > 0 && md.EDFFocalPlaneSpacingMicrons > 0 &&
+		len(spec.ImageType) > 2 && spec.ImageType[2] == "VOLUME"
+	edfFlag := "NO"
+	if edf {
+		edfFlag = "YES"
+	}
+
 	ratioStr := fmt.Sprintf("%.4g", spec.LossyRatio)
 	lossyFlag := "00"
 	if spec.Lossy {
@@ -380,7 +392,9 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		}),
 		mk(tag.SpecimenLabelInImage, []string{spec.SpecimenLabelInImage}),
 		mk(tag.FocusMethod, []string{"AUTO"}),
-		mk(tag.ExtendedDepthOfField, []string{"NO"}),
+		mk(tag.ExtendedDepthOfField, []string{edfFlag}),
+		mk(tag.NumberOfFocalPlanes, []int{md.EDFFocalPlanes}),
+		mk(tag.DistanceBetweenFocalPlanes, []float64{md.EDFFocalPlaneSpacingMicrons}),
 		mk(tag.ImageOrientationSlide, []string{"0", "1", "0", "1", "0", "0"}),
 		mk(tag.OpticalPathSequence, [][]*dicom.Element{opticalPathItem}),
 		mk(tag.NumberOfOpticalPaths, []int{1}),
@@ -407,7 +421,8 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 	// Conditional omissions: LossyImageCompressionRatio + Method are Type 1C (only
 	// when "01"); PlanarConfiguration is Type 1C (only when SamplesPerPixel > 1);
 	// the SlideLabel module (LabelText + BarcodeValue) is required only when the
-	// image contains the label (SpecimenLabelInImage == "YES").
+	// image contains the label (SpecimenLabelInImage == "YES"); Number of and
+	// Distance Between Focal Planes are Type 1C (only when EDF is YES).
 	// SpecificCharacterSet and SeriesDescription are written only when needed.
 	mono := spec.SamplesPerPixel == 1
 	hasLabel := spec.SpecimenLabelInImage == "YES"
@@ -435,6 +450,9 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 				continue
 			}
 			if !sparse && e.Tag == tag.DimensionIndexSequence {
+				continue
+			}
+			if !edf && (e.Tag == tag.NumberOfFocalPlanes || e.Tag == tag.DistanceBetweenFocalPlanes) {
 				continue
 			}
 			kept = append(kept, e)

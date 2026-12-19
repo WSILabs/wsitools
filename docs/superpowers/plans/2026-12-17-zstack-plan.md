@@ -139,11 +139,13 @@ series, reading that is wsireader work; it doesn't change what we write.
    default. It reports per (P, Z) and reuses the existing decodability
    checks.
 4. **DICOM writer EDF labeling:** when the plane written comes from an EDF
-   pyramid, write `ExtendedDepthOfField YES`. Leave
-   `NumberOfFocalPlanes`/`DistanceBetweenFocalPlanes` out until wsireader
-   exposes them (G2). That's legal: they're Type 1C, required only when
-   the value is known? **Check PS3.3 C.8.12.4 before coding**, and if they
-   are mandatory with `YES`, block this on G2.
+   pyramid, write `ExtendedDepthOfField YES`. PS3.3 C.8.12.4 makes
+   `NumberOfFocalPlanes`/`DistanceBetweenFocalPlanes` Type 1C, required
+   when it is `YES`, so this waited on G2 (wsireader#96, shipped in
+   v0.88.0). When a source doesn't record them, the output says `NO`.
+
+Status: 1.1 #111, 1.2 #112, 1.3 #113 merged; 1.4 after the v0.88.0 bump
+(#114).
 
 Tests: the Z crop in CI. `hash` differs when a Z plane changes. `validate`
 lists 6 planes. dciodvfy passes on an EDF output.
@@ -232,8 +234,8 @@ fixtures (compare `hash` and file bytes where they're deterministic).
 | # | Gap | Needed by |
 |---|---|---|
 | G1 | Per-pyramid MPP (multi-image OME-TIFF can differ per Image) | Phase 2 and later, for `--pyramid N` on a file whose images differ in resolution (no sample yet) |
-| G2 | EDF provenance: the source's `NumberOfFocalPlanes` / `DistanceBetweenFocalPlanes` | Phase 1.4 / Phase 3 EDF labeling |
-| G3 | NDPI focal planes flattened into levels (#12) | Risk R1 |
+| G2 | EDF provenance: the source's `NumberOfFocalPlanes` / `DistanceBetweenFocalPlanes`. **Done:** `Pyramid.EDFFocalPlanes` / `EDFFocalPlaneSpacingMicrons`, wsireader#96, v0.88.0 | Phase 1.4 / Phase 3 EDF labeling |
+| G3 | NDPI focal planes flattened into levels (#12). The guard (#94) shipped in v0.88.0: such a file is refused at open | Risk R1 |
 | G4 | Z orientation: which way positive offsets point (DICOM: toward the coverslip). OME's convention isn't stated | Phase 4, so the OME-TIFF output's plane order matches the DICOM input's |
 
 ## 8. Risks

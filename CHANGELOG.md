@@ -30,6 +30,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   counts the failing planes. A multi-plane slide's text header counts the
   planes decoded, and `--json` adds `planes`.
 
+### Fixed
+
+- **DICOM output of an extended-depth-of-field image is labeled as one.**
+  The writer always wrote `ExtendedDepthOfField NO`, so a `convert`,
+  `downsample` or `crop` of a DICOM Z-stack's EDF image (pyramid 0, the
+  default) claimed a single focal plane. It now writes `YES` with Number
+  of Focal Planes and Distance Between Focal Planes, which PS3.3 C.8.12.4
+  requires then (the 3DHISTECH sample: 5 planes 1 µm apart). A source
+  that doesn't record those two still gets `NO`.
+
 ### Changed
 
 - **`hash --mode pixel` on a multi-plane slide prints a new digest.** It used

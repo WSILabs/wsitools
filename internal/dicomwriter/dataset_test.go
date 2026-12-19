@@ -408,3 +408,100 @@ func TestFormatDS(t *testing.T) {
 		}
 	}
 }
+
+// edfSource overrides a source's metadata to describe an
+// extended-depth-of-field image.
+type edfSource struct {
+	source.Source
+	md source.Metadata
+}
+
+func (s edfSource) Metadata() source.Metadata { return s.md }
+
+// TestAssembleWSMDatasetEDF: a VOLUME instance of an extended-depth-of-field
+// image says ExtendedDepthOfField YES with Number of / Distance Between Focal
+// Planes (Type 1C, PS3.3 C.8.12.4). Without those values, or for an
+// associated image, it says NO and omits them.
+func TestAssembleWSMDatasetEDF(t *testing.T) {
+	dir := os.Getenv("WSI_TOOLS_TESTDIR")
+	if dir == "" {
+		dir = "../../sample_files"
+	}
+	p := filepath.Join(dir, "dicom", "scan_621_grundium_dicom")
+	if _, err := os.Stat(p); err != nil {
+		t.Skip("no dicom fixture")
+	}
+	base, err := source.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer base.Close()
+
+	for _, c := range []struct {
+		name      string
+		edf       bool
+		planes    int
+		spacing   float64
+		imageType string
+		wantYES   bool
+	}{
+		{"EDF volume", true, 5, 1, "VOLUME", true},
+		{"not EDF", false, 0, 0, "VOLUME", false},
+		{"EDF without provenance", true, 0, 0, "VOLUME", false},
+		{"EDF label", true, 5, 1, "LABEL", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			md := base.Metadata()
+			md.ExtendedDepthOfField, md.EDFFocalPlanes, md.EDFFocalPlaneSpacingMicrons = c.edf, c.planes, c.spacing
+			src := edfSource{Source: base, md: md}
+			lvl := src.Levels()[0]
+			ds, err := assembleWSMDataset(src, UIDSet{SOP: NewUID(), Study: NewUID(), Series: NewUID(), FrameOfReference: NewUID(), DimensionOrg: NewUID()}, instanceSpec{
+				Size:                 lvl.Size(),
+				TileSize:             lvl.TileSize(),
+				NumFrames:            lvl.Grid().X * lvl.Grid().Y,
+				ImageType:            []string{"ORIGINAL", "PRIMARY", c.imageType, "NONE"},
+				SpecimenLabelInImage: "NO",
+				InstanceNumber:       1,
+				ImageDescriptor: ImageDescriptor{
+					TransferSyntax:  jpegBaselineTS,
+					Photometric:     "YBR_FULL_422",
+					SamplesPerPixel: 3,
+					Lossy:           true,
+					LossyMethod:     "ISO_10918_1",
+					LossyRatio:      10.0,
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e, err := ds.FindElementByTag(tag.ExtendedDepthOfField)
+			if err != nil {
+				t.Fatalf("ExtendedDepthOfField missing: %v", err)
+			}
+			want := "NO"
+			if c.wantYES {
+				want = "YES"
+			}
+			if v := e.Value.GetValue().([]string); len(v) != 1 || v[0] != want {
+				t.Errorf("ExtendedDepthOfField = %v, want %s", v, want)
+			}
+			n, nErr := ds.FindElementByTag(tag.NumberOfFocalPlanes)
+			d, dErr := ds.FindElementByTag(tag.DistanceBetweenFocalPlanes)
+			if !c.wantYES {
+				if nErr == nil || dErr == nil {
+					t.Error("Number of / Distance Between Focal Planes present with EDF NO (Type 1C: omit)")
+				}
+				return
+			}
+			if nErr != nil || dErr != nil {
+				t.Fatalf("Number of / Distance Between Focal Planes missing with EDF YES: %v, %v", nErr, dErr)
+			}
+			if v := n.Value.GetValue().([]int); len(v) != 1 || v[0] != c.planes {
+				t.Errorf("NumberOfFocalPlanes = %v, want %d", v, c.planes)
+			}
+			if v := d.Value.GetValue().([]float64); len(v) != 1 || v[0] != c.spacing {
+				t.Errorf("DistanceBetweenFocalPlanes = %v, want %g", v, c.spacing)
+			}
+		})
+	}
+}
