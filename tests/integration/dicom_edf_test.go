@@ -3,9 +3,11 @@
 package integration
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/wsilabs/wsireader"
@@ -15,7 +17,9 @@ import (
 // extended-depth-of-field image (pyramid 0, the default) is labeled EDF and
 // says how it was made (5 focal planes 1 µm apart), whether frames are
 // copied (convert) or re-encoded (downsample); one written from a focal
-// plane of the Z-stack (pyramid 1) is not EDF.
+// plane of the Z-stack (pyramid 1) is not EDF. validate finds nothing
+// missing from the EDF output (wsireader v0.89.0 reports an EDF instance
+// without Number of / Distance Between Focal Planes).
 func TestDICOMEDFLabel(t *testing.T) {
 	bin := buildOnce(t)
 	zstack := filepath.Join(testdir(t), "dicom", "3DHISTECH-ZSTACK-crop")
@@ -59,6 +63,21 @@ func TestDICOMEDFLabel(t *testing.T) {
 			}
 			if n := len(s.Pyramids()); n != 1 {
 				t.Errorf("%d pyramids, want 1", n)
+			}
+			vo, _ := exec.Command(bin, "validate", "--json", dst).Output()
+			var r struct {
+				Findings []struct {
+					Code    string `json:"code"`
+					Message string `json:"message"`
+				} `json:"findings"`
+			}
+			if err := json.Unmarshal(vo, &r); err != nil {
+				t.Fatalf("validate --json: %v\n%s", err, vo)
+			}
+			for _, f := range r.Findings {
+				if strings.Contains(f.Message, "Focal Planes") {
+					t.Errorf("validate: %s: %s", f.Code, f.Message)
+				}
 			}
 		})
 	}
