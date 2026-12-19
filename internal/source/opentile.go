@@ -153,6 +153,13 @@ func (s *opentileSource) Metadata() Metadata {
 	if len(md.ScannerSoftware) > 0 {
 		m.Software = md.ScannerSoftware[0]
 	}
+	if pl := planeFor(s.t, s.anyPixels); pl != nil {
+		if p := pl.Pyramid(); p != nil && p.ExtendedDepthOfField {
+			m.ExtendedDepthOfField = true
+			m.EDFFocalPlanes = p.EDFFocalPlanes
+			m.EDFFocalPlaneSpacingMicrons = p.EDFFocalPlaneSpacingMicrons
+		}
+	}
 	// Copy the reader's full property bag (aperio.*, wsi-tools.*, …) so info and
 	// other consumers can surface provenance without reaching back into opentile.
 	if len(md.Properties) > 0 {

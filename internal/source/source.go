@@ -165,6 +165,15 @@ type Metadata struct {
 	// Distinct from Raw (a small, writer-consumed bag). nil if the reader exposes
 	// none. Read-only — do not mutate.
 	Properties map[string]string
+	// ExtendedDepthOfField marks pixels the scanner combined from several
+	// focal planes (focus stacking), as the plane read belongs to an EDF
+	// pyramid. EDFFocalPlanes and EDFFocalPlaneSpacingMicrons say how: the
+	// number of planes combined and their spacing in µm, 0 when the file
+	// doesn't record them. The DICOM writer labels its output EDF from
+	// these (PS3.3 C.8.12.4).
+	ExtendedDepthOfField        bool
+	EDFFocalPlanes              int
+	EDFFocalPlaneSpacingMicrons float64
 }
 
 // AmbiguousSeriesError is returned by Open when a directory input resolves to
