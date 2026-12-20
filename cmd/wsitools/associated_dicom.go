@@ -45,7 +45,15 @@ func (a *rgbAssoc) IFDOffset() (int64, bool) { return 0, false }
 // (directory-shaped, unlike the file-based resolveAssocOutput). in may be a
 // series directory or a .dcm inside one; the derived default is
 // "<seriesdir>_edited". --in-place returns the series directory itself.
-func resolveAssocOutputDICOM(in, out string, inPlace, overwrite bool) (string, error) {
+func resolveAssocOutputDICOM(input, out string, inPlace, overwrite bool) (string, error) {
+	path, err := resolveAssocOutputDICOMPath(input, out, inPlace, overwrite)
+	if err == nil {
+		setEventOutput(path) // the done event reports the real output
+	}
+	return path, err
+}
+
+func resolveAssocOutputDICOMPath(in, out string, inPlace, overwrite bool) (string, error) {
 	seriesDir := in
 	if fi, err := os.Stat(in); err == nil && !fi.IsDir() {
 		seriesDir = filepath.Dir(in)

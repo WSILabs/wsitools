@@ -581,7 +581,7 @@ func cropToCOGWSI(p cropEmitParams) error {
 			}
 		}
 	}
-	if err := w.Close(); err != nil {
+	if err := closeCOGWSI(w); err != nil {
 		return fmt.Errorf("close writer: %w", err)
 	}
 	reportWrote(p.output, p.start)

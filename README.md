@@ -16,7 +16,9 @@ them for structural conformance.
 > [!WARNING]
 > **Pre-1.0 — expect breaking changes.** CLI flags, JSON fields, and output
 > details may change between releases without deprecation. Pin a version and
-> review [`CHANGELOG.md`](./CHANGELOG.md) before upgrading.
+> review [`CHANGELOG.md`](./CHANGELOG.md) before upgrading. The machine
+> interfaces for front ends and scripts are versioned and kept stable; see
+> [docs/machine-interface.md](docs/machine-interface.md).
 
 ## What it does
 
@@ -154,6 +156,7 @@ More examples and every flag: **[docs/commands.md](docs/commands.md)**.
 - **[Format support](docs/formats.md)** — full format × command matrix and caveats
 - **[Installation](docs/INSTALL.md)** — per-platform builds, codec selection
 - **[Memory & performance](docs/memory.md)** — footprint and the `--max-memory` limit
+- **[Driving wsitools from another program](docs/machine-interface.md)** — progress events for front ends and scripts, and their stability
 - **[OME-TIFF limitations](docs/ome-tiff-limitations.md)** — what the minimal writer carries
 - **[Roadmap](docs/roadmap.md)** — planned utilities, formats, and signed macOS builds
 - **[Changelog](CHANGELOG.md)** — release notes

@@ -173,6 +173,13 @@ func emitDICOMPyramids(pyrs []dicomwriter.Pyramid, opts dicomwriter.Options, out
 		opts.FocalPlanes, opts.FocalPlaneSpacingMicrons = pyrs[0].FocalPlanes, pyrs[0].FocalPlaneSpacingMicrons
 		return emitDICOM(pyrs[0].Src, opts, outDir, force)
 	}
+	var total int64
+	for _, p := range pyrs {
+		total += dicomwriter.FrameCount(p.Src, 0, len(p.Src.Levels())-1, len(p.FocalPlanes))
+	}
+	bar := newTileProgress("writing", total)
+	defer bar.Wait()
+	opts.OnFrame = bar.Increment
 	return emitDICOMDir(outDir, force, func(newWriter func(string) (io.WriteCloser, error)) error {
 		if err := dicomwriter.WriteSeries(pyrs, opts, newWriter); err != nil {
 			return fmt.Errorf("write DICOM series: %w", err)
@@ -244,6 +251,9 @@ func writeDICOMSingle(src source.Source, opts dicomwriter.Options, start time.Ti
 	if err != nil {
 		return fmt.Errorf("create %s: %w", cvOutput, err)
 	}
+	bar := newTileProgress("writing", dicomwriter.FrameCount(src, cvDICOMLevel, cvDICOMLevel, len(opts.FocalPlanes)))
+	defer bar.Wait()
+	opts.OnFrame = bar.Increment
 	if err := dicomwriter.WriteVolumeInstance(f, src, cvDICOMLevel, opts); err != nil {
 		f.Close()
 		_ = os.Remove(cvOutput)
@@ -278,6 +288,9 @@ func dicomTileOrder(name string) tileorder.OrderStrategy {
 // pyramid. Shared by writeDICOMPyramid (convert --to dicom) and the
 // downsample/crop DICOM emitters.
 func emitDICOM(src source.Source, opts dicomwriter.Options, outDir string, force bool) error {
+	bar := newTileProgress("writing", dicomwriter.FrameCount(src, 0, len(src.Levels())-1, len(opts.FocalPlanes)))
+	defer bar.Wait()
+	opts.OnFrame = bar.Increment
 	return emitDICOMDir(outDir, force, func(newWriter func(string) (io.WriteCloser, error)) error {
 		if err := dicomwriter.WritePyramid(src, opts, newWriter); err != nil {
 			return fmt.Errorf("write DICOM pyramid: %w", err)

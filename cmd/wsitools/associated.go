@@ -93,6 +93,14 @@ func gateFormat(src source.Source) error {
 //   - out!="": use it; error if exists and !overwrite.
 //   - error if inPlace && out!="" ; error if resolved == input (unless inPlace).
 func resolveAssocOutput(input, out string, inPlace, overwrite bool) (string, error) {
+	path, err := resolveAssocOutputPath(input, out, inPlace, overwrite)
+	if err == nil {
+		setEventOutput(path) // the done event reports the real output
+	}
+	return path, err
+}
+
+func resolveAssocOutputPath(input, out string, inPlace, overwrite bool) (string, error) {
 	if inPlace && out != "" {
 		return "", fmt.Errorf("--in-place and -o/--output are mutually exclusive")
 	}

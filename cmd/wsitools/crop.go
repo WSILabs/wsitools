@@ -299,6 +299,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 			return fmt.Errorf("cropped L0 raster size overflows int64")
 		}
 		outL0 = make([]byte, rasterBytes)
+		startPhase("decoding") // the full-resolution crop, for the smaller levels
 		if err := downscale.MaterializeCroppedL0(ctx, srcL0, outL0, ex, ey, ew, eh); err != nil {
 			return fmt.Errorf("materialize cropped L0: %w", err)
 		}
