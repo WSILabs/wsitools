@@ -39,6 +39,10 @@ var DefaultSelection = PlaneSelection{Pyramid: 0, Z: NominalZ}
 // IsDefault reports whether sel is the slide's default plane.
 func (sel PlaneSelection) IsDefault() bool { return sel == DefaultSelection }
 
+// IsMulti reports whether sel chooses several planes (--pyramid all or
+// --z all), which only the DICOM writer stores.
+func (sel PlaneSelection) IsMulti() bool { return sel.Pyramid == AllPyramids || sel.Z == AllZ }
+
 var selection atomic.Pointer[PlaneSelection]
 
 // SelectPlane sets the plane the write commands read, for the rest of the
@@ -119,21 +123,65 @@ func PlaneView(src Source, sel PlaneSelection) (Source, error) {
 	return &opentileSource{t: s.t, path: s.path, desc: s.desc, plane: pl, anyPixels: s.anyPixels, view: true}, nil
 }
 
-// FocalPlaneViews opens every focal plane of pyramid on src's slide
-// (PlaneView), from the glass toward the coverslip, and returns them with
-// the distance between adjacent planes in µm. The planes must be evenly
-// spaced: DICOM records a single spacing (Spacing Between Slices). A
-// pyramid of one plane gives that plane and spacing 0.
-func FocalPlaneViews(src Source, pyramid int) ([]Source, float64, error) {
-	s, ok := src.(*opentileSource)
-	if !ok {
-		return nil, 0, fmt.Errorf("source: %T has no planes to choose from", src)
+// PlaneGroup is one pyramid's planes for a writer to store: a single
+// plane, or every focal plane (a Z-stack) from the glass toward the
+// coverslip, SpacingMicrons apart. Nominal indexes the plane that stands
+// for the pyramid (its levels and metadata).
+type PlaneGroup struct {
+	Pyramid        *wsireader.Pyramid
+	Planes         []*wsireader.Plane
+	SpacingMicrons float64
+	Nominal        int
+}
+
+// WriteGroups resolves sel to the pyramids and planes a writer stores:
+// one group of one plane for a single plane, one group of every focal
+// plane for --z all, and a group per pyramid for --pyramid all. Only the
+// DICOM writer stores several planes, so the several-plane cases are
+// checked against what DICOM can hold: evenly spaced focal planes (one
+// Spacing Between Slices), and at most two pyramids in a series, an
+// extended-depth-of-field image and another of the same size, the only
+// pairing a reader can split back apart.
+func WriteGroups(s *wsireader.Slide, sel PlaneSelection) ([]PlaneGroup, error) {
+	if !sel.IsMulti() {
+		pl, err := ResolvePlane(s, sel)
+		if err != nil {
+			return nil, err
+		}
+		return []PlaneGroup{{Pyramid: pl.Pyramid(), Planes: []*wsireader.Plane{pl}}}, nil
 	}
-	pyrs := s.t.Pyramids()
-	if pyramid < 0 || pyramid >= len(pyrs) {
-		return nil, 0, fmt.Errorf("--pyramid %d: the slide has %s", pyramid, countRange(len(pyrs), "pyramid"))
+	pyrs := s.Pyramids()
+	if sel.Pyramid != AllPyramids {
+		if sel.Pyramid < 0 || sel.Pyramid >= len(pyrs) {
+			return nil, fmt.Errorf("--pyramid %d: the slide has %s", sel.Pyramid, countRange(len(pyrs), "pyramid"))
+		}
+		g, err := focalPlaneGroup(s, pyrs[sel.Pyramid])
+		if err != nil {
+			return nil, err
+		}
+		return []PlaneGroup{g}, nil
 	}
-	fps := pyrs[pyramid].FocalPlanes
+	if len(pyrs) > 2 {
+		return nil, fmt.Errorf("--pyramid all: the slide has %d pyramids; a DICOM series holds at most two (an extended-depth-of-field image and a Z-stack), so write them one --pyramid at a time", len(pyrs))
+	}
+	if len(pyrs) == 2 && (pyrs[0].ExtendedDepthOfField == pyrs[1].ExtendedDepthOfField || pyrs[0].Size() != pyrs[1].Size()) {
+		return nil, fmt.Errorf("--pyramid all: a DICOM series holds two pyramids only as an extended-depth-of-field image and a Z-stack of the same size; write them one --pyramid at a time")
+	}
+	var out []PlaneGroup
+	for _, p := range pyrs {
+		g, err := focalPlaneGroup(s, p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+// focalPlaneGroup is every focal plane of p (channel 0), which must be
+// evenly spaced.
+func focalPlaneGroup(s *wsireader.Slide, p *wsireader.Pyramid) (PlaneGroup, error) {
+	fps := p.FocalPlanes
 	var spacing float64
 	for z := 1; z < len(fps); z++ {
 		d := fps[z].OffsetMicrons - fps[z-1].OffsetMicrons
@@ -141,19 +189,52 @@ func FocalPlaneViews(src Source, pyramid int) ([]Source, float64, error) {
 			spacing = d
 		}
 		if !(d > 0) || math.Abs(d-spacing) > 1e-6 {
-			return nil, 0, fmt.Errorf("pyramid %d: focal planes aren't evenly spaced from the glass up (%g µm then %g µm between planes %d and %d); a DICOM Z-stack records one spacing",
-				pyramid, spacing, d, z-1, z)
+			return PlaneGroup{}, fmt.Errorf("pyramid %d: focal planes aren't evenly spaced from the glass up (%g µm then %g µm between planes %d and %d); a DICOM Z-stack records one spacing",
+				p.Index, spacing, d, z-1, z)
 		}
 	}
-	views := make([]Source, 0, len(fps))
+	g := PlaneGroup{Pyramid: p, SpacingMicrons: spacing, Nominal: p.NominalFocalPlane}
 	for z := range fps {
-		v, err := PlaneView(src, PlaneSelection{Pyramid: pyramid, Z: z})
+		pl, err := p.Plane(0, z)
 		if err != nil {
-			return nil, 0, err
+			return PlaneGroup{}, fmt.Errorf("pyramid %d, focal plane %d: %w", p.Index, z, err)
+		}
+		if err := checkPlaneBrightfield(s, pl); err != nil {
+			return PlaneGroup{}, fmt.Errorf("pyramid %d: %w", p.Index, err)
+		}
+		g.Planes = append(g.Planes, pl)
+	}
+	return g, nil
+}
+
+// GroupViews opens a Source on src's slide for each plane of g
+// (PlaneView), in g's order.
+func GroupViews(src Source, g PlaneGroup) ([]Source, error) {
+	views := make([]Source, 0, len(g.Planes))
+	for _, pl := range g.Planes {
+		v, err := PlaneView(src, PlaneSelection{Pyramid: g.Pyramid.Index, Z: pl.Z})
+		if err != nil {
+			return nil, err
 		}
 		views = append(views, v)
 	}
-	return views, spacing, nil
+	return views, nil
+}
+
+// FocalPlaneViews opens every focal plane of pyramid on src's slide
+// (PlaneView), from the glass toward the coverslip, and returns them with
+// the distance between adjacent planes in µm (WriteGroups with --z all).
+func FocalPlaneViews(src Source, pyramid int) ([]Source, float64, error) {
+	s, ok := src.(*opentileSource)
+	if !ok {
+		return nil, 0, fmt.Errorf("source: %T has no planes to choose from", src)
+	}
+	gs, err := WriteGroups(s.t, PlaneSelection{Pyramid: pyramid, Z: AllZ})
+	if err != nil {
+		return nil, 0, err
+	}
+	views, err := GroupViews(src, gs[0])
+	return views, gs[0].SpacingMicrons, err
 }
 
 // PlaneInfo is one plane of a PlaneSet: its selection (Z resolved, never

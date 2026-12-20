@@ -15,7 +15,10 @@ import (
 
 // Spec configures one streaming retile pass.
 type Spec struct {
-	Slide     *wsireader.Slide
+	Slide *wsireader.Slide
+	// Plane is the plane of Slide to read; nil reads the write commands'
+	// selected plane (source.WritePlane).
+	Plane     *wsireader.Plane
 	SrcRegion wsireader.Region // L0-coord source rect (full slide, or a crop)
 	OutL0     wsireader.Size   // output L0 dims (= Levels[0] dims)
 	Levels    []LevelSpec      // output pyramid, finest first (Levels[0] = OutL0 resolution)
@@ -93,7 +96,11 @@ func Run(ctx context.Context, spec Spec) error {
 		wsireader.WithStripKernel(spec.Kernel),
 		wsireader.WithStripWorkers(workers),
 	}
-	it := source.WritePlane(spec.Slide).ScaledStrips(spec.SrcRegion, spec.OutL0, spec.Levels[0].TileH, stripOpts...)
+	plane := spec.Plane
+	if plane == nil {
+		plane = source.WritePlane(spec.Slide)
+	}
+	it := plane.ScaledStrips(spec.SrcRegion, spec.OutL0, spec.Levels[0].TileH, stripOpts...)
 	defer it.Close()
 
 	var srcErr error

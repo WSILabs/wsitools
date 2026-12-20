@@ -80,11 +80,10 @@ func TestPyramidAllRefused(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"convert", "--to", "tiff", "--pyramid", "all"}, "only --to dicom"},
+		{[]string{"convert", "--to", "tiff", "--pyramid", "all"}, "only DICOM output"},
 		{[]string{"convert", "--to", "dicom", "--pyramid", "all", "--z", "2"}, "drop --z 2"},
 		{[]string{"convert", "--to", "dicom", "--pyramid", "all", "--level", "0"}, "drop --level"},
-		{[]string{"convert", "--to", "dicom", "--pyramid", "all", "--codec", "jpeg"}, "--codec"},
-		{[]string{"downsample", "--factor", "2", "--pyramid", "all"}, "downsample reads one pyramid"},
+		{[]string{"crop", "--rect", "0,0,1024,1024", "--lossless", "--pyramid", "all"}, "--lossless"},
 	}
 	leica := filepath.Join(testdir(t), "ome-tiff", "Leica-2.ome.tiff")
 	if _, err := os.Stat(leica); err == nil {

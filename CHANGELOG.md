@@ -6,22 +6,24 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Added
 
-- **`convert --to dicom --z all` writes a DICOM Z-stack.** Every focal
-  plane of the chosen pyramid goes into one output: each level is one
-  instance holding every plane's frames, copied verbatim, plane after
-  plane from the glass toward the coverslip (TILED_FULL, PS3.3
-  C.7.6.17.3). It records Total Pixel Matrix Focal Planes, Spacing Between
-  Slices and Imaged Volume Depth. On the 3DHISTECH Z-stack
-  (`--pyramid 1 --z all`), every plane of the output equals the source's.
-  The frames are copied, not re-encoded, so `--z all` doesn't combine with
-  a codec, resize, crop or non-row-major tile order, and the planes must be
-  evenly spaced. Other targets and commands refuse it.
-- **`convert --to dicom --pyramid all` copies a whole DICOM Z-stack**: the
+- **`--z all` writes a DICOM Z-stack.** Every focal plane of the chosen
+  pyramid goes into one output: each level is one instance holding every
+  plane's frames, plane after plane from the glass toward the coverslip
+  (TILED_FULL, PS3.3 C.7.6.17.3). It records Total Pixel Matrix Focal
+  Planes, Spacing Between Slices and Imaged Volume Depth. It works wherever
+  the output is DICOM: `convert --to dicom` copies the frames verbatim (on
+  the 3DHISTECH Z-stack, every plane of the output equals the source's) or
+  re-encodes them (`--codec`, `--tile-size`); `--factor`, `downsample` and
+  a lossy `crop` reduce or crop every plane alike. The planes must be
+  evenly spaced; `--lossless` crops, a non-row-major tile order, other
+  targets and `region` refuse it.
+- **`--pyramid all` writes a whole DICOM Z-stack**: the
   extended-depth-of-field image and the Z-stack together, in one series,
-  each pyramid with its own Pyramid UID, every focal plane included. The
-  3DHISTECH Z-stack's copy hashes the same as the source over every plane.
-  A slide whose pyramids a DICOM series can't hold (more than two, or two
-  that aren't an EDF image and a same-size Z-stack) is refused.
+  each pyramid with its own Pyramid UID, every focal plane included, by
+  `convert --to dicom` (a copy hashes the same as the source over every
+  plane), `downsample` or `crop`, like `--z all`. A slide whose pyramids a
+  DICOM series can't hold (more than two, or two that aren't an EDF image
+  and a same-size Z-stack) is refused.
 
 ## [0.37.0] - 2026-12-19
 

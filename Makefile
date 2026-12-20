@@ -176,6 +176,11 @@ dicom-validate: build
 			echo "=== dciodvfy (EDF + Z-stack series) $$L ==="; \
 			"$(DCIODVFY)" "$$L" || RC=$$?; \
 		done; \
+		./bin/wsitools downsample --factor 2 --pyramid all -f -o "$$DIR6/half" "$$ZS"; \
+		for L in "$$DIR6"/half/pyramid-*.dcm; do \
+			echo "=== dciodvfy (EDF + Z-stack series, downsampled) $$L ==="; \
+			"$(DCIODVFY)" "$$L" || RC=$$?; \
+		done; \
 		rm -rf "$$DIR6"; \
 	else echo "missing $$ZS; skipping Z-stack"; fi; \
 	exit $$RC

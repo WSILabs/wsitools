@@ -92,7 +92,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	// --codec jpeg: 1:1 re-encode to JPEG-baseline preserving source tiling.
 	// Absent --codec: verbatim frame-copy (a source whose tiles are not a DICOM
 	// transfer syntax is rejected by the writer — no silent codec assumptions).
-	emit := src
+	transform := func(s source.Source) source.Source { return s }
 	if cvCodec == "jpeg" {
 		quality, qerr := dicomReencodeQuality()
 		if qerr != nil {
@@ -105,28 +105,32 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		slog.Warn("re-encoding pyramid to JPEG-baseline (lossy) for --to dicom --codec jpeg",
 			"quality", quality)
 		// Honor the source's JPEG chroma subsampling (no-op for a non-JPEG source).
-		emit = derivedsource.TranscodeToJPEG(src, quality, workers, sourceJPEGSubsampling(slide))
+		sub := sourceJPEGSubsampling(slide)
+		transform = func(s source.Source) source.Source {
+			return derivedsource.TranscodeToJPEG(s, quality, workers, sub)
+		}
 	}
 
 	opts := dicomwriter.Options{Identity: dicomIdentity(src.Metadata(), input), TileOrder: dicomTileOrder(cvTileOrder)}
-	if cvPyramid == source.AllPyramids {
-		// --pyramid all: every pyramid, each with every focal plane, in one
-		// series.
-		pyrs, err := dicomSeriesPyramids(src, slide)
+	if sel := source.Selection(); sel.IsMulti() {
+		// --z all / --pyramid all: every plane chosen, each re-encoded
+		// alike, as a Z-stack or a series of pyramids.
+		pyrs, err := dicomPyramids(src, slide, sel, transform)
 		if err != nil {
 			return err
+		}
+		if len(pyrs) == 1 && cmd.Flags().Changed("level") {
+			opts.FocalPlanes, opts.FocalPlaneSpacingMicrons = pyrs[0].FocalPlanes, pyrs[0].FocalPlaneSpacingMicrons
+			return writeDICOMSingle(pyrs[0].Src, opts, start)
 		}
 		opts.Associated = !cvNoAssociated
-		return writeDICOMSeries(pyrs, opts, start)
-	}
-	if cvZ == source.AllZ {
-		// --z all: every focal plane of the pyramid, as one Z-stack.
-		planes, spacing, err := source.FocalPlaneViews(src, cvPyramid)
-		if err != nil {
+		if err := emitDICOMPyramids(pyrs, opts, cvOutput, cvForce); err != nil {
 			return err
 		}
-		opts.FocalPlanes, opts.FocalPlaneSpacingMicrons = planes, spacing
+		reportDICOMDir(start)
+		return nil
 	}
+	emit := transform(src)
 	if cmd.Flags().Changed("level") {
 		return writeDICOMSingle(emit, opts, start)
 	}
@@ -134,85 +138,87 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	return writeDICOMPyramid(emit, opts, start)
 }
 
-// checkAllZ refuses --z all and --pyramid all where convert can't write
-// them: any target but DICOM, and, for DICOM, any route but a verbatim
-// frame copy (a re-encode, a resize or crop, a tile order other than
-// row-major, which TILED_SPARSE would need). --pyramid all writes every
-// focal plane, so it takes no --z but all, and no --level.
-func checkAllZ(cmd *cobra.Command) error {
-	flag := ""
-	switch {
-	case cvPyramid == source.AllPyramids:
-		flag = "--pyramid all"
-		if cmd.Flags().Changed("z") && cvZ != source.AllZ {
-			return fmt.Errorf("--pyramid all writes every focal plane of every pyramid; drop --z %d", cvZ)
-		}
-		if cmd.Flags().Changed("level") {
-			return fmt.Errorf("--pyramid all writes every pyramid's full pyramid; drop --level")
-		}
-	case cvZ == source.AllZ:
-		flag = "--z all"
-	default:
-		return nil
-	}
-	if cvTo != "dicom" {
-		return fmt.Errorf("%s: only --to dicom writes several planes; --to %s holds one", flag, cvTo)
-	}
-	for _, f := range []string{"codec", "quality", "tile-size", "factor", "target-mag", "lossless"} {
-		if cmd.Flags().Changed(f) {
-			return fmt.Errorf("%s copies every plane's frames verbatim; it can't be combined with --%s yet", flag, f)
-		}
-	}
-	if rectFlagsSet(cmd) {
-		return fmt.Errorf("%s copies every plane's frames verbatim; it can't be combined with --rect yet", flag)
-	}
-	if o := dicomTileOrder(cvTileOrder); o != nil && o != tileorder.RowMajor {
-		return fmt.Errorf("%s: a DICOM Z-stack is TILED_FULL, whose frames are row-major; drop --tile-order %s", flag, cvTileOrder)
-	}
-	return nil
-}
-
-// dicomSeriesPyramids opens every pyramid of slide, each with every focal
-// plane, for --pyramid all. A DICOM series holds at most two pyramids, an
-// extended-depth-of-field image and one other of the same size (the way
-// 3DHISTECH stores a Z-stack, and the way readers tell them apart), so a
-// slide with more, or two that a reader couldn't separate, is refused.
-func dicomSeriesPyramids(src source.Source, slide *wsireader.Slide) ([]dicomwriter.Pyramid, error) {
-	ps := slide.Pyramids()
-	if len(ps) > 2 {
-		return nil, fmt.Errorf("--pyramid all: the slide has %d pyramids; a DICOM series holds at most two (an extended-depth-of-field image and a Z-stack), so write them one --pyramid at a time", len(ps))
-	}
-	if len(ps) == 2 {
-		if ps[0].ExtendedDepthOfField == ps[1].ExtendedDepthOfField || ps[0].Size() != ps[1].Size() {
-			return nil, fmt.Errorf("--pyramid all: a DICOM series holds two pyramids only as an extended-depth-of-field image and a Z-stack of the same size; write them one --pyramid at a time")
-		}
+// dicomPyramids opens the planes sel chooses (source.WriteGroups) on src's
+// slide, each through transform (identity, or a re-encode), as the
+// pyramids to write.
+func dicomPyramids(src source.Source, slide *wsireader.Slide, sel source.PlaneSelection, transform func(source.Source) source.Source) ([]dicomwriter.Pyramid, error) {
+	groups, err := source.WriteGroups(slide, sel)
+	if err != nil {
+		return nil, err
 	}
 	var out []dicomwriter.Pyramid
-	for _, p := range ps {
-		planes, spacing, err := source.FocalPlaneViews(src, p.Index)
+	for _, g := range groups {
+		views, err := source.GroupViews(src, g)
 		if err != nil {
 			return nil, err
 		}
-		pyr := dicomwriter.Pyramid{Src: planes[p.NominalFocalPlane]}
-		if len(planes) > 1 {
-			pyr.FocalPlanes, pyr.FocalPlaneSpacingMicrons = planes, spacing
+		for i := range views {
+			views[i] = transform(views[i])
+		}
+		pyr := dicomwriter.Pyramid{Src: views[g.Nominal]}
+		if len(views) > 1 {
+			pyr.FocalPlanes, pyr.FocalPlaneSpacingMicrons = views, g.SpacingMicrons
 		}
 		out = append(out, pyr)
 	}
 	return out, nil
 }
 
-// writeDICOMSeries writes pyrs into cvOutput (a directory) as one series.
-func writeDICOMSeries(pyrs []dicomwriter.Pyramid, opts dicomwriter.Options, start time.Time) error {
-	if err := emitDICOMDir(cvOutput, cvForce, func(newWriter func(string) (io.WriteCloser, error)) error {
+// emitDICOMPyramids writes pyrs into outDir: one pyramid (a Z-stack when it
+// has several planes) as emitDICOM does, or several as one series
+// (dicomwriter.WriteSeries).
+func emitDICOMPyramids(pyrs []dicomwriter.Pyramid, opts dicomwriter.Options, outDir string, force bool) error {
+	if len(pyrs) == 1 {
+		opts.FocalPlanes, opts.FocalPlaneSpacingMicrons = pyrs[0].FocalPlanes, pyrs[0].FocalPlaneSpacingMicrons
+		return emitDICOM(pyrs[0].Src, opts, outDir, force)
+	}
+	return emitDICOMDir(outDir, force, func(newWriter func(string) (io.WriteCloser, error)) error {
 		if err := dicomwriter.WriteSeries(pyrs, opts, newWriter); err != nil {
 			return fmt.Errorf("write DICOM series: %w", err)
 		}
 		return nil
-	}); err != nil {
-		return err
+	})
+}
+
+// checkAllZ refuses --z all and --pyramid all where convert can't write
+// them (checkMultiPlane). --pyramid all writes every focal plane of every
+// pyramid, so it takes no --z but all, and no --level.
+func checkAllZ(cmd *cobra.Command) error {
+	if cvPyramid == source.AllPyramids {
+		if cmd.Flags().Changed("z") && cvZ != source.AllZ {
+			return fmt.Errorf("--pyramid all writes every focal plane of every pyramid; drop --z %d", cvZ)
+		}
+		if cmd.Flags().Changed("level") {
+			return fmt.Errorf("--pyramid all writes every pyramid's full pyramid; drop --level")
+		}
 	}
-	reportDICOMDir(start)
+	return checkMultiPlane(cvTo, cvLossless, cvTileOrder)
+}
+
+// checkMultiPlane refuses --z all and --pyramid all (the selection in
+// force, source.Selection) where they can't be written: any target but
+// DICOM, a lossless crop (whose verbatim L0 and decoded raster serve one
+// plane), and a tile order other than row-major (a DICOM Z-stack is
+// TILED_FULL). convert, downsample and crop all check it once they know
+// their target.
+func checkMultiPlane(target string, lossless bool, tileOrderName string) error {
+	sel := source.Selection()
+	if !sel.IsMulti() {
+		return nil
+	}
+	flag := "--z all"
+	if sel.Pyramid == source.AllPyramids {
+		flag = "--pyramid all"
+	}
+	if target != "dicom" {
+		return fmt.Errorf("%s: only DICOM output holds several planes; %s holds one", flag, target)
+	}
+	if lossless {
+		return fmt.Errorf("%s can't be combined with --lossless yet", flag)
+	}
+	if o := dicomTileOrder(tileOrderName); o != nil && o != tileorder.RowMajor {
+		return fmt.Errorf("%s: a DICOM Z-stack is TILED_FULL, whose frames are row-major; drop --tile-order %s", flag, tileOrderName)
+	}
 	return nil
 }
 

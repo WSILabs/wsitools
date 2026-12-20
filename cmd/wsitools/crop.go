@@ -63,9 +63,6 @@ effective snapped rect when the input is not already tile-aligned.`,
 			return err
 		}
 		workers := cropWorkers
-		if err := refuseAll("crop", cropPyramid, cropZ); err != nil {
-			return err
-		}
 		if err := selectPlane(args[0], cropPyramid, cropZ); err != nil {
 			return err
 		}
@@ -194,6 +191,9 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		target = srcTarget
 	}
 	if err := checkTileOrderForTarget(target, tileOrderName); err != nil {
+		return err
+	}
+	if err := checkMultiPlane(target, lossless, tileOrderName); err != nil {
 		return err
 	}
 
