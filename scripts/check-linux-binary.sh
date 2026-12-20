@@ -2,7 +2,8 @@
 # check-linux-binary.sh BINARY
 #
 # Fails unless a Linux wsitools binary can run on the oldest supported
-# distribution (wsitools#123): it may need only glibc, libstdc++ and libgcc
+# distribution (wsitools#123): it may need only glibc (libc, libm, libresolv,
+# …), libstdc++ and libgcc
 # from the system, at most glibc GLIBC_FLOOR (default 2.28, as manylinux_2_28)
 # and libstdc++ GLIBCXX_FLOOR (default 3.4.25, gcc 8's, as AlmaLinux 8).
 set -euo pipefail
@@ -26,7 +27,7 @@ needed=$(objdump -p "$bin" | awk '/NEEDED/{print $2}')
 echo "NEEDED: $(echo $needed)"
 for lib in $needed; do
   case "$lib" in
-    libc.so.6|libm.so.6|libpthread.so.0|libdl.so.2|librt.so.1|libstdc++.so.6|libgcc_s.so.1|ld-linux-*.so.*) ;;
+    libc.so.6|libm.so.6|libpthread.so.0|libdl.so.2|librt.so.1|libresolv.so.2|libstdc++.so.6|libgcc_s.so.1|ld-linux-*.so.*) ;;
     *) echo "unexpected shared library: $lib"; rc=1 ;;
   esac
 done
