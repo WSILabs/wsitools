@@ -61,7 +61,8 @@ Full per-command reference: **[docs/commands.md](docs/commands.md)**.
 ## Supported formats
 
 **Reads:** Aperio SVS · Hamamatsu NDPI · Philips-TIFF · OME-TIFF · DICOM-WSI ·
-Ventana/Roche BIF · Iris IFE · Leica SCN · generic tiled TIFF · COG-WSI
+Ventana/Roche BIF · Iris IFE · Leica SCN · Akoya QPTIFF (brightfield) · generic
+tiled TIFF · COG-WSI
 
 **Writes:** SVS · generic TIFF · OME-TIFF · COG-WSI · DICOM-WSI · DeepZoom (DZI) ·
 SZI · BIF · IFE
@@ -75,6 +76,7 @@ SZI · BIF · IFE
 | generic-TIFF  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | NDPI          | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | Leica SCN     | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
+| QPTIFF        | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | — | — | — |
 | COG-WSI       | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | IFE           | ✓ | ✓ | — | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | DICOM-WSI     | ✓ | ✓ | — | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ (surgical) |
@@ -83,7 +85,7 @@ SZI · BIF · IFE
 rather than bit-exact tile-copied. **DICOM-WSI edit** is surgical (target
 `<type>.dcm` only; output is a directory). **IFE edit** rebuilds through the IFE
 writer (pyramid tiles verbatim). **OME-TIFF edit** is lossy (minimal OME-XML
-regenerated). NDPI, Philips-TIFF, Leica SCN, and BIF are not editable. Also:
+regenerated). NDPI, Philips-TIFF, Leica SCN, QPTIFF, and BIF are not editable. Also:
 `label rotate {90,180,270}` for orientation correction (label-only; all six
 editable formats). DICOM-WSI writing is experimental. Full matrix (including
 OME-OneFrame), convert targets, and per-format caveats:

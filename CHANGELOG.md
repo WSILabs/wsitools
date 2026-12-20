@@ -4,6 +4,34 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **Akoya QPTIFF sources** (wsireader v0.90.0). A brightfield Vectra scan
+  reads with `info`, `region`, `dump-ifds`, `extract`, `hash` and
+  `validate`, and converts to every target, copying its tiled levels
+  verbatim (SVS, COG-WSI and DICOM output keep the pixel hash). It has no
+  writer, so `downsample`, `crop` and the associated-image edits point to
+  `convert`, as for NDPI. A multiplex fluorescence scan is refused by the
+  writers, like other fluorescence slides.
+
+### Changed
+
+- **wsireader v0.89.0 → v0.90.1.** Reading a damaged or crafted file no
+  longer allocates what its sizes claim: strip-stored associated images
+  decode only as far as their rows, and tile, strip and tag sizes are
+  checked against the file before they are allocated. Output on valid
+  files is unchanged.
+
+### Fixed
+
+- **`region --max-size` on a fluorescence slide** crashed (an index out of
+  range) reading the gray channel plane as RGBA. It now previews the
+  selected channel in gray, as `region --level` does; a 16-bit channel is
+  an error.
+- **`convert --to ife` on a fluorescence slide** crashed the same way: it
+  skipped the brightfield check every other target makes. It now refuses
+  the slide with the same error.
+
 ## [0.39.0] - 2026-12-19
 
 ### Added

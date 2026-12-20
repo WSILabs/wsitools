@@ -134,6 +134,11 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 		return 0, false, fmt.Errorf("open source: %w", err)
 	}
 	defer slide.Close()
+	// convert --to ife branches off before runConvert's own check, so refuse
+	// a fluorescence slide here as every other target does.
+	if err := source.CheckBrightfield(slide); err != nil {
+		return 0, false, fmt.Errorf("open source: %w", err)
+	}
 
 	// internal/source view over the same opentile slide — supplies associated
 	// images, ICC, and Raw metadata for the METADATA sub-blocks (engine reads

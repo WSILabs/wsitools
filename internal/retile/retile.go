@@ -2,6 +2,7 @@ package retile
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"runtime"
 	"sync"
@@ -127,7 +128,13 @@ func Run(ctx context.Context, spec Spec) error {
 			cancel()
 			break
 		}
-		top.feed(decoderImageToRGB(img))
+		rgb, err := decoderImageToRGB(img)
+		if err != nil {
+			srcErr = err
+			cancel()
+			break
+		}
+		top.feed(rgb)
 	}
 	if srcErr == nil {
 		top.flush()
@@ -154,20 +161,40 @@ func Run(ctx context.Context, spec Spec) error {
 }
 
 // decoderImageToRGB returns an *RGBImage view (zero-copy when src is already
-// RGB) or an alpha-stripped copy. Safe to alias src.Pix: ScaledStrips allocates
-// a fresh *decoder.Image per Next() and top.feed processes it synchronously
-// before the next Next().
-func decoderImageToRGB(img *decoder.Image) *RGBImage {
+// RGB) or a converted copy (alpha stripped, gray replicated). Safe to alias
+// src.Pix: ScaledStrips allocates a fresh *decoder.Image per Next() and
+// top.feed processes it synchronously before the next Next(). A format
+// decoder.ConvertInto can't turn into RGB8 is an error.
+func decoderImageToRGB(img *decoder.Image) (*RGBImage, error) {
 	if img.Format == decoder.RGB8 {
-		return &RGBImage{Pix: img.Pix, Stride: img.Stride, W: img.Width, H: img.Height}
+		return &RGBImage{Pix: img.Pix, Stride: img.Stride, W: img.Width, H: img.Height}, nil
 	}
 	dst := newPooledRGB(img.Width, img.Height)
-	for y := 0; y < img.Height; y++ {
-		for x := 0; x < img.Width; x++ {
-			si := y*img.Stride + x*4
-			di := y*dst.Stride + x*3
-			dst.Pix[di+0], dst.Pix[di+1], dst.Pix[di+2] = img.Pix[si+0], img.Pix[si+1], img.Pix[si+2]
+	view := &decoder.Image{Width: img.Width, Height: img.Height, Stride: dst.Stride, Format: decoder.RGB8, Pix: dst.Pix}
+	if err := ConvertToRGB8(img, view); err != nil {
+		return nil, err
+	}
+	return dst, nil
+}
+
+// ConvertToRGB8 copies src into dst, an RGB8 image of the same size: RGBA8
+// loses its alpha, and the rest goes through decoder.ConvertInto (Gray8 is
+// replicated; Gray16 and RGB16 are refused with an error wrapping
+// decoder.ErrUnsupportedPixelFormat). ConvertInto only widens, so the alpha
+// strip is done here.
+func ConvertToRGB8(src, dst *decoder.Image) error {
+	if src.Format != decoder.RGBA8 {
+		return decoder.ConvertInto(src, dst)
+	}
+	if src.Width != dst.Width || src.Height != dst.Height || dst.Format != decoder.RGB8 {
+		return fmt.Errorf("retile: ConvertToRGB8: %dx%d RGBA8 into %dx%d %v", src.Width, src.Height, dst.Width, dst.Height, dst.Format)
+	}
+	for y := 0; y < src.Height; y++ {
+		s := src.Pix[y*src.Stride : y*src.Stride+src.Width*4]
+		d := dst.Pix[y*dst.Stride : y*dst.Stride+src.Width*3]
+		for x := 0; x < src.Width; x++ {
+			d[x*3], d[x*3+1], d[x*3+2] = s[x*4], s[x*4+1], s[x*4+2]
 		}
 	}
-	return dst
+	return nil
 }
