@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -272,6 +274,9 @@ func tileSpeedETADecorators() []decor.Decorator {
 // single goroutine (the retile engine's sink drain, or a single-threaded
 // writer loop); the event path is safe from any goroutine.
 func (b *progressBar) Increment() {
+	if testTileDelay > 0 {
+		time.Sleep(testTileDelay)
+	}
 	if b.bar != nil {
 		b.bar.Increment()
 	}
@@ -290,6 +295,25 @@ func (b *progressBar) Increment() {
 	}
 }
 
+// testTileDelay slows every tile by WSITOOLS_TEST_TILE_DELAY_MS, so tests
+// can interrupt a run part-way through. Never set outside tests.
+var testTileDelay = func() time.Duration {
+	ms, _ := strconv.Atoi(os.Getenv("WSITOOLS_TEST_TILE_DELAY_MS"))
+	return time.Duration(ms) * time.Millisecond
+}()
+
+// runCtx is the running command's context (cancelled by a signal or
+// --cancel-on-stdin); set in the root PersistentPreRunE.
+var runCtx = context.Background()
+
+// Tick advances the bar by one tile and returns the run's cancellation, if
+// any, so a tile-copy loop that has no context of its own stops at the next
+// tile.
+func (b *progressBar) Tick() error {
+	b.Increment()
+	return runCtx.Err()
+}
+
 // Wait flushes and removes the bar. Always call once the writes are done.
 func (b *progressBar) Wait() {
 	if b.p != nil {
@@ -301,6 +325,7 @@ func (b *progressBar) Wait() {
 var (
 	eventStarted bool
 	eventStart   time.Time
+	eventInput   string
 	eventOutput  string
 )
 
@@ -313,6 +338,7 @@ func beginEvents(cmd *cobra.Command, args []string) {
 	if len(args) > 0 {
 		input = args[0]
 	}
+	eventInput = input
 	eventOutput = ""
 	if f := cmd.Flags().Lookup("output"); f != nil {
 		eventOutput = f.Value.String()

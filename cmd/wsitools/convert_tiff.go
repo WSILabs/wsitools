@@ -98,7 +98,7 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 	}
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return fmt.Errorf("output %s already exists (use --force)", cvOutput)
+			return outputExists(cvOutput, "output %s already exists (use --force)", cvOutput)
 		}
 	}
 
@@ -274,7 +274,7 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 	}
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return fmt.Errorf("output %s already exists (use --force)", cvOutput)
+			return outputExists(cvOutput, "output %s already exists (use --force)", cvOutput)
 		}
 	}
 
@@ -928,7 +928,11 @@ func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uin
 				<-drainErr
 				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 			}
-			bar.Increment()
+			if err := bar.Tick(); err != nil {
+				lh.Abort(err)
+				<-drainErr
+				return err
+			}
 		}
 		// Signal end of input; wait for the concurrent drain to finish
 		// writing all tiles for this level.

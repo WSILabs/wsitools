@@ -311,7 +311,7 @@ func checkTileOrderForTarget(target, name string) error {
 		return fmt.Errorf("--tile-order: %w", err)
 	}
 	if why := rowMajorOnlyTargets[target]; why != "" && order != tileorder.RowMajor {
-		return fmt.Errorf("--tile-order %s: %s output supports only row-major (%s)", order.Name(), target, why)
+		return unsupportedOp(fmt.Errorf("--tile-order %s: %s output supports only row-major (%s)", order.Name(), target, why))
 	}
 	return nil
 }

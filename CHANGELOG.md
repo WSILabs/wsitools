@@ -28,6 +28,28 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   tile-order and lossless-crop checks, the codec registries). Tests run
   `convert` against the document, so the two can't drift apart. The JSON is
   versioned (`schema: 1`); see docs/machine-interface.md.
+- **`--error-format json`: failures with stable error codes** (#107). The
+  last stderr line becomes one JSON object, `{"error":{"code","message",
+  "path"},"exit_code"}`, with codes such as `usage`, `input_not_found`,
+  `input_unsupported`, `input_corrupt`, `output_exists`,
+  `unsupported_codec`, `unsupported_operation`, `io` and `canceled`. Exit
+  codes are unchanged (1, 2 for `validate`, 130 when interrupted), and so is
+  the default `error: …` line.
+- **`--cancel-on-stdin`: a way to cancel that works on Windows** (#107).
+  wsitools cancels, cleaning up, when its stdin closes or a `cancel` line
+  arrives, just as on SIGINT/SIGTERM.
+
+### Fixed
+
+- **A canceled or failed write leaves nothing behind** (#107). Every write
+  command now stops within about a tile of a cancel. The verbatim copies
+  (SVS/TIFF/OME-TIFF and COG-WSI tile copy, the DICOM copy, BIF, a lossless
+  crop) used to run to the end. Every command exits 130, and leaves no
+  output and no temporary files. COG-WSI, SZI and Deep Zoom used to write
+  straight to the destination, so a canceled `--force` run destroyed the
+  existing output. They now build under a temporary name, as the other
+  writers do. Temporary files are all named `.wsitools-*`, so after a
+  killed process they can be recognized and removed.
 
 ## [0.38.0] - 2026-12-19
 

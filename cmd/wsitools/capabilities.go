@@ -120,7 +120,7 @@ func validateCodec(container, codec string, allowNonconformant bool) (string, er
 		if allowNonconformant {
 			return fmt.Sprintf("--codec %s into %s is non-conformant: %s", codec, container, nonconformantWarning(container, codec)), nil
 		}
-		return "", fmt.Errorf("--codec %s produces a non-conformant %s (%s); pass --allow-nonconformant to write it anyway", codec, container, nonconformantReason(container, codec))
+		return "", withCode(codeUnsupportedCodec, "", fmt.Errorf("--codec %s produces a non-conformant %s (%s); pass --allow-nonconformant to write it anyway", codec, container, nonconformantReason(container, codec)))
 	}
 	msg := fmt.Sprintf("--codec %s is not supported for --to %s", codec, container)
 	if caps.redirect != "" {
@@ -129,5 +129,5 @@ func validateCodec(container, codec string, allowNonconformant bool) (string, er
 	if len(caps.conformant) > 0 {
 		msg += "; supported: " + strings.Join(caps.conformant, ", ")
 	}
-	return "", fmt.Errorf("%s", msg)
+	return "", withCode(codeUnsupportedCodec, "", fmt.Errorf("%s", msg))
 }

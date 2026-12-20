@@ -156,7 +156,7 @@ More examples and every flag: **[docs/commands.md](docs/commands.md)**.
 - **[Format support](docs/formats.md)** — full format × command matrix and caveats
 - **[Installation](docs/INSTALL.md)** — per-platform builds, codec selection
 - **[Memory & performance](docs/memory.md)** — footprint and the `--max-memory` limit
-- **[Driving wsitools from another program](docs/machine-interface.md)** — progress events and `capabilities --json` for front ends and scripts, and their stability
+- **[Driving wsitools from another program](docs/machine-interface.md)** — progress events, `capabilities --json`, error codes and cancellation for front ends and scripts, and their stability
 - **[OME-TIFF limitations](docs/ome-tiff-limitations.md)** — what the minimal writer carries
 - **[Roadmap](docs/roadmap.md)** — planned utilities, formats, and signed macOS builds
 - **[Changelog](CHANGELOG.md)** — release notes

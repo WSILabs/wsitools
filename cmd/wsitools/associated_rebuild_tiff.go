@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/wsilabs/wsitools/internal/osutil"
+
 	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
@@ -56,7 +58,7 @@ func finalizeRebuild(src source.Source, outPath, container, l0Desc string, omeSy
 	if len(src.Levels()) == 0 {
 		return fmt.Errorf("source has no pyramid levels")
 	}
-	tmp := fmt.Sprintf("%s.tmp-%d", outPath, os.Getpid())
+	tmp := osutil.TempPath(outPath, ".tmp")
 	w, err := streamwriter.Create(tmp, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)

@@ -47,8 +47,8 @@ func TestWriterCreateAndSpoolLevel(t *testing.T) {
 		t.Fatalf("WriteTile: %v", err)
 	}
 
-	if _, err := os.Stat(out + ".spool/L0"); err != nil {
-		t.Errorf("expected spool file: %v", err)
+	if m, _ := filepath.Glob(filepath.Join(filepath.Dir(out), ".wsitools-out.tiff-*.spool", "L0")); len(m) != 1 {
+		t.Errorf("expected one spool file, got %v", m)
 	}
 
 	h2, err := w.AddLevel(cogwsiwriter.LevelSpec{
@@ -83,9 +83,43 @@ func TestWriterAbortRemovesEverything(t *testing.T) {
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Errorf("output file should be gone")
 	}
-	if _, err := os.Stat(out + ".spool"); !os.IsNotExist(err) {
-		t.Errorf("spool dir should be gone")
+	if left := leftovers(t, dir); len(left) > 0 {
+		t.Errorf("Abort left %v", left)
 	}
+}
+
+// TestWriterAbortKeepsExistingOutput: an output that already exists (a
+// --force run) is untouched until Close renames the new one into place.
+func TestWriterAbortKeepsExistingOutput(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out.tiff")
+	if err := os.WriteFile(out, []byte("previous"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w, err := cogwsiwriter.Create(out, cogwsiwriter.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(out); string(b) != "previous" {
+		t.Errorf("Create touched the existing output: %q", b)
+	}
+	_ = w.Abort()
+	if b, _ := os.ReadFile(out); string(b) != "previous" {
+		t.Errorf("Abort changed the existing output: %q", b)
+	}
+	if left := leftovers(t, dir); len(left) > 0 {
+		t.Errorf("Abort left %v", left)
+	}
+}
+
+// leftovers lists the writer's temp files and spools left in dir.
+func leftovers(t *testing.T, dir string) []string {
+	t.Helper()
+	m, err := filepath.Glob(filepath.Join(dir, ".wsitools-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
 }
 
 func TestWriterCloseProducesValidTIFF(t *testing.T) {
@@ -143,8 +177,8 @@ func TestWriterCloseProducesValidTIFF(t *testing.T) {
 		t.Errorf("TIFF version: got %d,%d want 42,0", data[2], data[3])
 	}
 
-	if _, err := os.Stat(out + ".spool"); !os.IsNotExist(err) {
-		t.Errorf("spool dir should be removed after Close")
+	if left := leftovers(t, dir); len(left) > 0 {
+		t.Errorf("Close left %v", left)
 	}
 
 	if !bytes.HasPrefix(data[8:], []byte("GDAL_STRUCTURAL_METADATA_SIZE=")) {

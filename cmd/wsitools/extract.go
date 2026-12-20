@@ -57,7 +57,7 @@ func runExtract(cmd *cobra.Command, args []string) error {
 	}
 	if !extractForce {
 		if _, err := os.Stat(extractOutput); err == nil {
-			return fmt.Errorf("output %s already exists (use --force)", extractOutput)
+			return outputExists(extractOutput, "output %s already exists (use --force)", extractOutput)
 		}
 	}
 

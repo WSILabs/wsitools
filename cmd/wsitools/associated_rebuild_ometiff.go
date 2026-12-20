@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/wsilabs/wsitools/internal/osutil"
+
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
 )
@@ -67,7 +69,7 @@ func rebuildOMETIFF(src source.Source, outPath string, plan omeEditPlan, fsync b
 	if !md.AcquisitionDateTime.IsZero() {
 		opts.DateTime = md.AcquisitionDateTime
 	}
-	tmp := fmt.Sprintf("%s.tmp-%d", outPath, os.Getpid())
+	tmp := osutil.TempPath(outPath, ".tmp")
 	w, err := streamwriter.Create(tmp, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)

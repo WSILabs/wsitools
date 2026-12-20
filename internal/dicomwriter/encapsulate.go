@@ -32,7 +32,7 @@ import (
 //
 // The second return value is the total compressed byte count across all frames,
 // used by the caller to compute LossyImageCompressionRatio.
-func encapsulatePixelData(planes []source.Source, level int, frameTiles []image.Point, onFrame func()) (*dicom.Element, int64, error) {
+func encapsulatePixelData(planes []source.Source, level int, frameTiles []image.Point, onFrame func() error) (*dicom.Element, int64, error) {
 	src := planes[0]
 	if level < 0 || level >= len(src.Levels()) {
 		return nil, 0, fmt.Errorf("level %d out of range (0..%d)", level, len(src.Levels())-1)
@@ -65,7 +65,9 @@ func encapsulatePixelData(planes []source.Source, level int, frameTiles []image.
 			data := append([]byte(nil), buf[:n]...)
 			totalBytes += int64(n)
 			if onFrame != nil {
-				onFrame()
+				if err := onFrame(); err != nil {
+					return nil, 0, err
+				}
 			}
 			// DICOM encapsulated fragment Items must have even length
 			// (PS3.5 §7.5/§A.4). Pad an odd-length JPEG frame with a

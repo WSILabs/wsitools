@@ -116,9 +116,9 @@ func TestAtomicClose_RemovesTmpOnAbort(t *testing.T) {
 	if err := w.Abort(); err != nil {
 		t.Fatalf("Abort: %v", err)
 	}
-	// .tmp file should be gone; final file should not exist.
-	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
-		t.Errorf(".tmp not removed: %v", err)
+	// The temp file should be gone; final file should not exist.
+	if m, _ := filepath.Glob(filepath.Join(dir, ".wsitools-*")); len(m) > 0 {
+		t.Errorf("temp not removed: %v", m)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("final path exists: %v", err)
@@ -141,8 +141,8 @@ func TestAtomicClose_RenamesOnSuccess(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("final path missing: %v", err)
 	}
-	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
-		t.Errorf(".tmp still present: %v", err)
+	if m, _ := filepath.Glob(filepath.Join(dir, ".wsitools-*")); len(m) > 0 {
+		t.Errorf("temp still present: %v", m)
 	}
 }
 

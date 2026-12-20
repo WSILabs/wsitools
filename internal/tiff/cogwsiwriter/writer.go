@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wsilabs/wsireader/tileorder"
+	"github.com/wsilabs/wsitools/internal/osutil"
 	"github.com/wsilabs/wsitools/internal/tiff"
 )
 
@@ -93,7 +94,8 @@ type AssociatedSpec struct {
 
 // Writer is the public handle for a COG-WSI file under construction.
 type Writer struct {
-	path     string
+	path     string // the finished file, renamed into place by Close
+	tmpPath  string // where it is built (osutil.TempPath beside path)
 	spoolDir string
 	out      *os.File
 	opts     Options
@@ -119,17 +121,21 @@ func Create(path string, opts Options) (*Writer, error) {
 	if _, err := tileorder.ByName(ord.Name()); err != nil {
 		return nil, fmt.Errorf("cogwsiwriter: tile order %q not supported (allowed: %v)", ord.Name(), tileorder.Known())
 	}
-	spoolDir := path + ".spool"
+	// Build in a temp file beside path and rename it into place on Close, so
+	// an existing output survives a failed or interrupted run (wsitools#107).
+	tmpPath := osutil.TempPath(path, ".tmp")
+	spoolDir := osutil.TempPath(path, ".spool")
 	if err := os.MkdirAll(spoolDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create spool dir: %w", err)
 	}
-	f, err := os.Create(path)
+	f, err := os.Create(tmpPath)
 	if err != nil {
 		os.RemoveAll(spoolDir)
 		return nil, fmt.Errorf("create output: %w", err)
 	}
 	return &Writer{
 		path:     path,
+		tmpPath:  tmpPath,
 		spoolDir: spoolDir,
 		out:      f,
 		opts:     opts,
@@ -252,7 +258,7 @@ func (w *Writer) Abort() error {
 		}
 	}
 	_ = os.RemoveAll(w.spoolDir)
-	_ = os.Remove(w.path)
+	_ = os.Remove(w.tmpPath)
 	w.closed = true
 	return nil
 }
@@ -481,6 +487,10 @@ func (w *Writer) Close() error {
 		lv.spool = nil
 	}
 	_ = os.Remove(w.spoolDir)
+	if err := osutil.Rename(w.tmpPath, w.path); err != nil {
+		w.abortInternal()
+		return fmt.Errorf("rename into place: %w", err)
+	}
 	return nil
 }
 
@@ -498,7 +508,7 @@ func (w *Writer) abortInternal() {
 		}
 	}
 	_ = os.RemoveAll(w.spoolDir)
-	_ = os.Remove(w.path)
+	_ = os.Remove(w.tmpPath)
 }
 
 func writeHeader(f *os.File, plan layoutPlan) error {

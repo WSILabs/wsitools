@@ -122,7 +122,7 @@ func resolveAssocOutputPath(input, out string, inPlace, overwrite bool) (string,
 			return "", fmt.Errorf("abs out: %w", err)
 		}
 		if _, err := os.Stat(absOut); err == nil && !overwrite {
-			return "", fmt.Errorf("output file already exists: %s (use --force)", absOut)
+			return "", outputExists(absOut, "output file already exists: %s (use --force)", absOut)
 		}
 		resolved = absOut
 	}
