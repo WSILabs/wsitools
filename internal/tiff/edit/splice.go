@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/wsilabs/wsitools/internal/osutil"
 )
 
 // OutTag is a tag value to write in a replacement or re-emitted IFD.
@@ -261,7 +263,7 @@ func doSplice(p SpliceParams) error {
 			return fmt.Errorf("before commit: %w", err)
 		}
 	}
-	if err := os.Rename(outTmp, p.OutPath); err != nil {
+	if err := osutil.Rename(outTmp, p.OutPath); err != nil {
 		return fmt.Errorf("rename: %w", err)
 	}
 	committed = true

@@ -16,6 +16,7 @@ import (
 
 	"github.com/wsilabs/wsitools/internal/derivedsource"
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
+	"github.com/wsilabs/wsitools/internal/osutil"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -301,7 +302,7 @@ func emitDICOMDir(outDir string, force bool, write func(newWriter func(string) (
 			return fmt.Errorf("remove existing %s: %w", outDir, err)
 		}
 	}
-	if err := os.Rename(tmp, outDir); err != nil {
+	if err := osutil.Rename(tmp, outDir); err != nil {
 		_ = os.RemoveAll(tmp)
 		return fmt.Errorf("finalize %s: %w", outDir, err)
 	}

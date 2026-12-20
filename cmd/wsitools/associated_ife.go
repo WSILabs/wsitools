@@ -9,6 +9,7 @@ import (
 	"github.com/wsilabs/wsireader"
 
 	"github.com/wsilabs/wsitools/internal/ife"
+	"github.com/wsilabs/wsitools/internal/osutil"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -133,7 +134,7 @@ func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 		os.Remove(tmpPath)
 		return fmt.Errorf("ife rebuild: close source: %w", err)
 	}
-	if err := os.Rename(tmpPath, outPath); err != nil {
+	if err := osutil.Rename(tmpPath, outPath); err != nil {
 		os.Remove(tmpPath)
 		return fmt.Errorf("ife rebuild: rename temp to output: %w", err)
 	}
