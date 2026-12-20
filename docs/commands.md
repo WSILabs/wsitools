@@ -80,6 +80,17 @@ wsitools region --pyramid 1 --z 0 --rect 0,0,1024,1024 --level 0 -o z0.png zstac
 them (default: pyramid 0 at its nominal focal plane). `--image` is the old
 name of `--pyramid` and still works.
 
+`--max-size N` writes a preview instead: the region (level-0 coordinates;
+the whole slide when `--rect` is omitted) scaled to at most N pixels on its
+long side, never upscaled. It reads, a strip at a time, from the coarsest
+level that still has the detail, so it works on any readable slide, whether
+or not it embeds a thumbnail and however few levels it has, and memory
+stays small however large the slide is. It replaces `--level`.
+
+```sh
+wsitools region --max-size 512 -o preview.png slide.svs
+```
+
 ### `extract`
 Save an associated image (label / macro / thumbnail / overview) as PNG (default)
 or JPEG. JPEG output is a byte pass-through when the source is already JPEG. Run

@@ -28,6 +28,7 @@ var (
 	regionFormat  string
 	regionOutput  string
 	regionForce   bool
+	regionMaxSize int
 )
 
 // resolveRect resolves the region rectangle from the region command's flags.
@@ -42,7 +43,15 @@ var regionCmd = &cobra.Command{
 pyramid level and writes it as a PNG file.
 
 Out-of-bounds regions are auto-clipped against the slide's level
-dimensions; pixels outside the slide are white-filled.`,
+dimensions; pixels outside the slide are white-filled.
+
+--max-size N instead writes an image no larger than N pixels on its long
+side, for any slide, whether or not it embeds a thumbnail: the region
+(level-0 coordinates; the whole slide when no rectangle is given) is read
+from the coarsest level that still has the detail and scaled down, never
+up. It replaces --level.
+
+  wsitools region --max-size 512 -o preview.png slide.svs`,
 	Args: cobra.ExactArgs(1),
 	RunE: runRegion,
 }
@@ -61,7 +70,8 @@ func init() {
 	regionCmd.Flags().StringVar(&regionFormat, "format", "rgb", "Output pixel format: rgb|rgba")
 	regionCmd.Flags().StringVarP(&regionOutput, "output", "o", "", "Output PNG path")
 	regionCmd.Flags().BoolVarP(&regionForce, "force", "f", false, "Overwrite existing output file")
-	_ = regionCmd.MarkFlagRequired("level")
+	regionCmd.Flags().IntVar(&regionMaxSize, "max-size", 0,
+		"write the region (level-0 coords; default the whole slide) scaled to at most N pixels on its long side, instead of a --level")
 	_ = regionCmd.MarkFlagRequired("output")
 	rootCmd.AddCommand(regionCmd)
 }
@@ -81,9 +91,21 @@ func runRegion(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--image is the old name of --pyramid; pass only --pyramid")
 	}
 
-	x, y, w, h, err := resolveRect(cmd)
-	if err != nil {
-		return err
+	if regionMaxSize < 0 {
+		return withCode(codeUsage, "", fmt.Errorf("--max-size must be positive"))
+	}
+	if regionMaxSize > 0 && cmd.Flags().Changed("level") {
+		return withCode(codeUsage, "", fmt.Errorf("--max-size and --level are mutually exclusive (--max-size picks the level)"))
+	}
+	if regionMaxSize == 0 && !cmd.Flags().Changed("level") {
+		return withCode(codeUsage, "", fmt.Errorf(`required flag(s) "level" not set (or give --max-size)`))
+	}
+	var x, y, w, h int
+	if regionMaxSize == 0 || rectFlagsSet(cmd) {
+		var err error
+		if x, y, w, h, err = resolveRect(cmd); err != nil {
+			return err
+		}
 	}
 
 	// Open slide.
@@ -100,6 +122,9 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	plane, err := source.ResolvePlane(slide, source.PlaneSelection{Pyramid: regionPyramid, Z: regionZ})
 	if err != nil {
 		return err
+	}
+	if regionMaxSize > 0 {
+		return writeRegionMaxSize(plane, x, y, w, h, rectFlagsSet(cmd))
 	}
 	levels := plane.Levels
 	if regionLevel < 0 || regionLevel >= len(levels) {
@@ -171,3 +196,50 @@ func writeDecoderImagePNG(img *decoder.Image, path string) error {
 	defer f.Close()
 	return png.Encode(f, stdimg)
 }
+
+// writeRegionMaxSize writes the level-0 rectangle (the whole plane when
+// !rectSet) scaled to fit regionMaxSize on its long side, never upscaled,
+// read through readScaledRGB from the coarsest level with the detail
+// (wsitools#124). The rectangle is clipped to the slide.
+func writeRegionMaxSize(plane *wsireader.Plane, x, y, w, h int, rectSet bool) error {
+	if regionFormat != "rgb" && regionFormat != "rgba" {
+		return withCode(codeUsage, "", fmt.Errorf("--format: expected \"rgb\" or \"rgba\", got %q", regionFormat))
+	}
+	l0 := plane.Levels[0].Size
+	if !rectSet {
+		x, y, w, h = 0, 0, l0.W, l0.H
+	}
+	r := image.Rect(x, y, x+w, y+h).Intersect(image.Rect(0, 0, l0.W, l0.H))
+	if r.Empty() {
+		return withCode(codeUsage, "", fmt.Errorf("--rect %d,%d,%d,%d lies outside the %dx%d slide", x, y, w, h, l0.W, l0.H))
+	}
+	tw, th := thumbDims(r.Dx(), r.Dy(), regionMaxSize)
+	rgb, err := readScaledRGB(plane, wsireader.Region{Origin: wsireader.Point{X: r.Min.X, Y: r.Min.Y}, Size: wsireader.Size{W: r.Dx(), H: r.Dy()}}, tw, th, previewStripRows)
+	if err != nil {
+		return err
+	}
+	img := &decoder.Image{Width: tw, Height: th, Stride: tw * 3, Format: decoder.RGB8, Pix: rgb}
+	if regionFormat == "rgba" {
+		rgba := make([]byte, tw*th*4)
+		for i := 0; i < tw*th; i++ {
+			copy(rgba[i*4:i*4+3], rgb[i*3:i*3+3])
+			rgba[i*4+3] = 0xFF
+		}
+		img = &decoder.Image{Width: tw, Height: th, Stride: tw * 4, Format: decoder.RGBA8, Pix: rgba}
+	}
+	if err := writeDecoderImagePNG(img, regionOutput); err != nil {
+		return fmt.Errorf("writing PNG: %w", err)
+	}
+	level := 0
+	if from := plane.BestLevelForDownsample(float64(r.Dx()) / float64(tw)); from != nil {
+		level = from.Index
+	}
+	fmt.Fprintf(os.Stderr, "wrote %s (%dx%d, %s, from level %d of the %d,%d %dx%d region)\n",
+		regionOutput, tw, th, regionFormat, level, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
+	return nil
+}
+
+// previewStripRows is the output rows region --max-size reads at a time:
+// small, so a strip spans few source rows even at a large downscale and
+// memory stays near one strip of the source level.
+const previewStripRows = 16

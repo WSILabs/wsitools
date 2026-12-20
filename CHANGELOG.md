@@ -41,6 +41,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   output. It writes nothing. It runs the real crop's resolution and checks,
   so its errors are the real run's, and tests compare its levels with real
   crops in every container, lossless and re-encoded.
+- **`region --max-size N`: a bounded-size preview of any slide** (#124).
+  It writes the whole slide, or a `--rect` given in level-0 coordinates,
+  scaled to at most N pixels on its long side, and never upscales. This
+  works for slides without an embedded thumbnail and for single-level
+  slides. It streams strips from the coarsest level with the detail, so
+  memory stays small: a 512-pixel preview of a 51200x38144 NDPI peaks at
+  about 5 MB of heap. `--level` is no longer required when `--max-size` is
+  given; the two are mutually exclusive.
 - **`--cancel-on-stdin`: a way to cancel that works on Windows** (#107).
   wsitools cancels, cleaning up, when its stdin closes or a `cancel` line
   arrives, just as on SIGINT/SIGTERM.
