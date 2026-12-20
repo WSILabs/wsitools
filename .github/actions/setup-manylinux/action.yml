@@ -15,7 +15,7 @@ runs:
         dnf -y install dnf-plugins-core || true
         dnf config-manager --set-enabled powertools || true
         dnf -y install nasm autoconf-archive zip unzip tar git curl pkgconf-pkg-config \
-          perl-IPC-Cmd perl-FindBin binutils
+          perl binutils
         # vcpkg can't fetch its own cmake/ninja on every architecture in this
         # image, so install current ones and tell it to use them.
         PY=/opt/python/cp312-cp312/bin
