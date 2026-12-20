@@ -4,6 +4,7 @@ wsitools can be run as a subprocess by a front end, a script or a job queue.
 This page describes the output meant for such callers, and what stays stable.
 
 - [Progress events](#progress-events) (`--progress json`)
+- [Capabilities](#capabilities) (`capabilities --json`)
 
 ## Stability
 
@@ -12,7 +13,7 @@ between releases. The machine interfaces on this page are versioned
 separately:
 
 - Each one carries a **schema number** (for progress events, the `schema`
-  field of the `start` event).
+  field of the `start` event; for capabilities, the document's `schema`).
 - Within a schema, releases only **add**: new events, new fields, new values
   of a field that is documented as open-ended. Readers must ignore events
   and fields they don't know.
@@ -93,3 +94,64 @@ Lines that don't start with `{"event":` are log and status text. With
 `--log-format json`, log records are also JSON objects on stderr, but never
 have an `"event"` key (they have `time`, `level` and `msg`), so a reader can
 tell them apart by that key.
+
+## Capabilities
+
+`wsitools capabilities --json` prints, on stdout, what the binary being run
+can do, so a front end can build its choices (targets, codecs, tile orders)
+from it instead of a copy that drifts. Every value comes from the tables and
+checks the commands themselves run; tests fail if `convert` accepts or
+refuses something the document says otherwise.
+
+```json
+{
+  "schema": 1,
+  "version": "0.39.0",
+  "go": "go1.26.2",
+  "os": "linux",
+  "arch": "amd64",
+  "commands": ["capabilities", "convert", "crop", "…", "label remove", "…"],
+  "codecs": {
+    "htj2k": {"encode": true, "decode": true},
+    "jpeg": {"encode": true, "decode": true},
+    "png": {"encode": true, "decode": false}
+  },
+  "containers": {
+    "svs": {
+      "codecs": {
+        "conformant": ["jpeg", "jpeg2000", "lzw"],
+        "nonconformant": ["htj2k", "avif", "webp", "jpegxl", "none", "deflate"]
+      },
+      "tile_orders": ["row-major"],
+      "lossless_crop": {"source_codecs": ["jpeg", "jpeg2000", "lzw"]}
+    },
+    "ife": {
+      "codecs": {"conformant": ["jpeg", "avif"], "nonconformant": []},
+      "tile_orders": ["column-major", "hilbert", "morton", "row-major"],
+      "lossless_crop": {"source_codecs": ["jpeg", "avif"], "tile_size": 256}
+    }
+  }
+}
+```
+
+- `commands`: every command, as typed (`convert`, `label remove`).
+- `codecs`: every codec name used below, with whether this build can
+  **encode** it (write tiles) and **decode** it (read slides that use it).
+  Builds differ: one made without a codec library reports `encode: false`
+  for that codec.
+- `containers`: one entry per `convert --to` target, keyed by its name.
+  - `codecs.conformant`: `--codec` values written and read back as this
+    container. `codecs.nonconformant`: values written only with
+    `--allow-nonconformant` (the file is valid, but not readable as this
+    container). Any other codec is refused. A listed codec can still be
+    missing from the build: check `codecs[name].encode`.
+  - `tile_orders`: the `--tile-order` values the target accepts.
+  - `lossless_crop`: what a `--rect --lossless` crop into the target can
+    copy: `source_codecs` lists the level-0 codecs of sources it accepts
+    (empty: a lossless crop isn't possible); `tile_size`, when present,
+    is the source tile size it requires.
+
+Every target accepts `--factor`/`--target-mag` and `--rect`. When `--codec`
+is absent, `convert` copies the source's tiles if their codec is conformant
+for the target, and otherwise re-encodes them. The readable source formats aren't listed yet: that
+list is wsireader's, and is waiting on an API to read it from (wsireader#109).

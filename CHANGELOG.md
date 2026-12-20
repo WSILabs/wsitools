@@ -19,6 +19,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   top-level `"event"` key and `--log-format json` records never do. The
   default, `auto`, behaves as before. Documented, with its stability
   policy, in docs/machine-interface.md.
+- **`wsitools capabilities [--json]`** (#106) reports what the binary
+  can do: its commands, the codecs it can encode and decode (a build
+  without a codec library reports it as unavailable), and for each
+  `convert --to` target its conformant and non-conformant codecs, its tile
+  orders, and which sources a lossless crop into it can copy. The values
+  come from the checks `convert` itself runs (`containerCapabilities`, the
+  tile-order and lossless-crop checks, the codec registries). Tests run
+  `convert` against the document, so the two can't drift apart. The JSON is
+  versioned (`schema: 1`); see docs/machine-interface.md.
 
 ## [0.38.0] - 2026-12-19
 

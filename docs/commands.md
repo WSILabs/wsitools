@@ -456,5 +456,18 @@ Limitations: single-AOI, no Z.
 Report installed codec libraries, physical RAM, and the active soft memory
 limit (see [memory.md](memory.md)).
 
+### `capabilities`
+Report what this build can write: the commands, the codecs it can encode and
+decode, and for each `convert --to` target its conformant and
+non-conformant codecs, the tile orders it accepts, and which sources a
+`--rect --lossless` crop into it can copy. `--json` prints a versioned
+document for front ends and scripts (see
+[machine-interface.md](machine-interface.md#capabilities)).
+
+```sh
+wsitools capabilities
+wsitools capabilities --json
+```
+
 ### `version`
 Print the wsitools version and Go runtime info.
