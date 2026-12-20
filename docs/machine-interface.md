@@ -7,6 +7,7 @@ This page describes the output meant for such callers, and what stays stable.
 - [Capabilities](#capabilities) (`capabilities --json`)
 - [Errors and exit codes](#errors-and-exit-codes) (`--error-format json`)
 - [Cancellation](#cancellation) (signals, `--cancel-on-stdin`)
+- [Crop dry run](#crop-dry-run) (`crop --dry-run --json`)
 
 ## Stability
 
@@ -15,7 +16,8 @@ between releases. The machine interfaces on this page are versioned
 separately:
 
 - Each one carries a **schema number** (for progress events, the `schema`
-  field of the `start` event; for capabilities, the document's `schema`;
+  field of the `start` event; for capabilities and the crop dry run, the
+  document's `schema`;
   error codes and exit codes are covered by the same rules: codes are only
   added).
 - Within a schema, releases only **add**: new events, new fields, new values
@@ -231,3 +233,44 @@ leave temporary files beside the output, all named `.wsitools-*`, which can
 be removed once no wsitools process is writing to that directory. (A
 re-encode to DICOM also spools tiles in the system temp directory, under
 `wsitools-dcm-spool-*`.)
+
+## Crop dry run
+
+`wsitools crop --dry-run --json --rect X,Y,W,H -o OUT SLIDE` runs the
+crop's argument resolution and every check it makes before reading pixels,
+then prints, on stdout, what it would write, and writes nothing (no output,
+no temporary file). A failure (a rectangle outside the slide, a lossless
+crop the target can't carry, an existing output without `--force`) is
+reported exactly as the real run reports it, exit code and
+`--error-format json` included.
+
+```json
+{
+  "schema": 1,
+  "input": "slide.svs",
+  "output": "region.svs",
+  "container": "svs",
+  "requested": {"x": 10000, "y": 20000, "w": 5000, "h": 4000},
+  "resolved": {"x": 9984, "y": 19968, "w": 5040, "h": 4080},
+  "lossless": true,
+  "level0": "copy",
+  "codec": "jpeg",
+  "tile_size": {"w": 240, "h": 240},
+  "levels": [{"w": 5040, "h": 4080}, {"w": 2520, "h": 2040}, {"w": 1260, "h": 1020}],
+  "would_overwrite": false
+}
+```
+
+- `requested` is the `--rect`, and `resolved` the rectangle the crop cuts.
+  They differ only for `--lossless`, which snaps outward to the source's
+  tile grid (clamped to the slide). A rectangle outside the slide is an
+  error, not clamped.
+- `level0` is `"copy"` when the level-0 tiles are copied verbatim (a
+  lossless crop) and `"encode"` when they are re-encoded. `codec` is the
+  codec of the re-encoded levels.
+- `tile_size` is the output's tile size, and `levels` its pyramid, level 0
+  first: exactly what the real crop writes (tests compare them with real
+  crops for every container).
+- `would_overwrite` is true when the output exists and `--force` was given.
+
+Without `--json`, `--dry-run` prints the same as a summary.

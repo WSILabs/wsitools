@@ -58,6 +58,9 @@ effective snapped rect when the input is not already tile-aligned.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true // past arg parsing: runtime errors shouldn't dump the flag wall
+		if cropJSON && !cropDryRun {
+			return withCode(codeUsage, "", fmt.Errorf("--json needs --dry-run"))
+		}
 		x, y, w, h, err := resolveRectValues(cmd, cropRect, cropX, cropY, cropW, cropH)
 		if err != nil {
 			return err
@@ -86,6 +89,8 @@ func init() {
 	cropCmd.Flags().StringVar(&cropBigTIFF, "bigtiff", "auto", "BigTIFF mode: auto|on|off")
 	cropCmd.Flags().BoolVarP(&cropForce, "force", "f", false, "Overwrite existing output")
 	cropCmd.Flags().BoolVar(&cropNoAssoc, "no-associated", false, "Skip label/macro/thumbnail/overview")
+	cropCmd.Flags().BoolVar(&cropDryRun, "dry-run", false, "resolve and check the crop, report the rectangle and output pyramid it would write, and write nothing")
+	cropCmd.Flags().BoolVar(&cropJSON, "json", false, "with --dry-run: print the report as JSON")
 	cropCmd.Flags().BoolVar(&cropLossless, "lossless", false, "Lossless crop: snap to the tile grid and copy L0 tiles verbatim (byte-identical; output is a tile-aligned superset of the rect)")
 	rootCmd.AddCommand(cropCmd)
 }
@@ -284,9 +289,37 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	var stx0, sty0, outTilesX, outTilesY int
 	if lossless {
 		ex, ey, ew, eh, stx0, sty0, outTilesX, outTilesY = snapRectToTiles(x, y, w, h, srcL0.TileSize.W, srcL0.TileSize.H, baseW, baseH)
-		if ex != x || ey != y || ew != w || eh != h {
+		if (ex != x || ey != y || ew != w || eh != h) && !cropDryRun {
 			infof("lossless: snapped crop to %d,%d %dx%d (tile-aligned)\n", ex, ey, ew, eh)
 		}
+	}
+	outW, outH := outDimsForFactor(ew, eh, factor)
+	if outW <= 0 || outH <= 0 {
+		return fmt.Errorf("--factor %d too large for crop extent %dx%d", factor, ew, eh)
+	}
+	outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
+	nLevels := flooredLevelCount(outW, outH, outTile)
+
+	// crop --dry-run: every check above has run; report instead of reading
+	// pixels or creating anything (wsitools#108).
+	if cropDryRun {
+		setEventOutput("") // nothing is written
+		tile := outTile
+		if target == "ife" {
+			tile = 256
+		}
+		level0 := "encode"
+		if lossless {
+			level0 = "copy"
+		}
+		return reportCropPlan(os.Stdout, cropPlan{
+			Schema: cropPlanSchema, Input: input, Output: output, Container: target,
+			Requested: planRect{x, y, w, h}, Resolved: planRect{ex, ey, ew, eh},
+			Lossless: lossless, Level0: level0, Codec: resolvedCodec,
+			TileSize:       planSize{tile, tile},
+			Levels:         cropOutputLevels(src, target, lossless, outW, outH, outTile, nLevels),
+			WouldOverwrite: outputExistsNow(output),
+		})
 	}
 	// The raster L0 is only needed by the lossless rebuild (lower levels +
 	// thumbnail + lossless DICOM L0). The lossy engine targets (tiff/ome-tiff/
@@ -304,13 +337,6 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 			return fmt.Errorf("materialize cropped L0: %w", err)
 		}
 	}
-	outW, outH := outDimsForFactor(ew, eh, factor)
-	if outW <= 0 || outH <= 0 {
-		return fmt.Errorf("--factor %d too large for crop extent %dx%d", factor, ew, eh)
-	}
-	outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
-	nLevels := flooredLevelCount(outW, outH, outTile)
-
 	p := cropEmitParams{
 		ctx: ctx, src: src, srcL0: srcL0, input: input, output: output,
 		l0: outL0, l0W: ew, l0H: eh, ex: ex, ey: ey, nLevels: nLevels, quality: q, workers: workers,

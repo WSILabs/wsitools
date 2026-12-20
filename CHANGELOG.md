@@ -35,6 +35,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `unsupported_codec`, `unsupported_operation`, `io` and `canceled`. Exit
   codes are unchanged (1, 2 for `validate`, 130 when interrupted), and so is
   the default `error: …` line.
+- **`crop --dry-run [--json]`** (#108) reports the rectangle a crop would
+  cut (after `--lossless` snaps it to the tile grid), the codec, the tile
+  size and the pyramid it would write, and whether it would overwrite the
+  output. It writes nothing. It runs the real crop's resolution and checks,
+  so its errors are the real run's, and tests compare its levels with real
+  crops in every container, lossless and re-encoded.
 - **`--cancel-on-stdin`: a way to cancel that works on Windows** (#107).
   wsitools cancels, cleaning up, when its stdin closes or a `cancel` line
   arrives, just as on SIGINT/SIGTERM.

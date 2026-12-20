@@ -344,9 +344,17 @@ rect). `--lossless` is refused for a source with overlapping tiles (a Ventana
 BIF), which must be composited. Lower pyramid levels are rebuilt from the cropped base; the thumbnail is
 regenerated from the crop region (label/macro/overview pass through).
 
+`--dry-run` runs every check a crop makes (rect bounds, lossless support,
+an existing output without `--force`) and reports the rectangle it would cut,
+after a lossless crop's snap to the tile grid, and the pyramid it would
+write, without reading pixels or creating any file. Add `--json` for a
+document front ends and scripts can read (see
+[machine-interface.md](machine-interface.md#crop-dry-run)).
+
 ```sh
 wsitools crop --rect 20000,15000,8192,8192 -o region.svs slide.svs
 wsitools crop --rect 20000,15000,8192,8192 --lossless -o region.svs slide.svs
+wsitools crop --rect 20000,15000,8192,8192 --lossless --dry-run --json -o region.svs slide.svs
 ```
 
 ---
