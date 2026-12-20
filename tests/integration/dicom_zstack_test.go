@@ -79,8 +79,9 @@ func TestDICOMZStackOutput(t *testing.T) {
 	}
 }
 
-// TestZAllRefused: --z all is refused wherever a Z-stack can't be written,
-// before any output is made.
+// TestZAllRefused: --z all is refused wherever a Z-stack can't be written
+// (a non-DICOM target, a lossless crop, a TILED_SPARSE tile order, a
+// command that reads one plane), before any output is made.
 func TestZAllRefused(t *testing.T) {
 	bin := buildOnce(t)
 	zstack := filepath.Join(testdir(t), "dicom", "3DHISTECH-ZSTACK-crop")
@@ -93,12 +94,12 @@ func TestZAllRefused(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"convert", "--to", "tiff"}, "only --to dicom"},
-		{[]string{"convert", "--to", "dicom", "--codec", "jpeg"}, "--codec"},
-		{[]string{"convert", "--to", "dicom", "--factor", "2"}, "--factor"},
+		{[]string{"convert", "--to", "tiff"}, "only DICOM output"},
+		{[]string{"convert", "--to", "svs", "--factor", "2"}, "only DICOM output"},
 		{[]string{"convert", "--to", "dicom", "--tile-order", "hilbert"}, "TILED_FULL"},
-		{[]string{"downsample", "--factor", "2"}, "downsample reads one focal plane"},
-		{[]string{"crop", "--rect", "0,0,1024,1024"}, "crop reads one focal plane"},
+		{[]string{"downsample", "--factor", "2", "--tile-order", "hilbert"}, "TILED_FULL"},
+		{[]string{"crop", "--rect", "0,0,1024,1024", "--lossless"}, "--lossless"},
+		{[]string{"convert", "--to", "tiff", "--rect", "0,0,1024,1024"}, "only DICOM output"},
 	} {
 		args := append(append([]string{}, c.args...), "--pyramid", "1", "--z", "all", "-o", dst, zstack)
 		out, err := exec.Command(bin, args...).CombinedOutput()

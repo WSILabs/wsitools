@@ -21,8 +21,19 @@ import (
 // runDICOMEngine streams srcRegion → outL0 through the engine into a spool, then
 // hands a spoolSource to emitDICOM. md/assoc/format describe the OUTPUT (md
 // scale-adjusted by the caller). codecName selects the frame codec (default jpeg).
+//
+// It writes the planes the selection chooses (source.WriteGroups): with
+// --z all or --pyramid all, each plane runs through the engine into its own
+// spool, and they are written as a Z-stack, or a series of pyramids. Each
+// pyramid's metadata is md with that pyramid's extended-depth-of-field
+// facts.
 func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsireader.Region, outL0 wsireader.Size, codecName string, quality, workers int, format string, md source.Metadata, assoc []source.AssociatedImage, opts dicomwriter.Options, output string, force bool) error {
-	levels := octaveLevelSpecsFor(outL0, resolveTileSize(source.WritePlane(slide).Levels[0].TileSize.W, cvTileSize))
+	groups, err := source.WriteGroups(slide, source.Selection())
+	if err != nil {
+		return err
+	}
+	g0 := groups[0]
+	levels := octaveLevelSpecsFor(outL0, resolveTileSize(g0.Planes[g0.Nominal].Levels[0].TileSize.W, cvTileSize))
 
 	// Honor the source's JPEG chroma subsampling on the re-encode (no-op for a
 	// non-JPEG source or a J2K-family output codec) so a 4:2:2/4:4:4 source isn't
@@ -40,34 +51,68 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 	if err != nil {
 		return err
 	}
-	sink, err := newSpoolTileSink(spoolDir, levels)
-	if err != nil {
-		_ = os.RemoveAll(spoolDir)
-		return err
-	}
+	// The spools stay OPEN; spoolSource reads frames via ReadAt. Close() →
+	// sink.remove() closes+removes them after the write finishes pulling, then
+	// the spool dir goes (deferred first, so it runs last).
+	defer func() { _ = os.RemoveAll(spoolDir) }()
+	var spools []*spoolSource
+	defer func() {
+		for _, s := range spools {
+			_ = s.Close()
+		}
+	}()
 
 	kernel := resample.Box
 	if outL0 == srcRegion.Size {
 		kernel = resample.Nearest // identity (crop)
 	}
-	bar := newTileProgress("encoding", sumLevelTiles(levels))
-	runErr := retile.Run(ctx, retile.Spec{
-		Slide: slide, SrcRegion: srcRegion, OutL0: outL0, Levels: levels,
-		Kernel: kernel, Encoder: enc, Sink: sink, Workers: workers,
-		OnTileWritten: bar.Increment,
-	})
-	bar.Wait()
-	if runErr != nil {
-		sink.remove()
-		_ = os.RemoveAll(spoolDir)
-		return runErr
+	nPlanes := 0
+	for _, g := range groups {
+		nPlanes += len(g.Planes)
 	}
-
-	// The spools stay OPEN; spoolSource reads frames via ReadAt. src.Close() →
-	// sink.remove() closes+removes them after emitDICOM finishes pulling.
-	src := newSpoolSource(sink, format, comp, md, assoc)
-	defer func() { _ = src.Close(); _ = os.RemoveAll(spoolDir) }()
-	return emitDICOM(src, opts, output, force)
+	bar := newTileProgress("encoding", sumLevelTiles(levels)*int64(nPlanes))
+	var pyrs []dicomwriter.Pyramid
+	for gi, g := range groups {
+		gmd := md
+		gmd.ExtendedDepthOfField = g.Pyramid.ExtendedDepthOfField
+		gmd.EDFFocalPlanes, gmd.EDFFocalPlaneSpacingMicrons = 0, 0
+		if gmd.ExtendedDepthOfField {
+			gmd.EDFFocalPlanes, gmd.EDFFocalPlaneSpacingMicrons = g.Pyramid.EDFFocalPlanes, g.Pyramid.EDFFocalPlaneSpacingMicrons
+		}
+		planes := make([]source.Source, 0, len(g.Planes))
+		for pi, pl := range g.Planes {
+			dir := filepath.Join(spoolDir, fmt.Sprintf("p%d-z%d", gi, pi))
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				bar.Wait()
+				return err
+			}
+			sink, err := newSpoolTileSink(dir, levels)
+			if err != nil {
+				bar.Wait()
+				return err
+			}
+			runErr := retile.Run(ctx, retile.Spec{
+				Slide: slide, Plane: pl, SrcRegion: srcRegion, OutL0: outL0, Levels: levels,
+				Kernel: kernel, Encoder: enc, Sink: sink, Workers: workers,
+				OnTileWritten: bar.Increment,
+			})
+			if runErr != nil {
+				sink.remove()
+				bar.Wait()
+				return runErr
+			}
+			s := newSpoolSource(sink, format, comp, gmd, assoc)
+			spools = append(spools, s)
+			planes = append(planes, s)
+		}
+		pyr := dicomwriter.Pyramid{Src: planes[g.Nominal]}
+		if len(planes) > 1 {
+			pyr.FocalPlanes, pyr.FocalPlaneSpacingMicrons = planes, g.SpacingMicrons
+		}
+		pyrs = append(pyrs, pyr)
+	}
+	bar.Wait()
+	return emitDICOMPyramids(pyrs, opts, output, force)
 }
 
 // spoolTileSink implements retile.TileSink, spooling each level's frames to a

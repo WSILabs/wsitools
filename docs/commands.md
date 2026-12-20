@@ -239,15 +239,18 @@ on stderr, e.g. `warning: the output holds only pyramid 0 (extended depth
 of field) of the input; pyramid 1 (a Z-stack of 5 focal planes) is left out
 (choose another with --pyramid and --z)`. Fluorescence slides are refused.
 
-`convert --to dicom --z all` writes every focal plane of the pyramid as
-one DICOM Z-stack: each level is one instance holding every plane's
-frames, from the glass toward the coverslip (TILED_FULL), with Total
-Pixel Matrix Focal Planes, Spacing Between Slices and Imaged Volume Depth
-set. The frames are copied verbatim, so `--z all` can't be combined with
-`--codec`, `--quality`, `--tile-size`, `--factor`, `--target-mag`,
-`--rect`, `--lossless`, or a `--tile-order` other than row-major. The
-planes must be evenly spaced. Every other target and command refuses
-`--z all`.
+`--z all` writes every focal plane of the pyramid as one DICOM Z-stack:
+each level is one instance holding every plane's frames, from the glass
+toward the coverslip (TILED_FULL), with Total Pixel Matrix Focal Planes,
+Spacing Between Slices and Imaged Volume Depth set. It works wherever the
+output is DICOM: `convert --to dicom` (frames copied verbatim, or
+re-encoded with `--codec`, `--quality` or `--tile-size`), `convert --to
+dicom --factor` / `--rect`, and `downsample` and `crop` of a DICOM
+Z-stack. Every plane goes through the same re-encode, so the work and the
+output grow with the number of planes. The planes must be evenly spaced.
+It can't be combined with `--lossless` (a lossless crop) or a
+`--tile-order` other than row-major, and other targets and `region`
+refuse it.
 
 `convert --to dicom --pyramid all` writes every pyramid, each with every
 focal plane, into one series: a DICOM Z-stack and its
@@ -257,8 +260,8 @@ pyramid gets its own Pyramid UID, and the instances are named
 extended-depth-of-field image and another of the same size, so a slide
 with more pyramids (a multi-image OME-TIFF), or two that a reader couldn't
 tell apart, is refused: write those one `--pyramid` at a time.
-`--pyramid all` takes no `--level` and no `--z` but `all`, and has the
-same limits as `--z all`.
+`--pyramid all` takes no `--level` and no `--z` but `all`, and works, with
+the same limits, wherever `--z all` does.
 
 ```sh
 wsitools info zstack/                                   # P0 EDF, P1 Z0..Z4
@@ -266,6 +269,8 @@ wsitools convert --to svs --pyramid 1 --z 0 -o z0.svs zstack/
 wsitools crop --pyramid 1 --z 4 --rect 0,0,4096,4096 -o top zstack/
 wsitools convert --to dicom --pyramid 1 --z all -o z/ zstack/   # all 5 planes
 wsitools convert --to dicom --pyramid all -o copy/ zstack/      # EDF + Z-stack
+wsitools downsample --factor 2 --pyramid all -o half/ zstack/   # both, halved
+wsitools crop --rect 0,0,4096,4096 --pyramid 1 --z all -o top/ zstack/
 ```
 
 ```sh

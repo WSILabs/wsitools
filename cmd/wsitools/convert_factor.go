@@ -84,6 +84,9 @@ func dispatchDownsampleByTarget(
 	codecName string,
 	qualityStr string,
 ) error {
+	if err := checkMultiPlane(target, false, tileOrderName); err != nil {
+		return err
+	}
 	// SVS emitters support jpeg and jpeg2000 only. Reject any other explicit
 	// --codec early so the user gets a clear error instead of silent fallback.
 	if target == "svs" && codecName != "" && codecName != "jpeg" && codecName != "jpeg2000" {

@@ -215,7 +215,15 @@ layout of big single-plane outputs too; revisit if a reader we care about
 fails on big instances. 3.3 `--pyramid all`: every pyramid, each with
 every focal plane, in one series, each with its own Pyramid UID; refused
 unless the pyramids are an EDF image and a same-size other pyramid (the
-only pairing wsireader can split back apart).
+only pairing wsireader can split back apart). 3.3 #120 merged. 3.4: every
+DICOM re-encode route takes several planes: `--codec jpeg` re-encodes each
+plane view (derivedsource), and the engine (`--codec jpeg2000|htj2k`,
+`--tile-size`, `--factor`, `downsample`, lossy `crop`) runs once per plane
+into its own spool (`retile.Spec.Plane`, the first writer moved off the
+`WritePlane` global). `source.WriteGroups` resolves a selection to the
+pyramids and planes to write, with the DICOM-series check in one place.
+Still refused: `--lossless` crops (the decoded crop raster and verbatim L0
+serve one plane).
 - **Layout (mirror the reader, PS3.3 C.7.6.17.3):** one instance per
   level holding every plane, TILED_FULL frames row by row, then plane by
   plane (plane z = frames [z·n, (z+1)·n)).
