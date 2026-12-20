@@ -22,14 +22,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"runtime"
 	"strconv"
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/vbauerster/mpb/v8"
-	"github.com/vbauerster/mpb/v8/decor"
 	"github.com/wsilabs/wsireader"
 	_ "github.com/wsilabs/wsireader/formats/all"
 
@@ -362,18 +359,7 @@ func buildPyramidFromRaster(ctx context.Context, w *streamwriter.Writer, l0 []by
 		}
 	}
 
-	var progress *mpb.Progress
-	var bar *mpb.Bar
-	if !flagQuiet {
-		progress = mpb.New(mpb.WithOutput(os.Stderr))
-		bar = progress.AddBar(totalTiles,
-			mpb.PrependDecorators(
-				decor.Name("encoding "),
-				decor.Percentage(decor.WCSyncSpace),
-			),
-			mpb.AppendDecorators(tileSpeedETADecorators()...),
-		)
-	}
+	bar := newTileProgress("encoding", totalTiles)
 
 	currentRaster := l0
 	currentW, currentH := l0W, l0H
@@ -384,9 +370,7 @@ func buildPyramidFromRaster(ctx context.Context, w *streamwriter.Writer, l0 []by
 		slog.Debug("encoding level", "level", outLvl, "w", currentW, "h", currentH, "tiles", tiles)
 
 		if err := encodeAndWriteLevel(ctx, w, currentRaster, currentW, currentH, workers, outTile, fac, knobs, bar); err != nil {
-			if progress != nil {
-				progress.Wait()
-			}
+			bar.Wait()
 			return fmt.Errorf("level %d: %w", outLvl, err)
 		}
 
@@ -397,9 +381,7 @@ func buildPyramidFromRaster(ctx context.Context, w *streamwriter.Writer, l0 []by
 
 		if outLvl == 0 && postL0Hook != nil {
 			if err := postL0Hook(); err != nil {
-				if progress != nil {
-					progress.Wait()
-				}
+				bar.Wait()
 				return fmt.Errorf("post-L0 hook: %w", err)
 			}
 		}
@@ -408,9 +390,7 @@ func buildPyramidFromRaster(ctx context.Context, w *streamwriter.Writer, l0 []by
 			var herr error
 			currentRaster, currentW, currentH, herr = halveRaster(currentRaster, currentW, currentH)
 			if herr != nil {
-				if progress != nil {
-					progress.Wait()
-				}
+				bar.Wait()
 				return fmt.Errorf("Box halving level %d→%d: %w", outLvl, outLvl+1, herr)
 			}
 			if currentW == 0 || currentH == 0 {
@@ -419,9 +399,7 @@ func buildPyramidFromRaster(ctx context.Context, w *streamwriter.Writer, l0 []by
 		}
 	}
 
-	if progress != nil {
-		progress.Wait()
-	}
+	bar.Wait()
 	return nil
 }
 
@@ -466,7 +444,7 @@ func cropRaster(src []byte, srcW, srcH, dstW, dstH int) []byte {
 // JPEG tiles and writes them via a streamwriter LevelHandle. All pyramid IFDs
 // use NewSubfileType=0 — wsireader's SVS classifier rejects pyramid levels
 // with the reduced bit set. bar may be nil when --quiet is set.
-func encodeAndWriteLevel(ctx context.Context, w *streamwriter.Writer, raster []byte, levelW, levelH, workers, outTile int, fac codec.EncoderFactory, knobs map[string]string, bar *mpb.Bar) error {
+func encodeAndWriteLevel(ctx context.Context, w *streamwriter.Writer, raster []byte, levelW, levelH, workers, outTile int, fac codec.EncoderFactory, knobs map[string]string, bar *progressBar) error {
 	// Codec-agnostic: encode with the requested factory (the source codec on the
 	// lossless-crop path — a JP2K source must not become JPEG below L0) and take
 	// the TIFF Compression/Photometric/level-header from the encoder, mirroring

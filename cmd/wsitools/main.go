@@ -39,6 +39,10 @@ Run 'wsitools <command> --help' for command-specific flags and examples.`,
 		if err := setupLogger(); err != nil {
 			return err
 		}
+		if err := setupProgress(); err != nil {
+			return err
+		}
+		beginEvents(cmd, args)
 		res, applyErr := memlimit.Apply(flagMaxMemory)
 		if applyErr != nil {
 			return applyErr
@@ -87,6 +91,8 @@ func init() {
 	rootCmd.PersistentFlags().BoolVar(&flagVerbose, "verbose", false, "enable per-level summaries on stderr")
 	rootCmd.PersistentFlags().StringVar(&flagLogLevel, "log-level", "info", "debug|info|warn|error")
 	rootCmd.PersistentFlags().StringVar(&flagLogFormat, "log-format", "text", "text|json")
+	rootCmd.PersistentFlags().StringVar(&flagProgress, "progress", "auto",
+		"progress output: auto (a bar on a terminal), bar, json (NDJSON events on stderr), or none")
 	rootCmd.PersistentFlags().StringVar(&flagCPUProfile, "cpu-profile", "", "write CPU profile to <file> (debug)")
 	rootCmd.PersistentFlags().StringVar(&flagMaxMemory, "max-memory", "",
 		"soft memory cap, e.g. 8000 (MiB), 12GiB, or off; default 75% of RAM")
@@ -132,7 +138,11 @@ func main() {
 		}
 	}()
 	rootCmd.SetContext(ctx)
-	if err := rootCmd.ExecuteContext(ctx); err != nil {
+	err := rootCmd.ExecuteContext(ctx)
+	if err == nil {
+		endEvents()
+	}
+	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			fmt.Fprintln(os.Stderr, "interrupted")
 			os.Exit(130)

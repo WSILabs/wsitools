@@ -8,6 +8,10 @@ Global flags (accepted by every command):
 - `--max-memory <size|off>` — soft memory limit (default 75% of RAM). See
   [memory.md](memory.md).
 - `--quiet` — suppress the progress bar (useful in CI / scripts).
+- `--progress auto|bar|json|none` — how progress is shown: `auto` (default)
+  draws a bar when stderr is a terminal; `json` writes NDJSON progress
+  events on stderr for front ends and scripts (see
+  [machine-interface.md](machine-interface.md#progress-events)).
 - `--verbose` — per-level timing summaries on stderr.
 - `--log-format json` — structured JSON logging for log aggregators.
 

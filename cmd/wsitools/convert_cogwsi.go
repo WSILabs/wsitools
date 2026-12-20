@@ -118,7 +118,7 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 		return err
 	}
 
-	if err := w.Close(); err != nil {
+	if err := closeCOGWSI(w); err != nil {
 		return fmt.Errorf("close output: %w", err)
 	}
 

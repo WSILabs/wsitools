@@ -44,6 +44,25 @@ type Options struct {
 	// TileOrder of row-major).
 	FocalPlanes              []source.Source
 	FocalPlaneSpacingMicrons float64
+	// OnFrame, when set, is called after each VOLUME frame is read, for
+	// progress reporting (FrameCount gives the total).
+	OnFrame func()
+}
+
+// FrameCount is the number of VOLUME frames written for src's levels
+// first..last (inclusive) when each holds planes focal planes.
+func FrameCount(src source.Source, first, last, planes int) int64 {
+	if planes < 1 {
+		planes = 1
+	}
+	var n int64
+	for i, l := range src.Levels() {
+		if i >= first && i <= last {
+			g := l.Grid()
+			n += int64(g.X) * int64(g.Y) * int64(planes)
+		}
+	}
+	return n
 }
 
 // volumePlanes is the planes a VOLUME instance holds: opts.FocalPlanes for a
@@ -386,7 +405,7 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 	if err := checkZStack(src, level, planes, opts, frameTiles != nil); err != nil {
 		return err
 	}
-	pd, compressedBytes, err := encapsulatePixelData(planes, level, frameTiles)
+	pd, compressedBytes, err := encapsulatePixelData(planes, level, frameTiles, opts.OnFrame)
 	if err != nil {
 		return err
 	}
