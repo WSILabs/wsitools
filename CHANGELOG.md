@@ -4,6 +4,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Linux release binaries run on older distributions again** (#123).
+  v0.38.0's were built on the GitHub runner image, which had moved to
+  Ubuntu 26.04, so they needed glibc 2.43 and didn't start on Ubuntu 24.04.
+  They are now built in a manylinux_2_28 container and need glibc 2.28 or
+  later (Ubuntu 20.04+, Debian 10+, RHEL 8+). Each release checks the glibc
+  and libstdc++ versions the binary needs, and runs it on AlmaLinux 8,
+  Ubuntu 20.04, Debian 11 and Ubuntu 24.04 before attaching it.
+
 ## [0.38.0] - 2026-12-19
 
 ### Added

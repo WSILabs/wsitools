@@ -1,0 +1,27 @@
+name: Set up the manylinux build container
+description: >
+  Build prerequisites for the Linux release build, which runs in a
+  manylinux_2_28 container (AlmaLinux 8, glibc 2.28, gcc-toolset) so the
+  binary runs on any distribution with glibc 2.28 or later (wsitools#123).
+  The toolset links libstdc++ so that only the system's libstdc++ symbols
+  are needed at run time.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euxo pipefail
+        dnf -y install epel-release || true
+        dnf -y install dnf-plugins-core || true
+        dnf config-manager --set-enabled powertools || true
+        dnf -y install nasm autoconf-archive zip unzip tar git curl pkgconf-pkg-config \
+          perl-IPC-Cmd perl-FindBin binutils
+        # vcpkg can't fetch its own cmake/ninja on every architecture in this
+        # image, so install current ones and tell it to use them.
+        PY=/opt/python/cp312-cp312/bin
+        "$PY/pip" install --upgrade cmake ninja
+        echo "$PY" >> "$GITHUB_PATH"
+        echo "VCPKG_FORCE_SYSTEM_BINARIES=1" >> "$GITHUB_ENV"
+        # A separate vcpkg binary cache from the runner-image builds.
+        echo "VCPKG_CACHE_SALT=-manylinux_2_28" >> "$GITHUB_ENV"
+        git config --global --add safe.directory '*'
