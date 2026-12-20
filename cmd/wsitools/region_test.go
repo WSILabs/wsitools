@@ -177,24 +177,12 @@ func TestResolveRectIndividualNonPositiveWH(t *testing.T) {
 // via `make build`. Tests skip if it's not present.
 func regionBinary(t *testing.T) string {
 	t.Helper()
-	for _, candidate := range []string{"./bin/wsitools", "../../bin/wsitools"} {
-		if abs, err := filepath.Abs(candidate); err == nil {
-			if _, err := os.Stat(abs); err == nil {
-				return abs
-			}
-		}
-	}
-	t.Skip("wsitools binary not found; run `make build` first")
-	return ""
+	return wsitoolsBinary(t)
 }
 
 func regionSample(t *testing.T) string {
 	t.Helper()
-	candidate := filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files/svs/CMU-1-Small-Region.svs")
-	if _, err := os.Stat(candidate); err != nil {
-		t.Skip("sample slide not available")
-	}
-	return candidate
+	return smallSVS(t)
 }
 
 func TestRegionBasicSVS(t *testing.T) {

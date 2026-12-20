@@ -10,15 +10,7 @@ import (
 
 func strippedBinary(t *testing.T) string {
 	t.Helper()
-	for _, candidate := range []string{"./bin/wsitools", "../../bin/wsitools"} {
-		if abs, err := filepath.Abs(candidate); err == nil {
-			if _, err := os.Stat(abs); err == nil {
-				return abs
-			}
-		}
-	}
-	t.Skip("wsitools binary not found; run `make build` first")
-	return ""
+	return wsitoolsBinary(t)
 }
 
 func strippedSample(t *testing.T, rel string) string {

@@ -1,7 +1,8 @@
 .PHONY: test vet cover bench install clean goldens-byte-stable bench-dzi dicom-validate ife-validate check-fixtures
 
 GO ?= go
-BIN = bin/wsitools
+# Windows runs only files with the .exe extension.
+BIN = bin/wsitools$(if $(filter Windows_NT,$(OS)),.exe,)
 # Sentinel fixture used to detect a mis-pointed WSI_TOOLS_TESTDIR. When the var
 # is set, integration tests gate on fixtures under it; a stale/wrong/empty dir
 # (e.g. a path left over from a repo move) makes them all t.Skip() silently —
