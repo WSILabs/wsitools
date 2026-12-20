@@ -285,9 +285,10 @@ func TestValidateMissingPathExitsOne(t *testing.T) {
 		t.Errorf("expected 'error:' on stderr for a missing path:\n%s", out)
 	}
 	// The error must be reported exactly once: main.go prints it, cobra is
-	// silenced (no duplicate capital-E "Error:" line).
-	if n := strings.Count(string(out), "no such file"); n != 1 {
-		t.Errorf("expected the operational error reported once, saw %d times:\n%s", n, out)
+	// silenced (no duplicate capital-E "Error:" line). Count the lines, not
+	// the OS's wording ("no such file" on POSIX, "cannot find" on Windows).
+	if n := strings.Count("\n"+string(out), "\nerror:"); n != 1 || strings.Contains(string(out), "Error:") {
+		t.Errorf("expected the operational error reported once, saw %d error: lines:\n%s", n, out)
 	}
 }
 

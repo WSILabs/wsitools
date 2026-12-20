@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -57,26 +56,10 @@ func TestTileOrderFormatValidation(t *testing.T) {
 // relative to the repo root; skips the test if not found.
 func findBinary(t *testing.T) string {
 	t.Helper()
-	for _, p := range []string{
-		"/Users/cornish/GitHub/wsitools/bin/wsitools",
-		"./bin/wsitools",
-		"../../bin/wsitools",
-	} {
-		if _, err := os.Stat(p); err == nil {
-			abs, _ := filepath.Abs(p)
-			return abs
-		}
-	}
-	t.Skip("wsitools binary not found; run `make build` first")
-	return ""
+	return wsitoolsBinary(t)
 }
 
 func findSample(t *testing.T) string {
 	t.Helper()
-	candidate := filepath.Join(os.Getenv("HOME"), "GitHub/wsireader/sample_files/svs/CMU-1-Small-Region.svs")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate
-	}
-	t.Skip("sample file not available")
-	return ""
+	return smallSVS(t)
 }
