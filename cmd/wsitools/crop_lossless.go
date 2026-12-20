@@ -124,7 +124,10 @@ func writeLosslessL0(w *streamwriter.Writer, srcL0 *wsireader.Level, standalone 
 			submitErr = err
 			break
 		}
-		bar.Increment()
+		if err := bar.Tick(); err != nil {
+			submitErr = err
+			break
+		}
 	}
 	lh.CloseInput()
 	if submitErr != nil {
@@ -176,7 +179,9 @@ func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stand
 		if err := h.WriteTile(uint32(ox), uint32(oy), body); err != nil {
 			return fmt.Errorf("write tile (%d,%d): %w", ox, oy, err)
 		}
-		bar.Increment()
+		if err := bar.Tick(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -192,6 +197,10 @@ func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stand
 // A --tile-size other than the source's is refused too: level 0 keeps the
 // source's tiles.
 func checkLosslessTarget(target string, srcL0 *wsireader.Level) error {
+	return unsupportedOp(checkLosslessTargetRefusal(target, srcL0))
+}
+
+func checkLosslessTargetRefusal(target string, srcL0 *wsireader.Level) error {
 	if cvTileSize > 0 && cvTileSize != srcL0.TileSize.W {
 		return fmt.Errorf("--lossless keeps the source's %dx%d level-0 tiles; drop --tile-size %d",
 			srcL0.TileSize.W, srcL0.TileSize.H, cvTileSize)

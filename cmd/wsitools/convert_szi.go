@@ -12,6 +12,7 @@ import (
 	"github.com/wsilabs/wsireader"
 
 	"github.com/wsilabs/wsitools/internal/dzi"
+	"github.com/wsilabs/wsitools/internal/osutil"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/szi"
 )
@@ -32,14 +33,20 @@ func runConvertSZI(cmd *cobra.Command, input string, start time.Time) error {
 
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return fmt.Errorf("%s exists (use --force)", cvOutput)
+			return outputExists(cvOutput, "%s exists (use --force)", cvOutput)
 		}
 	}
-	f, err := os.Create(cvOutput)
+	// Write a temp file beside the output and rename it into place once
+	// complete (wsitools#107).
+	tmp := osutil.TempPath(cvOutput, ".tmp")
+	f, err := os.Create(tmp)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		f.Close()
+		os.Remove(tmp) // gone already after the rename
+	}()
 
 	name := strings.TrimSuffix(filepath.Base(cvOutput), ".szi")
 
@@ -106,6 +113,12 @@ func runConvertSZI(cmd *cobra.Command, input string, start time.Time) error {
 	}
 	if err := w.Close(); err != nil {
 		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := osutil.Rename(tmp, cvOutput); err != nil {
+		return fmt.Errorf("rename into place: %w", err)
 	}
 	infof("wrote %s (%s)\n", cvOutput, time.Since(start).Round(time.Millisecond))
 	return nil

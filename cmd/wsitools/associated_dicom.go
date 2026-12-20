@@ -70,7 +70,7 @@ func resolveAssocOutputDICOMPath(in, out string, inPlace, overwrite bool) (strin
 	}
 	abs, _ := filepath.Abs(out)
 	if _, err := os.Stat(abs); err == nil && !overwrite {
-		return "", fmt.Errorf("output %s already exists (use --force)", abs)
+		return "", outputExists(abs, "output %s already exists (use --force)", abs)
 	}
 	absSeries, _ := filepath.Abs(seriesDir)
 	if abs == absSeries {
@@ -225,7 +225,7 @@ func commitDICOMEdit(seriesDir, outDir string, inPlace bool, addFn func(dstDir s
 		base = seriesDir
 	}
 	parent := filepath.Dir(strings.TrimRight(base, string(filepath.Separator)))
-	tmp, err := os.MkdirTemp(parent, ".wsitools-dcmedit-*")
+	tmp, err := os.MkdirTemp(parent, osutil.TempPrefix+"dcmedit-*")
 	if err != nil {
 		return err
 	}

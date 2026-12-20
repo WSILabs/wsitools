@@ -61,7 +61,7 @@ const probabilityRowsPerStrip = 64
 // onTile, if non-nil, is called once per tile written (used to drive a progress
 // bar). It is called from the single writing goroutine, so it need not be
 // concurrency-safe.
-func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta IScanMeta, onTile func()) error {
+func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta IScanMeta, onTile func() error) error {
 	if len(levels) == 0 {
 		return fmt.Errorf("bifwriter: no pyramid levels")
 	}
@@ -171,7 +171,9 @@ func WritePyramid(out io.WriterAt, levels []PyramidLevel, ov Overview, meta ISca
 				}
 				cur += uint64(nb)
 				if onTile != nil {
-					onTile()
+					if err := onTile(); err != nil {
+						return err
+					}
 				}
 			}
 		}

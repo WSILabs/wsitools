@@ -84,7 +84,7 @@ func writeBIF(j bifJob) (int, error) {
 	}
 	if !j.force {
 		if _, err := os.Stat(j.output); err == nil {
-			return 0, fmt.Errorf("output %s already exists (use --force)", j.output)
+			return 0, outputExists(j.output, "output %s already exists (use --force)", j.output)
 		}
 	}
 
@@ -172,7 +172,7 @@ func writeBIF(j bifJob) (int, error) {
 	meta := bifwriter.IScanMeta{Magnification: magInt, ScanRes: mpp}
 
 	// Atomic write: temp → fsync → rename.
-	tmp := j.output + ".tmp"
+	tmp := osutil.TempPath(j.output, ".tmp")
 	f, err := os.Create(tmp)
 	if err != nil {
 		return 0, fmt.Errorf("create %s: %w", tmp, err)
@@ -184,7 +184,7 @@ func writeBIF(j bifJob) (int, error) {
 		totalTiles += int64(cols) * int64(rows)
 	}
 	bar := newTileProgress("copying", totalTiles)
-	if err := bifwriter.WritePyramid(f, plevels, ov, meta, bar.Increment); err != nil {
+	if err := bifwriter.WritePyramid(f, plevels, ov, meta, bar.Tick); err != nil {
 		f.Close()
 		os.Remove(tmp)
 		bar.Wait()

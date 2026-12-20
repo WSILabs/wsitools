@@ -38,7 +38,7 @@ func writeOrdered(t *testing.T, order []tileKey, skip map[tileKey]bool) []byte {
 	}
 	ents, _ := os.ReadDir(dir)
 	for _, e := range ents {
-		if strings.HasSuffix(e.Name(), ".spool") || strings.HasSuffix(e.Name(), ".tmp") {
+		if strings.HasPrefix(e.Name(), ".wsitools-") || strings.HasSuffix(e.Name(), ".spool") || strings.HasSuffix(e.Name(), ".tmp") {
 			t.Errorf("leftover %s", e.Name())
 		}
 	}

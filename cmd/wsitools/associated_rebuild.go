@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/wsilabs/wsitools/internal/osutil"
+
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
@@ -79,7 +81,9 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			if err := h.WriteTile(uint32(tx), uint32(ty), buf[:n]); err != nil {
 				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 			}
-			bar.Increment()
+			if err := bar.Tick(); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -159,7 +163,7 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 		return fmt.Errorf("source has no pyramid levels")
 	}
 	md := src.Metadata()
-	tmp := fmt.Sprintf("%s.tmp-%d", outPath, os.Getpid())
+	tmp := osutil.TempPath(outPath, ".tmp")
 	opts := cogwsiwriter.Options{
 		BigTIFF:      cogwsiwriter.BigTIFFAuto,
 		ToolsVersion: Version,

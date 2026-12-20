@@ -12,6 +12,13 @@ Global flags (accepted by every command):
   draws a bar when stderr is a terminal; `json` writes NDJSON progress
   events on stderr for front ends and scripts (see
   [machine-interface.md](machine-interface.md#progress-events)).
+- `--error-format text|json` — how a failure is reported: `text` (default)
+  ends stderr with `error: <message>`; `json` with one object carrying a
+  stable error code (see
+  [machine-interface.md](machine-interface.md#errors-and-exit-codes)).
+- `--cancel-on-stdin` — cancel the run, cleaning up, when stdin closes or a
+  `cancel` line arrives: a way for a front end to cancel that also works on
+  Windows (see [machine-interface.md](machine-interface.md#cancellation)).
 - `--verbose` — per-level timing summaries on stderr.
 - `--log-format json` — structured JSON logging for log aggregators.
 

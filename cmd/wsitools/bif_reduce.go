@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"github.com/wsilabs/wsitools/internal/osutil"
 )
 
 // BIF as a reduce/crop target (wsitools#11, #12): convert --to bif
@@ -21,7 +23,7 @@ import (
 // checkBIFCodec rejects a --codec BIF can't hold: BIF is a JPEG container.
 func checkBIFCodec(codecName string) error {
 	if codecName != "" && codecName != "jpeg" {
-		return fmt.Errorf("convert --to bif: --codec %q not supported; BIF is a JPEG container (only --codec jpeg)", codecName)
+		return withCode(codeUnsupportedCodec, "", fmt.Errorf("convert --to bif: --codec %q not supported; BIF is a JPEG container (only --codec jpeg)", codecName))
 	}
 	return nil
 }
@@ -46,10 +48,10 @@ func factorKnobs(input, codecName, qualityStr string) (map[string]string, error)
 func viaTempTIFF(input, output string, force bool, workers int, emit func(tmp string) error) (int, error) {
 	if !force {
 		if _, err := os.Stat(output); err == nil {
-			return 0, fmt.Errorf("output %s already exists (use --force)", output)
+			return 0, outputExists(output, "output %s already exists (use --force)", output)
 		}
 	}
-	f, err := os.CreateTemp(filepath.Dir(output), filepath.Base(output)+".*.tiff")
+	f, err := os.CreateTemp(filepath.Dir(output), osutil.TempPrefix+filepath.Base(output)+"-*.tiff")
 	if err != nil {
 		return 0, fmt.Errorf("create temporary TIFF: %w", err)
 	}

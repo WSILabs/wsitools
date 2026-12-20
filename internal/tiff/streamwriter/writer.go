@@ -87,10 +87,10 @@ type Writer struct {
 }
 
 // Create opens a new streaming TIFF for writing at path. The file is
-// created at path+".tmp" and atomically renamed on successful Close.
+// created at a temp path beside it (osutil.TempPath) and atomically renamed on successful Close.
 func Create(path string, opts Options) (*Writer, error) {
 	bigtiff := tiff.Resolve(opts.BigTIFF, 0)
-	tmp := path + ".tmp"
+	tmp := osutil.TempPath(path, ".tmp")
 	f, err := os.Create(tmp)
 	if err != nil {
 		return nil, fmt.Errorf("streamwriter: create tmp: %w", err)

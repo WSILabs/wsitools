@@ -74,7 +74,7 @@ func runRegion(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--output: only PNG output is supported (got %q)", regionOutput)
 	}
 	if _, err := os.Stat(regionOutput); err == nil && !regionForce {
-		return fmt.Errorf("output exists; pass --force to overwrite (%q)", regionOutput)
+		return outputExists(regionOutput, "output exists; pass --force to overwrite (%q)", regionOutput)
 	}
 
 	if cmd.Flags().Changed("image") && cmd.Flags().Changed("pyramid") {

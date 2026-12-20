@@ -5,6 +5,8 @@ This page describes the output meant for such callers, and what stays stable.
 
 - [Progress events](#progress-events) (`--progress json`)
 - [Capabilities](#capabilities) (`capabilities --json`)
+- [Errors and exit codes](#errors-and-exit-codes) (`--error-format json`)
+- [Cancellation](#cancellation) (signals, `--cancel-on-stdin`)
 
 ## Stability
 
@@ -13,7 +15,9 @@ between releases. The machine interfaces on this page are versioned
 separately:
 
 - Each one carries a **schema number** (for progress events, the `schema`
-  field of the `start` event; for capabilities, the document's `schema`).
+  field of the `start` event; for capabilities, the document's `schema`;
+  error codes and exit codes are covered by the same rules: codes are only
+  added).
 - Within a schema, releases only **add**: new events, new fields, new values
   of a field that is documented as open-ended. Readers must ignore events
   and fields they don't know.
@@ -155,3 +159,75 @@ Every target accepts `--factor`/`--target-mag` and `--rect`. When `--codec`
 is absent, `convert` copies the source's tiles if their codec is conformant
 for the target, and otherwise re-encodes them. The readable source formats aren't listed yet: that
 list is wsireader's, and is waiting on an API to read it from (wsireader#109).
+
+## Errors and exit codes
+
+Exit codes (the same with and without `--error-format`):
+
+| Exit | Meaning |
+|---|---|
+| 0 | Success. |
+| 1 | Failure. |
+| 2 | `validate` found problems (it prints its report first). |
+| 130 | Interrupted (see [Cancellation](#cancellation)). |
+
+By default a failure ends stderr with one line, `error: <message>` (or
+`interrupted`). With the global `--error-format json`, that last line is
+instead one JSON object:
+
+```json
+{"error":{"code":"output_exists","message":"output a.tiff already exists (use --force)","path":"a.tiff"},"exit_code":1}
+```
+
+`message` is the human message, for display; don't parse it. `path`, when
+present, is the file the error concerns. `code` is one of:
+
+| `code` | Meaning |
+|---|---|
+| `usage` | Bad flags or arguments (an unknown flag, a missing argument, an invalid value of a global flag). |
+| `input_not_found` | The input path doesn't exist. |
+| `input_unsupported` | The input isn't a slide wsitools can read, or uses a codec or layout it can't (fluorescence, for one). |
+| `input_corrupt` | The input's format is recognized but its data is damaged. |
+| `output_exists` | The output exists and `--force` wasn't given. |
+| `unsupported_codec` | The `--codec` can't be written into that container (see `capabilities`). |
+| `unsupported_operation` | That combination of source, target and flags isn't supported (a tile order, a lossless crop, a Z-stack into a target that can't hold one). |
+| `io` | A file-system error: permissions, a full disk, a missing output directory. |
+| `canceled` | Interrupted; the exit code is 130. |
+| `validation_failed` | `validate` found problems; the exit code is 2. |
+| `other` | Anything else. |
+
+New codes may be added; treat an unknown one as `other`. An out-of-memory
+crash can't be reported this way: the process dies (see
+[memory.md](memory.md) for `--max-memory`).
+
+## Cancellation
+
+A write command (`convert`, `downsample`, `crop`, `transcode`) that is
+canceled stops within about one tile, removes everything it wrote, and
+exits 130. (The associated-image edits are short; they too write under a
+temporary name and leave nothing behind when interrupted.)
+
+- **Nothing at the destination.** Every writer builds its output under a
+  temporary name and renames it into place only once it is complete
+  (DICOM's directory of instances and Deep Zoom's manifest and tile tree
+  included). An output that existed before a `--force` run is left as it
+  was.
+- **No temporary files.** They are removed on the way out.
+
+Ways to cancel:
+
+- **SIGINT or SIGTERM** (Linux, macOS), or **Ctrl+C / Ctrl+Break** in a
+  Windows console.
+- **`--cancel-on-stdin`** (any OS; the way for a Windows front end, which
+  can't send a child process a signal): with this global flag, wsitools
+  cancels when its stdin reaches end of file or a line `cancel` arrives.
+  Start it with stdin as a pipe and close the pipe (or write `cancel` and a
+  newline) to cancel. Because a parent that exits closes the pipe, its
+  child stops too. Don't pass the flag with stdin at end of file from the
+  start (`/dev/null`, `NUL`): it would cancel at once.
+
+Killing the process (SIGKILL, `TerminateProcess`) runs no cleanup. It can
+leave temporary files beside the output, all named `.wsitools-*`, which can
+be removed once no wsitools process is writing to that directory. (A
+re-encode to DICOM also spools tiles in the system temp directory, under
+`wsitools-dcm-spool-*`.)

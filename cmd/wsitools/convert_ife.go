@@ -104,7 +104,7 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	}
 	if !j.force {
 		if _, err := os.Stat(j.output); err == nil {
-			return 0, false, fmt.Errorf("output %s already exists (use --force)", j.output)
+			return 0, false, outputExists(j.output, "output %s already exists (use --force)", j.output)
 		}
 	}
 	if j.codec != "" {

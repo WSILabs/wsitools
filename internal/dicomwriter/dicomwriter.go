@@ -45,8 +45,9 @@ type Options struct {
 	FocalPlanes              []source.Source
 	FocalPlaneSpacingMicrons float64
 	// OnFrame, when set, is called after each VOLUME frame is read, for
-	// progress reporting (FrameCount gives the total).
-	OnFrame func()
+	// progress reporting (FrameCount gives the total); an error it returns
+	// (a cancel) stops the write.
+	OnFrame func() error
 }
 
 // FrameCount is the number of VOLUME frames written for src's levels

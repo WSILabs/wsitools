@@ -39,7 +39,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	}
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return fmt.Errorf("output %s already exists (use --force)", cvOutput)
+			return outputExists(cvOutput, "output %s already exists (use --force)", cvOutput)
 		}
 	}
 	src, slide, err := source.OpenWithSlide(input)
@@ -179,7 +179,7 @@ func emitDICOMPyramids(pyrs []dicomwriter.Pyramid, opts dicomwriter.Options, out
 	}
 	bar := newTileProgress("writing", total)
 	defer bar.Wait()
-	opts.OnFrame = bar.Increment
+	opts.OnFrame = bar.Tick
 	return emitDICOMDir(outDir, force, func(newWriter func(string) (io.WriteCloser, error)) error {
 		if err := dicomwriter.WriteSeries(pyrs, opts, newWriter); err != nil {
 			return fmt.Errorf("write DICOM series: %w", err)
@@ -210,6 +210,10 @@ func checkAllZ(cmd *cobra.Command) error {
 // TILED_FULL). convert, downsample and crop all check it once they know
 // their target.
 func checkMultiPlane(target string, lossless bool, tileOrderName string) error {
+	return unsupportedOp(checkMultiPlaneRefusal(target, lossless, tileOrderName))
+}
+
+func checkMultiPlaneRefusal(target string, lossless bool, tileOrderName string) error {
 	sel := source.Selection()
 	if !sel.IsMulti() {
 		return nil
@@ -253,7 +257,7 @@ func writeDICOMSingle(src source.Source, opts dicomwriter.Options, start time.Ti
 	}
 	bar := newTileProgress("writing", dicomwriter.FrameCount(src, cvDICOMLevel, cvDICOMLevel, len(opts.FocalPlanes)))
 	defer bar.Wait()
-	opts.OnFrame = bar.Increment
+	opts.OnFrame = bar.Tick
 	if err := dicomwriter.WriteVolumeInstance(f, src, cvDICOMLevel, opts); err != nil {
 		f.Close()
 		_ = os.Remove(cvOutput)
@@ -290,7 +294,7 @@ func dicomTileOrder(name string) tileorder.OrderStrategy {
 func emitDICOM(src source.Source, opts dicomwriter.Options, outDir string, force bool) error {
 	bar := newTileProgress("writing", dicomwriter.FrameCount(src, 0, len(src.Levels())-1, len(opts.FocalPlanes)))
 	defer bar.Wait()
-	opts.OnFrame = bar.Increment
+	opts.OnFrame = bar.Tick
 	return emitDICOMDir(outDir, force, func(newWriter func(string) (io.WriteCloser, error)) error {
 		if err := dicomwriter.WritePyramid(src, opts, newWriter); err != nil {
 			return fmt.Errorf("write DICOM pyramid: %w", err)
@@ -304,7 +308,7 @@ func emitDICOM(src source.Source, opts dicomwriter.Options, outDir string, force
 // failed run never leaves a partial output.
 func emitDICOMDir(outDir string, force bool, write func(newWriter func(string) (io.WriteCloser, error)) error) error {
 	parent := filepath.Dir(outDir)
-	tmp, err := os.MkdirTemp(parent, ".wsitools-dcm-*")
+	tmp, err := os.MkdirTemp(parent, osutil.TempPrefix+"dcm-*")
 	if err != nil {
 		return fmt.Errorf("create temp dir: %w", err)
 	}

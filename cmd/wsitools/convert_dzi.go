@@ -18,6 +18,7 @@ import (
 	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/codec/jpeg"
 	"github.com/wsilabs/wsitools/internal/dzi"
+	"github.com/wsilabs/wsitools/internal/osutil"
 	"github.com/wsilabs/wsitools/internal/retile"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/szi"
@@ -38,10 +39,10 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 	manifestPath := base + ".dzi"
 	if !cvForce {
 		if _, err := os.Stat(manifestPath); err == nil {
-			return fmt.Errorf("%s exists (use --force)", manifestPath)
+			return outputExists(manifestPath, "%s exists (use --force)", manifestPath)
 		}
 		if _, err := os.Stat(base + "_files"); err == nil {
-			return fmt.Errorf("%s_files exists (use --force)", base)
+			return outputExists(base+"_files", "%s_files exists (use --force)", base)
 		}
 	}
 	root := filepath.Dir(manifestPath)
@@ -49,7 +50,7 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 	sidecar := filepath.Join(root, dziScanPropertiesFile)
 	if !cvForce && hasScanProperties(md) {
 		if _, err := os.Stat(sidecar); err == nil {
-			return fmt.Errorf("%s exists (use --force); wsireader reads one per directory, so give each .dzi its own directory", sidecar)
+			return outputExists(sidecar, "%s exists (use --force); wsireader reads one per directory, so give each .dzi its own directory", sidecar)
 		}
 	}
 	name := filepath.Base(base)
@@ -100,7 +101,16 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 		Name: name, Width: outW, Height: outH,
 		Format: dziFormat, TileSize: tileSize, Overlap: overlap,
 	}
-	w, err := dzi.NewWriter(&dirFS{root: root}, cfg)
+	// Build the manifest, the tile tree and the sidecar in a temp directory
+	// beside the output and move them into place once complete, so a failed
+	// or interrupted run leaves nothing behind and an existing output (a
+	// --force run) is replaced only by a finished one (wsitools#107).
+	tmp := osutil.TempPath(manifestPath, "")
+	if err := os.MkdirAll(tmp, 0o755); err != nil {
+		return fmt.Errorf("create temp dir: %w", err)
+	}
+	defer os.RemoveAll(tmp)
+	w, err := dzi.NewWriter(&dirFS{root: tmp}, cfg)
 	if err != nil {
 		return err
 	}
@@ -117,8 +127,24 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 	// file an SZI carries, which wsireader reads beside a .dzi (wsitools#29,
 	// wsireader#7). The .dzi manifest stays standard Deep Zoom.
 	if md = scaledMetadata(md, factor); hasScanProperties(md) {
-		if err := writeDZIScanProperties(sidecar, md, outW, outH); err != nil {
+		if err := writeDZIScanProperties(filepath.Join(tmp, dziScanPropertiesFile), md, outW, outH); err != nil {
 			return err
+		}
+	}
+	// Move everything written (the manifest, <name>_files/, the associated
+	// images' <name>_associated/, the sidecar) into the output's directory.
+	startPhase("finalizing")
+	written, err := os.ReadDir(tmp)
+	if err != nil {
+		return err
+	}
+	for _, e := range written {
+		dst := filepath.Join(root, e.Name())
+		if err := os.RemoveAll(dst); err != nil { // only when --force: checked above
+			return fmt.Errorf("replace %s: %w", dst, err)
+		}
+		if err := osutil.Rename(filepath.Join(tmp, e.Name()), dst); err != nil {
+			return fmt.Errorf("move %s into place: %w", dst, err)
 		}
 	}
 	infof("wrote %s + %s_files/ (%s)\n", manifestPath, base, time.Since(start).Round(time.Millisecond))

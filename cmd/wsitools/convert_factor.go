@@ -90,7 +90,7 @@ func dispatchDownsampleByTarget(
 	// SVS emitters support jpeg and jpeg2000 only. Reject any other explicit
 	// --codec early so the user gets a clear error instead of silent fallback.
 	if target == "svs" && codecName != "" && codecName != "jpeg" && codecName != "jpeg2000" {
-		return fmt.Errorf("SVS crop/downsample supports jpeg or jpeg2000; use --to tiff for %s", codecName)
+		return withCode(codeUnsupportedCodec, "", fmt.Errorf("SVS crop/downsample supports jpeg or jpeg2000; use --to tiff for %s", codecName))
 	}
 	switch target {
 	case "svs":

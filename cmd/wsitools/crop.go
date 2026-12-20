@@ -156,7 +156,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	}
 	if !force {
 		if _, err := os.Stat(output); err == nil {
-			return fmt.Errorf("output exists (use --force to overwrite): %s", output)
+			return outputExists(output, "output exists (use --force to overwrite): %s", output)
 		}
 	}
 	absIn, _ := filepath.Abs(input)
@@ -269,7 +269,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	// constraint). Reject any other explicit --codec so the user gets a clear
 	// error instead of a silent fallback.
 	if target == "svs" && codecName != "" && codecName != "jpeg" && codecName != "jpeg2000" {
-		return fmt.Errorf("SVS crop/downsample supports jpeg or jpeg2000; use --to tiff for %s", codecName)
+		return withCode(codeUnsupportedCodec, "", fmt.Errorf("SVS crop/downsample supports jpeg or jpeg2000; use --to tiff for %s", codecName))
 	}
 
 	// Re-encode quality: derive from resolved knobs (85 by default, or the

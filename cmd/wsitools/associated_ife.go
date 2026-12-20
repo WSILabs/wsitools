@@ -91,7 +91,7 @@ func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 
 	// Write to a temp file in the same directory so the final rename is atomic.
 	dir := filepath.Dir(outPath)
-	tmp, err := os.CreateTemp(dir, ".ife-edit-*.tmp")
+	tmp, err := os.CreateTemp(dir, osutil.TempPrefix+"ife-edit-*.tmp")
 	if err != nil {
 		return fmt.Errorf("ife rebuild: create temp: %w", err)
 	}

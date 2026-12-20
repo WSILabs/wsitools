@@ -42,10 +42,19 @@ Run 'wsitools <command> --help' for command-specific flags and examples.`,
 		if err := setupProgress(); err != nil {
 			return err
 		}
-		beginEvents(cmd, args)
+		if flagErrorFormat != "text" && flagErrorFormat != "json" {
+			return fmt.Errorf("invalid --error-format %q: want text|json", flagErrorFormat)
+		}
 		res, applyErr := memlimit.Apply(flagMaxMemory)
 		if applyErr != nil {
 			return applyErr
+		}
+		// The flags are valid: from here on a failure isn't a usage error.
+		preRunStarted = true
+		runCtx = cmd.Context()
+		beginEvents(cmd, args)
+		if flagCancelOnStdin {
+			go watchStdin(os.Stdin, cancelRun)
 		}
 		memLimitResult = res
 		slog.Debug("memory soft limit",
@@ -93,6 +102,10 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&flagLogFormat, "log-format", "text", "text|json")
 	rootCmd.PersistentFlags().StringVar(&flagProgress, "progress", "auto",
 		"progress output: auto (a bar on a terminal), bar, json (NDJSON events on stderr), or none")
+	rootCmd.PersistentFlags().StringVar(&flagErrorFormat, "error-format", "text",
+		"how a failure is reported on stderr: text (an \"error: …\" line) or json (one object with a stable code)")
+	rootCmd.PersistentFlags().BoolVar(&flagCancelOnStdin, "cancel-on-stdin", false,
+		"cancel the run, cleaning up, when stdin closes or a \"cancel\" line arrives (for front ends; works on Windows)")
 	rootCmd.PersistentFlags().StringVar(&flagCPUProfile, "cpu-profile", "", "write CPU profile to <file> (debug)")
 	rootCmd.PersistentFlags().StringVar(&flagMaxMemory, "max-memory", "",
 		"soft memory cap, e.g. 8000 (MiB), 12GiB, or off; default 75% of RAM")
@@ -127,8 +140,11 @@ func setupLogger() error {
 }
 
 func main() {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithCancel(sigCtx)
 	defer cancel()
+	cancelRun = cancel
 	defer func() {
 		// Always finalize CPU profile on exit so SIGINT mid-run still writes data.
 		if cpuProfileFile != nil {
@@ -141,18 +157,14 @@ func main() {
 	err := rootCmd.ExecuteContext(ctx)
 	if err == nil {
 		endEvents()
+		return
 	}
-	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			fmt.Fprintln(os.Stderr, "interrupted")
-			os.Exit(130)
-		}
-		if errors.Is(err, errValidationFailed) {
-			os.Exit(2) // report already printed by `validate`; no "error:" line
-		}
-		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
+	// A run that fails after a cancel was canceled, whatever error the
+	// interrupted step reported.
+	if ctx.Err() != nil && !errors.Is(err, context.Canceled) {
+		err = fmt.Errorf("%w (%v)", context.Canceled, err)
 	}
+	os.Exit(reportError(os.Stderr, err, eventInput))
 }
 
 // infof prints an informational / success line to stdout, suppressed by the

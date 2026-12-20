@@ -28,7 +28,7 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 	}
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return fmt.Errorf("output %s already exists (use --force)", cvOutput)
+			return outputExists(cvOutput, "output %s already exists (use --force)", cvOutput)
 		}
 	}
 	bigTIFFMode, err := parseBigTIFFFlag(cvBigTIFFFlag)

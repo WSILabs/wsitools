@@ -31,7 +31,7 @@ func checkReducePaths(input, output string, force bool, quality, workers int) (i
 	}
 	if !force {
 		if _, err := os.Stat(output); err == nil {
-			return 0, fmt.Errorf("output exists (use --force to overwrite): %s", output)
+			return 0, outputExists(output, "output exists (use --force to overwrite): %s", output)
 		}
 	}
 	absIn, _ := filepath.Abs(input)

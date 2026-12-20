@@ -76,10 +76,10 @@ type assocImage struct {
 
 const fileHeaderSize = 38
 
-// Create opens path for writing (via path+".tmp", atomic-renamed on Finalize) and
+// Create opens path for writing (via a temp file beside it, atomic-renamed on Finalize) and
 // reserves the 38-byte FILE_HEADER. Tile blobs are appended after it.
 func Create(path string, opts Options) (*Writer, error) {
-	tmp := path + ".tmp"
+	tmp := osutil.TempPath(path, ".tmp")
 	f, err := os.Create(tmp)
 	if err != nil {
 		return nil, fmt.Errorf("ife: create %s: %w", tmp, err)
