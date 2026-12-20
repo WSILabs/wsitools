@@ -36,7 +36,7 @@ runs:
       uses: actions/cache@v4
       with:
         path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-        key: vcpkg-${{ inputs.vcpkg-triplet }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', format('.github/vcpkg-triplets/{0}.cmake', inputs.vcpkg-triplet)) }}
+        key: vcpkg-${{ inputs.vcpkg-triplet }}${{ env.VCPKG_CACHE_SALT }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', format('.github/vcpkg-triplets/{0}.cmake', inputs.vcpkg-triplet)) }}
 
     - name: Install codec libs (static)
       shell: bash

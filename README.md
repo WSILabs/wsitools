@@ -95,8 +95,9 @@ OME-OneFrame), convert targets, and per-format caveats:
 
 Download the archive for your platform from the
 [latest release](https://github.com/WSILabs/wsitools/releases/latest), extract,
-and run `wsitools`. Every binary is statically linked and bundles all codecs
-(jpeg, jpeg2000, htj2k, jpegxl, avif, webp) — no toolchain or libraries needed.
+and run `wsitools`. Every binary bundles all codecs
+(jpeg, jpeg2000, htj2k, jpegxl, avif, webp), statically linked, so no toolchain
+or codec libraries are needed.
 Verify with `sha256sum -c SHA256SUMS`.
 
 | Platform | Asset |
@@ -104,6 +105,11 @@ Verify with `sha256sum -c SHA256SUMS`.
 | Linux x86-64 / arm64 | `wsitools-linux-{amd64,arm64}.tar.gz` |
 | macOS Apple Silicon / Intel | `wsitools-darwin-{arm64,amd64}.tar.gz` |
 | Windows x86-64 | `wsitools-windows-amd64.zip` |
+
+The Linux binaries link the codecs statically and use the system's C
+library: they need **glibc 2.28 or later** (Ubuntu 20.04+, Debian 10+,
+RHEL/AlmaLinux/Rocky 8+). Each release checks this by running them on
+AlmaLinux 8, Ubuntu 20.04, Debian 11 and Ubuntu 24.04.
 
 > macOS binaries are **not yet signed or notarized**. On first run, clear the
 > quarantine flag with `xattr -d com.apple.quarantine wsitools`, or allow the

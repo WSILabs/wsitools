@@ -142,12 +142,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-latest,    goos: linux,   goarch: amd64, triplet: x64-linux-static,   static: "false", bin: wsitools,     archive: tar }
-          - { runner: ubuntu-24.04-arm, goos: linux,   goarch: arm64, triplet: arm64-linux-static, static: "false", bin: wsitools,     archive: tar }
-          - { runner: macos-latest,     goos: darwin,  goarch: arm64, triplet: arm64-osx-static,   static: "false", bin: wsitools,     archive: tar }
-          - { runner: macos-latest,     goos: darwin,  goarch: amd64, triplet: x64-osx-static,     static: "false", bin: wsitools,     archive: tar }
-          - { runner: windows-latest,   goos: windows, goarch: amd64, triplet: x64-mingw-static,   static: "true",  bin: wsitools.exe, archive: zip }
+          # Linux builds in a manylinux_2_28 container (glibc 2.28), not on the
+          # runner image: glibc is linked dynamically, so the binary needs the
+          # build host's glibc, and ubuntu-latest moving to 26.04 made v0.38.0
+          # need glibc 2.43 (wsitools#123). verify-linux checks the result.
+          - { runner: ubuntu-latest,    goos: linux,   goarch: amd64, triplet: x64-linux-static,   static: "false", bin: wsitools,     archive: tar, container: "quay.io/pypa/manylinux_2_28_x86_64" }
+          - { runner: ubuntu-24.04-arm, goos: linux,   goarch: arm64, triplet: arm64-linux-static, static: "false", bin: wsitools,     archive: tar, container: "quay.io/pypa/manylinux_2_28_aarch64" }
+          - { runner: macos-latest,     goos: darwin,  goarch: arm64, triplet: arm64-osx-static,   static: "false", bin: wsitools,     archive: tar, container: "" }
+          - { runner: macos-latest,     goos: darwin,  goarch: amd64, triplet: x64-osx-static,     static: "false", bin: wsitools,     archive: tar, container: "" }
+          - { runner: windows-latest,   goos: windows, goarch: amd64, triplet: x64-mingw-static,   static: "true",  bin: wsitools.exe, archive: zip, container: "" }
     runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -170,9 +175,9 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Install vcpkg build prerequisites (Linux)
+      - name: Install build prerequisites (Linux, manylinux container)
         if: matrix.goos == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y autoconf-archive nasm
+        uses: ./.github/actions/setup-manylinux
 
       - name: Install vcpkg build prerequisites (macOS)
         if: matrix.goos == 'darwin'
@@ -287,6 +292,9 @@ jobs:
           fi
 
       - name: Upload to release
+        # Linux archives go to the release from verify-linux, once they have
+        # run on the oldest supported distributions.
+        if: matrix.goos != 'linux'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -295,9 +303,58 @@ jobs:
           TAG="${{ github.event.inputs.ref || github.ref_name }}"
           gh release upload "$TAG" "${{ steps.archive.outputs.asset }}" --clobber --repo "$GITHUB_REPOSITORY"
 
+      - name: Hand the Linux archive to verify-linux
+        if: matrix.goos == 'linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.archive.outputs.asset }}
+          path: ${{ steps.archive.outputs.asset }}
+
+  verify-linux:
+    name: verify linux/${{ matrix.goarch }}
+    needs: build
+    if: always() && needs.build.result == 'success'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest,    goarch: amd64 }
+          - { runner: ubuntu-24.04-arm, goarch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wsitools-linux-${{ matrix.goarch }}.tar.gz
+      - name: Check the glibc and libstdc++ the binary needs
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -xzf wsitools-linux-${{ matrix.goarch }}.tar.gz
+          scripts/check-linux-binary.sh wsitools-linux-${{ matrix.goarch }}/wsitools
+      - name: Run it on old and current distributions
+        shell: bash
+        run: |
+          set -euo pipefail
+          for img in almalinux:8 ubuntu:20.04 debian:11 ubuntu:24.04; do
+            echo "=== $img"
+            docker run --rm -v "$PWD/wsitools-linux-${{ matrix.goarch }}:/w:ro" "$img" \
+              sh -c '/w/wsitools version && /w/wsitools doctor'
+          done
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.ref || github.ref_name }}"
+          gh release upload "$TAG" "wsitools-linux-${{ matrix.goarch }}.tar.gz" --clobber --repo "$GITHUB_REPOSITORY"
+
   checksums:
     name: SHA256SUMS
-    needs: build
+    needs: [build, verify-linux]
     # always(): on a manual run the `release` job is skipped, and without this
     # the skip propagates through `build` and SHA256SUMS never runs.
     if: always() && needs.build.result == 'success'
