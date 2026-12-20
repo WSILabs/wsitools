@@ -30,7 +30,7 @@ var cancelCases = []cancelCase{
 	{"convert svs copy", []string{"convert", "--to", "svs", "-o", "{out}/a.svs"}, []string{"a.svs"}},
 	{"convert tiff jpeg2000", []string{"convert", "--to", "tiff", "--codec", "jpeg2000", "-o", "{out}/a.tiff"}, []string{"a.tiff"}},
 	{"convert ome-tiff", []string{"convert", "--to", "ome-tiff", "-o", "{out}/a.ome.tiff"}, []string{"a.ome.tiff"}},
-	{"convert dzi", []string{"convert", "--to", "dzi", "-o", "{out}/a.dzi"}, []string{"a.dzi", "a_files", "scan-properties.xml"}},
+	{"convert dzi", []string{"convert", "--to", "dzi", "-o", "{out}/a.dzi"}, []string{"a.dzi", "a_files", "a_associated", "scan-properties.xml"}},
 	{"convert szi", []string{"convert", "--to", "szi", "-o", "{out}/a.szi"}, []string{"a.szi"}},
 	{"convert dicom copy", []string{"convert", "--to", "dicom", "-o", "{out}/dcm"}, []string{"dcm"}},
 	{"convert dicom jpeg2000", []string{"convert", "--to", "dicom", "--codec", "jpeg2000", "-o", "{out}/dcm"}, []string{"dcm"}},
