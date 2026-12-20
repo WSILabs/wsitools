@@ -14,6 +14,7 @@ import (
 	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsitools/internal/dicomedit"
 	dicomwriter "github.com/wsilabs/wsitools/internal/dicomwriter"
+	"github.com/wsilabs/wsitools/internal/osutil"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -250,7 +251,7 @@ func commitDICOMEdit(seriesDir, outDir string, inPlace bool, addFn func(dstDir s
 		_ = os.RemoveAll(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, dst); err != nil {
+	if err := osutil.Rename(tmp, dst); err != nil {
 		_ = os.RemoveAll(tmp)
 		return err
 	}

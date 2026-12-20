@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/wsilabs/wsireader/tileorder"
+	"github.com/wsilabs/wsitools/internal/osutil"
 )
 
 // Options configures a Writer at Create time.
@@ -153,7 +154,7 @@ func (w *Writer) Finalize() (err error) {
 			os.Remove(w.tmpPath)
 			return
 		}
-		if err = os.Rename(w.tmpPath, w.path); err != nil {
+		if err = osutil.Rename(w.tmpPath, w.path); err != nil {
 			os.Remove(w.tmpPath)
 		}
 	}()

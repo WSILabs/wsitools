@@ -17,6 +17,7 @@ import (
 	"github.com/wsilabs/wsireader/decoder"
 	qualityjpeg "github.com/wsilabs/wsitools/cmd/wsitools/quality/jpeg"
 	"github.com/wsilabs/wsitools/internal/codec"
+	"github.com/wsilabs/wsitools/internal/osutil"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff/bifwriter"
 	"github.com/wsilabs/wsitools/internal/tissue"
@@ -199,7 +200,7 @@ func writeBIF(j bifJob) (int, error) {
 		os.Remove(tmp)
 		return 0, err
 	}
-	if err := os.Rename(tmp, j.output); err != nil {
+	if err := osutil.Rename(tmp, j.output); err != nil {
 		os.Remove(tmp)
 		return 0, fmt.Errorf("rename to %s: %w", j.output, err)
 	}

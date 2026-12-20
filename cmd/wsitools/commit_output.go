@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/wsilabs/wsitools/internal/osutil"
 )
 
 // commitTemp finishes an edit written to tmp: optionally fsyncs it, then
@@ -42,7 +44,7 @@ func commitTemp(tmp, outPath string, fsync bool, release func() error) error {
 			return fail(fmt.Errorf("close source: %w", err))
 		}
 	}
-	if err := os.Rename(tmp, outPath); err != nil {
+	if err := osutil.Rename(tmp, outPath); err != nil {
 		return fail(fmt.Errorf("rename: %w", err))
 	}
 	return nil

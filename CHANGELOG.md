@@ -25,6 +25,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   DICOM series can't hold (more than two, or two that aren't an EDF image
   and a same-size Z-stack) is refused.
 
+### Fixed
+
+- **A write on Windows no longer fails now and then with "Access is
+  denied" as it finishes.** Every writer renames its finished output (a
+  temp file, or a temp directory of DICOM instances) into place, and on
+  Windows a scanner that opens the new files for a moment made that rename
+  fail. It is now retried for a few seconds on "Access is denied" and
+  sharing violations.
+
 ## [0.37.0] - 2026-12-19
 
 ### Added

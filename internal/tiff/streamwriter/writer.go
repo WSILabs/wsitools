@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wsilabs/wsireader/tileorder"
+	"github.com/wsilabs/wsitools/internal/osutil"
 	"github.com/wsilabs/wsitools/internal/tiff"
 )
 
@@ -274,7 +275,7 @@ func (w *Writer) Close() (err error) {
 		return fmt.Errorf("streamwriter: close tmp: %w", err)
 	}
 	w.f = nil
-	if err = os.Rename(w.tmpPath, w.path); err != nil {
+	if err = osutil.Rename(w.tmpPath, w.path); err != nil {
 		return fmt.Errorf("streamwriter: rename: %w", err)
 	}
 	return nil
