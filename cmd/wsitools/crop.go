@@ -63,7 +63,7 @@ effective snapped rect when the input is not already tile-aligned.`,
 			return err
 		}
 		workers := cropWorkers
-		if err := refuseAllZ("crop", cropZ); err != nil {
+		if err := refuseAll("crop", cropPyramid, cropZ); err != nil {
 			return err
 		}
 		if err := selectPlane(args[0], cropPyramid, cropZ); err != nil {

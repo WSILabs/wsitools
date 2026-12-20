@@ -18,13 +18,41 @@ import (
 // convert --to dicom writes; every other command refuses it
 // (refuseAllZ).
 func addPlaneFlags(cmd *cobra.Command, pyramid, z *int) {
-	cmd.Flags().IntVar(pyramid, "pyramid", 0,
-		"Pyramid to read (see `info`): e.g. 1 for a DICOM Z-stack stored beside its extended-depth-of-field image, or another image of a multi-image OME-TIFF")
+	*pyramid = 0
+	cmd.Flags().Var((*pyramidFlag)(pyramid), "pyramid",
+		"Pyramid to read (see `info`): e.g. 1 for a DICOM Z-stack stored beside its extended-depth-of-field image, or another image of a multi-image OME-TIFF. "+
+			"\"all\" writes every pyramid with every focal plane (convert --to dicom only)")
 	*z = source.NominalZ
 	cmd.Flags().Var((*zFlag)(z), "z",
 		"Focal plane to read from the pyramid, 0-based (see `info`); default its nominal plane. "+
 			"\"all\" writes every focal plane as a Z-stack (convert --to dicom only)")
 }
+
+// pyramidFlag is --pyramid: a pyramid number, or "all"
+// (source.AllPyramids).
+type pyramidFlag int
+
+func (p *pyramidFlag) String() string {
+	if int(*p) == source.AllPyramids {
+		return "all"
+	}
+	return strconv.Itoa(int(*p))
+}
+
+func (p *pyramidFlag) Set(s string) error {
+	if s == "all" {
+		*p = pyramidFlag(source.AllPyramids)
+		return nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return fmt.Errorf("want a pyramid number (0 or more) or \"all\"")
+	}
+	*p = pyramidFlag(n)
+	return nil
+}
+
+func (p *pyramidFlag) Type() string { return "int|all" }
 
 // zFlag is --z: a focal plane number, or "all" (source.AllZ).
 type zFlag int
@@ -51,8 +79,12 @@ func (z *zFlag) Set(s string) error {
 
 func (z *zFlag) Type() string { return "int|all" }
 
-// refuseAllZ fails --z all for a command that reads one plane.
-func refuseAllZ(command string, z int) error {
+// refuseAll fails --pyramid all and --z all for a command that reads one
+// plane.
+func refuseAll(command string, pyramid, z int) error {
+	if pyramid == source.AllPyramids {
+		return fmt.Errorf("--pyramid all: %s reads one pyramid; only convert --to dicom writes them all", command)
+	}
 	if z == source.AllZ {
 		return fmt.Errorf("--z all: %s reads one focal plane; only convert --to dicom writes them all (a Z-stack)", command)
 	}
@@ -85,6 +117,10 @@ func selectPlaneTo(w io.Writer, input string, sel source.PlaneSelection) error {
 	}
 	if source.CheckBrightfield(s) != nil {
 		return nil // refused by the command itself; a warning would be noise
+	}
+	if sel.Pyramid == source.AllPyramids {
+		slog.Info("reading every pyramid and focal plane", "pyramids", len(s.Pyramids()))
+		return nil
 	}
 	if sel.Z == source.AllZ {
 		slog.Info("reading every focal plane", "pyramid", pl.Pyramid().Index, "focal_planes", len(pl.Pyramid().FocalPlanes))

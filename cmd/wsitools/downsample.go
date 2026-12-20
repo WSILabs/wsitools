@@ -117,7 +117,7 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 	if err := assertRGB8Source(input); err != nil {
 		return err
 	}
-	if err := refuseAllZ("downsample", dsZ); err != nil {
+	if err := refuseAll("downsample", dsPyramid, dsZ); err != nil {
 		return err
 	}
 	if err := selectPlane(input, dsPyramid, dsZ); err != nil {

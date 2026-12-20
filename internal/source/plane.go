@@ -22,6 +22,11 @@ type PlaneSelection struct {
 // NominalZ selects a pyramid's nominal focal plane.
 const NominalZ = -1
 
+// AllPyramids selects every pyramid (--pyramid all), for a writer that
+// stores them all in one output, each with every focal plane. Where one
+// plane is read, it stands for the slide's default plane.
+const AllPyramids = -1
+
 // AllZ selects every focal plane of the pyramid (--z all), for a writer
 // that stores a Z-stack. Where one plane is read (the source's Levels and
 // Metadata), it stands for the nominal plane; FocalPlaneViews opens them
@@ -52,6 +57,9 @@ func Selection() PlaneSelection {
 // ResolvePlane returns s's plane for sel, or an error naming what s holds
 // when sel is out of range.
 func ResolvePlane(s *wsireader.Slide, sel PlaneSelection) (*wsireader.Plane, error) {
+	if sel.Pyramid == AllPyramids {
+		sel = DefaultSelection
+	}
 	if sel.IsDefault() {
 		if pl := s.Default(); pl != nil {
 			return pl, nil
