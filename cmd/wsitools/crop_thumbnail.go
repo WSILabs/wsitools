@@ -147,13 +147,12 @@ func encodeThumbnailJPEG(rgb []byte, tw, th, quality int) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// streamCropThumbnail regenerates the crop thumbnail WITHOUT a full raster: it
-// reads the crop rect downscaled directly to thumbnail dims via ScaledStrips
-// (Box), then JPEG-encodes. ew,eh are the crop L0 dims (for sizing). Used by the
-// streaming (engine) crop path, which holds no decoded raster.
-func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, quality int) (jpegBytes []byte, tw, th int, err error) {
-	tw, th = thumbDims(ew, eh, thumbLongSide)
-	it := source.WritePlane(slide).ScaledStrips(rect, wsireader.Size{W: tw, H: th}, th, wsireader.WithStripKernel(otresample.Box))
+// readScaledRGB reads the level-0 rectangle rect of plane scaled to tw×th
+// as RGB888, through ScaledStrips (Box) in strips of stripH rows: it
+// decodes from the coarsest level with the detail, a strip at a time, so
+// memory stays bounded however large rect is.
+func readScaledRGB(plane *wsireader.Plane, rect wsireader.Region, tw, th, stripH int) ([]byte, error) {
+	it := plane.ScaledStrips(rect, wsireader.Size{W: tw, H: th}, stripH, wsireader.WithStripKernel(otresample.Box))
 	defer it.Close()
 	rgb := make([]byte, tw*th*3)
 	filled := 0
@@ -163,14 +162,13 @@ func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, 
 			break
 		}
 		if nerr != nil {
-			return nil, 0, 0, fmt.Errorf("thumbnail region read: %w", nerr)
+			return nil, fmt.Errorf("region read: %w", nerr)
 		}
 		bpp := 3
 		if img.Format == otdecoder.RGBA8 {
 			bpp = 4
 		}
-		rows := img.Height
-		for y := 0; y < rows && filled < th; y++ {
+		for y := 0; y < img.Height && filled < th; y++ {
 			srow := img.Pix[y*img.Stride:]
 			drow := rgb[filled*tw*3:]
 			for x := 0; x < tw; x++ {
@@ -182,7 +180,20 @@ func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, 
 		}
 	}
 	if filled != th {
-		return nil, 0, 0, fmt.Errorf("thumbnail short read: got %d of %d rows", filled, th)
+		return nil, fmt.Errorf("short read: got %d of %d rows", filled, th)
+	}
+	return rgb, nil
+}
+
+// streamCropThumbnail regenerates the crop thumbnail WITHOUT a full raster: it
+// reads the crop rect downscaled directly to thumbnail dims via ScaledStrips
+// (Box), then JPEG-encodes. ew,eh are the crop L0 dims (for sizing). Used by the
+// streaming (engine) crop path, which holds no decoded raster.
+func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, quality int) (jpegBytes []byte, tw, th int, err error) {
+	tw, th = thumbDims(ew, eh, thumbLongSide)
+	rgb, err := readScaledRGB(source.WritePlane(slide), rect, tw, th, th)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("thumbnail %w", err)
 	}
 	jpegBytes, err = encodeThumbnailJPEG(rgb, tw, th, quality)
 	if err != nil {
