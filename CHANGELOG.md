@@ -4,9 +4,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-19
+
 ### Added
 
-- **`--z all` writes a DICOM Z-stack.** Every focal plane of the chosen
+- **`--z all` writes a DICOM Z-stack** (#119, #121). Every focal plane of the chosen
   pyramid goes into one output: each level is one instance holding every
   plane's frames, plane after plane from the glass toward the coverslip
   (TILED_FULL, PS3.3 C.7.6.17.3). It records Total Pixel Matrix Focal
@@ -17,7 +19,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   a lossy `crop` reduce or crop every plane alike. The planes must be
   evenly spaced; `--lossless` crops, a non-row-major tile order, other
   targets and `region` refuse it.
-- **`--pyramid all` writes a whole DICOM Z-stack**: the
+- **`--pyramid all` writes a whole DICOM Z-stack** (#120, #121): the
   extended-depth-of-field image and the Z-stack together, in one series,
   each pyramid with its own Pyramid UID, every focal plane included, by
   `convert --to dicom` (a copy hashes the same as the source over every
@@ -28,7 +30,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 ### Fixed
 
 - **A write on Windows no longer fails now and then with "Access is
-  denied" as it finishes.** Every writer renames its finished output (a
+  denied" as it finishes** (#122). Every writer renames its finished output (a
   temp file, or a temp directory of DICOM instances) into place, and on
   Windows a scanner that opens the new files for a moment made that rename
   fail. It is now retried for a few seconds on "Access is denied" and
