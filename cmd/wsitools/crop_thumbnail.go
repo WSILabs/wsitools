@@ -10,6 +10,7 @@ import (
 	"github.com/wsilabs/wsireader"
 	otdecoder "github.com/wsilabs/wsireader/decoder"
 	otresample "github.com/wsilabs/wsireader/resample"
+	"github.com/wsilabs/wsitools/internal/retile"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
@@ -164,20 +165,16 @@ func readScaledRGB(plane *wsireader.Plane, rect wsireader.Region, tw, th, stripH
 		if nerr != nil {
 			return nil, fmt.Errorf("region read: %w", nerr)
 		}
-		bpp := 3
-		if img.Format == otdecoder.RGBA8 {
-			bpp = 4
+		// Convert the strip's rows straight into rgb: RGBA loses its alpha
+		// and a gray plane (a fluorescence channel) is replicated, as
+		// region --level does through WithFormat(RGB8).
+		rows := min(img.Height, th-filled)
+		src := &otdecoder.Image{Width: tw, Height: rows, Stride: img.Stride, Format: img.Format, Pix: img.Pix}
+		dst := &otdecoder.Image{Width: tw, Height: rows, Stride: tw * 3, Format: otdecoder.RGB8, Pix: rgb[filled*tw*3:]}
+		if err := retile.ConvertToRGB8(src, dst); err != nil {
+			return nil, fmt.Errorf("region read: %w", err)
 		}
-		for y := 0; y < img.Height && filled < th; y++ {
-			srow := img.Pix[y*img.Stride:]
-			drow := rgb[filled*tw*3:]
-			for x := 0; x < tw; x++ {
-				drow[x*3+0] = srow[x*bpp+0]
-				drow[x*3+1] = srow[x*bpp+1]
-				drow[x*3+2] = srow[x*bpp+2]
-			}
-			filled++
-		}
+		filled += rows
 	}
 	if filled != th {
 		return nil, fmt.Errorf("short read: got %d of %d rows", filled, th)

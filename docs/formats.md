@@ -6,7 +6,12 @@ caveats. For command details see [commands.md](commands.md).
 ## Source formats accepted
 
 SVS · Philips-TIFF · OME-TIFF (tiled) · BIF · IFE · generic tiled TIFF · NDPI ·
-OME-OneFrame · Leica SCN (single-image) · COG-WSI · DICOM-WSI.
+OME-OneFrame · Leica SCN (single-image) · Akoya QPTIFF (brightfield) · COG-WSI ·
+DICOM-WSI.
+
+Fluorescence slides (OME-TIFF, Leica SCN, QPTIFF or DICOM channels) are
+readable by `info`, `region` and `validate`; the writers, transforms and edits
+refuse them, since wsitools handles RGB brightfield only.
 
 ## Full matrix
 
@@ -20,6 +25,7 @@ OME-OneFrame · Leica SCN (single-image) · COG-WSI · DICOM-WSI.
 | NDPI          | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | OME-OneFrame  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
 | Leica SCN     | ✓ | ✓ | ✓ | ✓ | ✓ | ✓* | — | — | — |
+| QPTIFF¹¹      | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | — | — | — |
 | COG-WSI       | ✓ | ✓ | ✓ | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | IFE           | ✓ | ✓ | — | ✓ | ✓ | ✓  | ✓ | ✓ | ✓ |
 | DICOM-WSI     | ✓ | ✓ | — | ✓ | ✓⁸ | ✓ | ✓⁹ | ✓⁹ | ✓¹⁰ |
@@ -96,7 +102,7 @@ is dropped. IFE editing rebuilds through the IFE writer with pyramid tiles copie
 verbatim (lossless) and the edited associated image re-encoded as PNG. `label
 rotate {90,180,270}` rotates the label clockwise (label-only; 90/270 swap W/H);
 available on all six editable formats. Formats with no writer — **NDPI**,
-**Philips-TIFF**, **Leica SCN** — and **BIF** (label embedded in the overview)
+**Philips-TIFF**, **Leica SCN**, **QPTIFF** — and **BIF** (label embedded in the overview)
 are not editable. See [commands.md](commands.md#associated-image-editing)
 for per-type coverage.
 
@@ -121,6 +127,12 @@ transform target (`--factor`, `downsample`, `crop`). See
 is dropped or regenerated (as a native-RGB instance carrying the series' shared
 UIDs); all pyramid instances are copied byte-for-byte. Output is a directory
 (`<name>_edited/`). DICOMDIR, if present, is dropped.
+
+**¹¹ QPTIFF** — Akoya (PerkinElmer) Vectra scans, read by wsireader v0.90.0+.
+A brightfield scan converts to every target; its tiled levels copy verbatim,
+and the coarsest level, which the scanner stores in strips, is re-encoded. A
+multiplex fluorescence scan opens as one gray plane per band and is refused
+by the writers, like other fluorescence slides.
 
 ## DICOM source input
 

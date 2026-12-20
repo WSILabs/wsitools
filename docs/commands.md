@@ -34,7 +34,7 @@ subsampling, quality estimate), associated images, and scanner metadata
 `openslide-show-properties`.
 
 For a slide with more than one pyramid, channel or focal plane (fluorescence
-from OME-TIFF, Leica SCN or DICOM; OME-TIFF and DICOM Z-stacks; multi-image
+from OME-TIFF, Leica SCN, QPTIFF or DICOM; OME-TIFF and DICOM Z-stacks; multi-image
 OME-TIFF),
 a **Pyramids** section lists each pyramid's size, its channels (pixel format,
 stored bits, display color, name) and its focal planes (count, offset range,
@@ -201,10 +201,10 @@ to skip the aspect guard.
 - **IFE editing rebuilds** through the IFE writer: pyramid tiles are copied
   verbatim (lossless); the edited associated image is (re-)encoded as PNG.
 
-Other formats (**NDPI**, **Philips-TIFF**, **Leica SCN**, **BIF**) are not
+Other formats (**NDPI**, **Philips-TIFF**, **Leica SCN**, **QPTIFF**, **BIF**) are not
 editable — convert first with `convert --to {svs,tiff}` and edit the result.
 BIF's label is embedded in the whole-slide overview (no independent label IFD);
-NDPI, Philips-TIFF, and Leica SCN have no writer.
+NDPI, Philips-TIFF, Leica SCN, and QPTIFF have no writer.
 
 ### `label rotate`
 Rotate the label image clockwise by 90, 180, or 270 degrees — for orientation
