@@ -87,7 +87,7 @@ Examples:
 
 func init() {
 	convertCmd.Flags().StringVarP(&cvOutput, "output", "o", "", "output file path (required)")
-	convertCmd.Flags().StringVar(&cvTo, "to", "", "conversion target (cog-wsi|svs|tiff|ome-tiff|dzi|szi|dicom|bif|ife)")
+	convertCmd.Flags().StringVar(&cvTo, "to", "", "conversion target ("+strings.Join(convertTargets, "|")+")")
 	convertCmd.Flags().BoolVarP(&cvForce, "force", "f", false, "overwrite output if it exists")
 	convertCmd.Flags().StringVar(&cvBigTIFFFlag, "bigtiff", "auto", "auto|on|off")
 	convertCmd.Flags().BoolVar(&cvNoAssociated, "no-associated", false, "skip label/macro/thumbnail/overview")
@@ -159,7 +159,7 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	}
 
 	codecSet := cmd.Flags().Changed("codec")
-	if cvLossless && cvTo != "dzi" && cvTo != "szi" {
+	if cvLossless && !isDeepZoom(cvTo) {
 		// --rect --lossless copies the snapped level-0 tile block verbatim into
 		// any target that can carry the source's tiles (wsitools#80). Without
 		// --rect, a plain convert already copies tiles when it can.
@@ -170,7 +170,7 @@ func runConvert(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("--lossless copies the source's level-0 tiles and re-encodes the smaller levels in the source's codec; drop --codec")
 		}
 	}
-	if cvTo == "dzi" || cvTo == "szi" {
+	if isDeepZoom(cvTo) {
 		// DZI/SZI: --codec (or the deprecated --dzi-format) selects the tile
 		// format; validated to jpeg|png by the resolver in runConvertDZI/SZI.
 		if _, err := resolveDZIFormat(cvCodec, codecSet, cvDZIFormat); err != nil {
@@ -188,7 +188,7 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if rectFlagsSet(cmd) && cvTo != "dzi" && cvTo != "szi" {
+	if rectFlagsSet(cmd) && !isDeepZoom(cvTo) {
 		if cvTo == "ife" && !cvLossless {
 			// IFE has its own driver (engine-backed); it resolves --rect itself.
 			// A lossless crop goes through runCrop, which snaps the rect to the
@@ -229,35 +229,61 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	switch cvTo {
-	case "cog-wsi":
-		return runConvertCOGWSI(cmd, input, start)
-	case "svs", "tiff", "ome-tiff":
-		return runConvertTIFF(cmd, input, cvTo, start)
-	case "dzi":
-		return runConvertDZI(cmd, input, start)
-	case "szi":
-		return runConvertSZI(cmd, input, start)
-	case "dicom":
-		if cvFactor != 1 || cvTargetMag != 0 {
-			if cmd.Flags().Changed("level") {
-				return fmt.Errorf("--factor/--target-mag and --level are mutually exclusive (--factor emits the full reduced pyramid)")
-			}
-			return runConvertFactor(cmd, input, "dicom", start)
-		}
-		return runConvertDICOM(cmd, input, start)
-	case "bif":
-		if cvTileSize > 0 {
-			return fmt.Errorf("--tile-size is not supported for --to bif (verbatim DP-200 tiling)")
-		}
-		return runConvertBIF(cmd, input, start)
-	case "ife":
-		return runConvertIFE(cmd, input, start)
-	case "":
+	if cvTo == "" {
 		return fmt.Errorf("internal: --to unresolved")
-	default:
-		return fmt.Errorf("--to %q: unknown target (cog-wsi|svs|tiff|ome-tiff|dzi|szi|dicom|bif|ife)", cvTo)
 	}
+	run := convertRunner(cvTo)
+	if run == nil {
+		return fmt.Errorf("--to %q: unknown target (%s)", cvTo, strings.Join(convertTargets, "|"))
+	}
+	return run(cmd, input, start)
+}
+
+// convertTargets is every convert --to target: the flag's help, the
+// unknown-target error and `capabilities` all list these, and
+// TestConvertTargetsHaveRunners keeps it equal to convertRunner's cases.
+var convertTargets = []string{"cog-wsi", "svs", "tiff", "ome-tiff", "dzi", "szi", "dicom", "bif", "ife"}
+
+// isDeepZoom reports a Deep Zoom target (dzi, szi). They cut their own
+// tiles: --rect and --lossless are handled by their writers rather than by
+// runCrop, and --lossless there copies JPEG base tiles of the whole slide.
+func isDeepZoom(target string) bool { return target == "dzi" || target == "szi" }
+
+// convertRunner returns the writer for a convert --to target, or nil for an
+// unknown one.
+func convertRunner(target string) func(cmd *cobra.Command, input string, start time.Time) error {
+	switch target {
+	case "cog-wsi":
+		return runConvertCOGWSI
+	case "svs", "tiff", "ome-tiff":
+		return func(cmd *cobra.Command, input string, start time.Time) error {
+			return runConvertTIFF(cmd, input, target, start)
+		}
+	case "dzi":
+		return runConvertDZI
+	case "szi":
+		return runConvertSZI
+	case "dicom":
+		return func(cmd *cobra.Command, input string, start time.Time) error {
+			if cvFactor != 1 || cvTargetMag != 0 {
+				if cmd.Flags().Changed("level") {
+					return fmt.Errorf("--factor/--target-mag and --level are mutually exclusive (--factor emits the full reduced pyramid)")
+				}
+				return runConvertFactor(cmd, input, "dicom", start)
+			}
+			return runConvertDICOM(cmd, input, start)
+		}
+	case "bif":
+		return func(cmd *cobra.Command, input string, start time.Time) error {
+			if cvTileSize > 0 {
+				return fmt.Errorf("--tile-size is not supported for --to bif (verbatim DP-200 tiling)")
+			}
+			return runConvertBIF(cmd, input, start)
+		}
+	case "ife":
+		return runConvertIFE
+	}
+	return nil
 }
 
 func parseBigTIFFFlag(v string) (cogwsiwriter.BigTIFFMode, error) {
