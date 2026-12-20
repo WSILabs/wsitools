@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.39.1] - 2026-12-20
+
 ### Added
 
 - **Akoya QPTIFF sources** (wsireader v0.90.0). A brightfield Vectra scan
