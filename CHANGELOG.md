@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-19
+
 ### Added
 
 - **`--progress json`: progress events for front ends and scripts** (#105).
@@ -64,8 +66,6 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   existing output. They now build under a temporary name, as the other
   writers do. Temporary files are all named `.wsitools-*`, so after a
   killed process they can be recognized and removed.
-
-### Fixed
 
 - **The Linux release binaries run on older distributions again** (#123).
   v0.38.0's were built on the GitHub runner image, which had moved to
