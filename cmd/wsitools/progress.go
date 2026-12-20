@@ -1,18 +1,80 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/vbauerster/mpb/v8"
 	"github.com/vbauerster/mpb/v8/decor"
+
+	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
 )
 
-// progressEnabled reports whether an interactive progress bar should be drawn:
-// not suppressed by --quiet, and stderr is an interactive terminal (so we never
-// emit progress escape-codes into a pipe or CI log).
+// flagProgress is the global --progress mode: auto|bar|json|none.
+var flagProgress string
+
+// progressMode is the resolved --progress mode.
+type progressMode int
+
+const (
+	progressNone progressMode = iota
+	progressBarMode
+	progressJSON
+)
+
+// resolveProgressMode turns --progress (and --quiet, and whether stderr is a
+// terminal) into the mode in force:
+//   - auto (the default): the bar on a terminal, nothing otherwise, and
+//     nothing under --quiet (the behavior before --progress existed);
+//   - bar: the bar even when stderr isn't a terminal, unless --quiet;
+//   - json: NDJSON progress events on stderr; an explicit --progress json
+//     wins over --quiet, which still silences the info lines;
+//   - none: nothing.
+func resolveProgressMode(flag string, quiet, tty bool) (progressMode, error) {
+	switch flag {
+	case "", "auto":
+		if !quiet && tty {
+			return progressBarMode, nil
+		}
+		return progressNone, nil
+	case "bar":
+		if quiet {
+			return progressNone, nil
+		}
+		return progressBarMode, nil
+	case "json":
+		return progressJSON, nil
+	case "none":
+		return progressNone, nil
+	}
+	return progressNone, fmt.Errorf("invalid --progress %q: want auto|bar|json|none", flag)
+}
+
+// currentProgressMode is the mode for this run; setupProgress sets it.
+var currentProgressMode progressMode
+
+// setupProgress validates --progress and records the mode. Called from the
+// root PersistentPreRunE.
+func setupProgress() error {
+	m, err := resolveProgressMode(flagProgress, flagQuiet, isTerminal(os.Stderr))
+	if err != nil {
+		return err
+	}
+	currentProgressMode = m
+	return nil
+}
+
+// progressEnabled reports whether an interactive progress bar should be drawn.
 func progressEnabled() bool {
-	return !flagQuiet && isTerminal(os.Stderr)
+	return currentProgressMode == progressBarMode
 }
 
 // isTerminal reports whether f is a character device (a terminal). Stdlib-only
@@ -22,24 +84,159 @@ func isTerminal(f *os.File) bool {
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
-// progressBar is a thin, nil-safe wrapper over an mpb tile-count bar. When
-// progress is disabled (quiet or non-TTY) every method is a no-op, so call sites
-// never have to nil-check. Use it uniformly across every write path so the
-// progress bar is consistent (and uniformly suppressed by --quiet).
+// ---- NDJSON progress events (--progress json) ----
+//
+// The format is a contract with front ends and scripts; see
+// docs/progress-events.md. Every event is one JSON object on one line of
+// stderr, written with a single Write, with "event" as its first key. slog
+// records (--log-format json) never carry a top-level "event" key
+// (TestNoSlogEventKey), so a reader can tell the two apart.
+
+// progressEventSchema is the version of the event format, sent in the start
+// event. It changes only when a field is removed or its meaning changes;
+// adding events or fields doesn't change it.
+const progressEventSchema = 1
+
+// progressThrottle is the minimum interval between progress events of one
+// phase (so at most ~10 per second); the event that completes a phase is
+// always sent.
+const progressThrottle = 100 * time.Millisecond
+
+// eventOut is where events go (stderr; tests swap it).
+var (
+	eventMu  sync.Mutex
+	eventOut io.Writer = os.Stderr
+)
+
+type startEvent struct {
+	Event   string `json:"event"`
+	Schema  int    `json:"schema"`
+	Command string `json:"command"`
+	Input   string `json:"input,omitempty"`
+	Output  string `json:"output,omitempty"`
+}
+
+type phaseEvent struct {
+	Event string `json:"event"`
+	Label string `json:"label"`
+	Total int64  `json:"total"`
+	Unit  string `json:"unit,omitempty"`
+}
+
+type progressEvent struct {
+	Event string `json:"event"`
+	Label string `json:"label"`
+	Done  int64  `json:"done"`
+	Total int64  `json:"total"`
+}
+
+type doneEvent struct {
+	Event     string `json:"event"`
+	Output    string `json:"output,omitempty"`
+	Bytes     int64  `json:"bytes,omitempty"`
+	ElapsedMS int64  `json:"elapsed_ms"`
+}
+
+// emitEvent writes one event line when --progress json is on.
+func emitEvent(v any) {
+	if currentProgressMode != progressJSON {
+		return
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	b = append(b, '\n')
+	eventMu.Lock()
+	_, _ = eventOut.Write(b)
+	eventMu.Unlock()
+}
+
+// emitStart sends the start event for the command being run.
+func emitStart(command, input, output string) {
+	emitEvent(startEvent{Event: "start", Schema: progressEventSchema, Command: command, Input: input, Output: output})
+}
+
+// emitDone sends the done event after a command succeeded: the output path,
+// its size (a directory's is the sum of its files), and the elapsed time.
+func emitDone(output string, elapsed time.Duration) {
+	if currentProgressMode != progressJSON {
+		return
+	}
+	emitEvent(doneEvent{Event: "done", Output: output, Bytes: pathSize(output), ElapsedMS: elapsed.Milliseconds()})
+}
+
+// pathSize is the size of a file, or the total size of the files under a
+// directory; 0 when path is empty or missing.
+func pathSize(path string) int64 {
+	if path == "" {
+		return 0
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	if !st.IsDir() {
+		return st.Size()
+	}
+	var n int64
+	_ = filepath.WalkDir(path, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if info, ierr := d.Info(); ierr == nil {
+				n += info.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+// startPhase announces a stretch of work that isn't counted in tiles (a
+// final assembly, a full-resolution decode): a phase event with total 0,
+// which a front end shows as busy with no known length. The next phase or
+// the done event ends it.
+func startPhase(label string) {
+	emitEvent(phaseEvent{Event: "phase", Label: label, Total: 0})
+}
+
+// progressBar tracks tiles/frames written by one phase of a command: an mpb
+// bar on a terminal, NDJSON events under --progress json, or nothing. Every
+// method is a no-op when progress is off, so call sites never nil-check. Use
+// it for every write path so all of them report progress the same way.
 type progressBar struct {
 	p   *mpb.Progress
 	bar *mpb.Bar
+
+	// --progress json
+	json     bool
+	mu       sync.Mutex
+	label    string
+	total    int64
+	done     int64
+	lastEmit time.Time
 }
 
-// newTileProgress builds a bar tracking `total` tiles/frames on stderr. label is
-// the leading verb ("encoding", "copying", …). Returns a no-op bar when progress
-// is disabled (--quiet or non-TTY) or total <= 0.
+// newTileProgress starts a phase of `total` tiles/frames. label is the verb
+// ("encoding", "copying", …). Returns a no-op bar when progress is off or
+// total <= 0.
 func newTileProgress(label string, total int64) *progressBar {
+	if currentProgressMode == progressJSON {
+		return newTileProgressJSON(label, total)
+	}
 	return newTileProgressTo(os.Stderr, progressEnabled(), label, total)
 }
 
-// newTileProgressTo is the testable core of newTileProgress: it draws to out and
-// is gated on the explicit `enabled` flag (so tests can force rendering to a
+// newTileProgressJSON starts a phase that reports as events.
+func newTileProgressJSON(label string, total int64) *progressBar {
+	if total <= 0 {
+		return &progressBar{}
+	}
+	emitEvent(phaseEvent{Event: "phase", Label: label, Total: total, Unit: "tiles"})
+	return &progressBar{json: true, label: label, total: total}
+}
+
+// newTileProgressTo is the testable core of the bar: it draws to out and is
+// gated on the explicit `enabled` flag (so tests can force rendering to a
 // buffer without a real terminal).
 func newTileProgressTo(out io.Writer, enabled bool, label string, total int64) *progressBar {
 	if !enabled || total <= 0 {
@@ -53,8 +250,8 @@ func newTileProgressTo(out io.Writer, enabled bool, label string, total int64) *
 	return &progressBar{p: p, bar: bar}
 }
 
-// tileSpeedETADecorators builds the trailing "N tiles/s ETA M" decorators shared
-// by every tile-count bar (this wrapper and downsample's inline bar).
+// tileSpeedETADecorators builds the trailing "N tiles/s ETA M" decorators of
+// every tile-count bar.
 //
 // These MUST be Average (not Ewma) decorators: our bars are advanced with plain
 // bar.Increment(), which updates the count but never feeds the per-iteration
@@ -71,12 +268,25 @@ func tileSpeedETADecorators() []decor.Decorator {
 	}
 }
 
-// Increment advances the bar by one tile. Safe to call from a single goroutine
-// (mpb bars are not concurrency-safe; the retile engine drives this from its one
-// sink-drain goroutine, and the manual loops are single-threaded writers).
+// Increment advances the bar by one tile. The mpb bar is driven from a
+// single goroutine (the retile engine's sink drain, or a single-threaded
+// writer loop); the event path is safe from any goroutine.
 func (b *progressBar) Increment() {
 	if b.bar != nil {
 		b.bar.Increment()
+	}
+	if b.json {
+		b.mu.Lock()
+		b.done++
+		now := time.Now()
+		emit := b.done >= b.total || now.Sub(b.lastEmit) >= progressThrottle
+		if emit {
+			b.lastEmit = now
+		}
+		if emit { // under b.mu, so events leave in order
+			emitEvent(progressEvent{Event: "progress", Label: b.label, Done: b.done, Total: b.total})
+		}
+		b.mu.Unlock()
 	}
 }
 
@@ -85,4 +295,50 @@ func (b *progressBar) Wait() {
 	if b.p != nil {
 		b.p.Wait()
 	}
+}
+
+// The command being run, for the start and done events.
+var (
+	eventStarted bool
+	eventStart   time.Time
+	eventOutput  string
+)
+
+// beginEvents sends the start event: the command (e.g. "convert" or
+// "label remove"), its first argument as the input, and its --output, or the
+// input itself under --in-place.
+func beginEvents(cmd *cobra.Command, args []string) {
+	eventStarted, eventStart = true, time.Now()
+	var input string
+	if len(args) > 0 {
+		input = args[0]
+	}
+	eventOutput = ""
+	if f := cmd.Flags().Lookup("output"); f != nil {
+		eventOutput = f.Value.String()
+	}
+	if f := cmd.Flags().Lookup("in-place"); f != nil && f.Value.String() == "true" {
+		eventOutput = input
+	}
+	command := strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
+	emitStart(command, input, eventOutput)
+}
+
+// setEventOutput records the output path once a command has resolved it
+// (an edit's default "<stem>_edited<ext>"), for the done event.
+func setEventOutput(path string) { eventOutput = path }
+
+// endEvents sends the done event after a command succeeded.
+func endEvents() {
+	if eventStarted {
+		emitDone(eventOutput, time.Since(eventStart))
+	}
+}
+
+// closeCOGWSI finishes a COG-WSI output, which assembles the spooled tiles
+// into the final file: a stretch with no tile count, so it is announced as
+// an indeterminate phase.
+func closeCOGWSI(w *cogwsiwriter.Writer) error {
+	startPhase("finalizing")
+	return w.Close()
 }

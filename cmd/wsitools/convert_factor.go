@@ -515,7 +515,7 @@ func downsampleToCOGWSI(
 		}
 	}
 
-	if err := w.Close(); err != nil {
+	if err := closeCOGWSI(w); err != nil {
 		return fmt.Errorf("close writer: %w", err)
 	}
 

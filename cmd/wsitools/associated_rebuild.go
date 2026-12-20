@@ -27,6 +27,12 @@ type assocEditPlan struct {
 // writer lifecycle. Pyramid tile bytes are copied unmodified (no re-encode).
 func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan) error {
 	levels := src.Levels()
+	var total int64
+	for _, l := range levels {
+		total += int64(l.Grid().X) * int64(l.Grid().Y)
+	}
+	bar := newTileProgress("copying", total)
+	defer bar.Wait()
 	// Verbatim JPEG tiles must carry the photometric matching their own framing
 	// (JFIF/Adobe-YCbCr → YCbCr(6); bare/Aperio → RGB(2)); sampled once from L0.
 	jpegPhoto := uint16(2)
@@ -73,6 +79,7 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			if err := h.WriteTile(uint32(tx), uint32(ty), buf[:n]); err != nil {
 				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 			}
+			bar.Increment()
 		}
 	}
 
@@ -180,7 +187,7 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 		os.Remove(tmp)
 		return err
 	}
-	if err := w.Close(); err != nil {
+	if err := closeCOGWSI(w); err != nil {
 		os.Remove(tmp)
 		return fmt.Errorf("finalize output: %w", err)
 	}

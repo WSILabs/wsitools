@@ -4,6 +4,22 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **`--progress json`: progress events for front ends and scripts** (#105).
+  A new global `--progress auto|bar|json|none` flag. `json` writes
+  newline-delimited JSON events on stderr, whether or not it is a
+  terminal: `start` (with a `schema` version), `phase` (a label and a total
+  in tiles, or 0 for work of unknown length), `progress` (done/total, at most
+  about ten a second), and `done` (the output, its size and the elapsed
+  time). Every write path reports through it: `convert` to every target,
+  including DICOM's verbatim copy and COG-WSI's tile copy and final
+  assembly, which had no progress bar before, as well as `downsample`, `crop`,
+  `transcode` and the edits that rewrite a file. Events always have a
+  top-level `"event"` key and `--log-format json` records never do. The
+  default, `auto`, behaves as before. Documented, with its stability
+  policy, in docs/machine-interface.md.
+
 ### Fixed
 
 - **The Linux release binaries run on older distributions again** (#123).
