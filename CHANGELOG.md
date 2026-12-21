@@ -4,6 +4,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **OME-TIFF Z-stacks from every write command.** `--z all` and
+  `--pyramid all` into OME-TIFF now combine with `--codec`, `--quality`,
+  `--tile-size`, `--factor`, `--target-mag` and `--rect`, and `downsample`
+  and `crop` write an OME-TIFF Z-stack from one. Each plane is the pixels
+  the same command writes for that plane alone. `--level` and a lossless
+  crop are still refused, as for DICOM.
+
 ## [0.41.0] - 2026-12-21
 
 ### Added

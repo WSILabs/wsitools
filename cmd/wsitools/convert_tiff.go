@@ -29,14 +29,13 @@ import (
 // Without --codec, tile-copy applies when the source is natively tiled and
 // the target container accepts the source codec verbatim.
 func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) error {
-	// --z all / --pyramid all: every chosen plane, tiles copied (checkAllZ
-	// refused the flags that would re-encode or reduce them).
-	if target == "ome-tiff" && source.Selection().IsMulti() {
-		return runConvertOMEZ(input, start)
-	}
 	// --factor / --target-mag: reduce-then-rebuild via runConvertFactor.
 	if cvFactor != 1 || cvTargetMag != 0 {
 		return runConvertFactor(cmd, input, target, start)
+	}
+	// --z all / --pyramid all: every chosen plane, copied or re-encoded.
+	if target == "ome-tiff" && source.Selection().IsMulti() {
+		return runConvertOMEZ(cmd, input, start)
 	}
 
 	src, err := source.Open(input)
@@ -529,7 +528,7 @@ func transcodePyramid(ctx context.Context, src source.Source, w *streamwriter.Wr
 	defer bar.Wait()
 
 	for _, lvl := range src.Levels() {
-		if err := transcodeLevel(ctx, lvl, w, fac, knobs, workers, container, srcImageDesc, bar); err != nil {
+		if err := transcodeLevel(ctx, lvl, w, fac, knobs, workers, container, srcImageDesc, 0, bar); err != nil {
 			return fmt.Errorf("level %d: %w", lvl.Index(), err)
 		}
 		if _, err := emitSVSThumbnailAtL0(src, w, lvl.Index(), container, omeSynthetic, plan, slide); err != nil {
@@ -539,7 +538,11 @@ func transcodePyramid(ctx context.Context, src source.Source, w *streamwriter.Wr
 	return nil
 }
 
-func transcodeLevel(ctx context.Context, lvl source.Level, w *streamwriter.Writer, fac codec.EncoderFactory, knobs map[string]string, workers int, container, srcImageDesc string, bar *progressBar) error {
+// transcodeLevel decodes every tile of lvl and re-encodes it with fac into
+// w, keeping the level's size and tiling. series is the streamwriter series
+// the level belongs to (a focal plane of a multi-plane OME-TIFF; 0
+// otherwise).
+func transcodeLevel(ctx context.Context, lvl source.Level, w *streamwriter.Writer, fac codec.EncoderFactory, knobs map[string]string, workers int, container, srcImageDesc string, series int, bar *progressBar) error {
 	enc, err := fac.NewEncoder(codec.LevelGeometry{
 		TileWidth: lvl.TileSize().X, TileHeight: lvl.TileSize().Y,
 		PixelFormat: codec.PixelFormatRGB8,
@@ -562,6 +565,7 @@ func transcodeLevel(ctx context.Context, lvl source.Level, w *streamwriter.Write
 		JPEGTables:      enc.LevelHeader(),
 		NewSubfileType:  newSubfileTypeForLevel(lvl.Index(), container),
 		WSIImageType:    tiff.WSIImageTypePyramid,
+		Series:          series,
 	}
 	// SVS / OME-TIFF: emit container-shaped ImageDescription on L0.
 	if lvl.Index() == 0 && srcImageDesc != "" && (container == "svs" || container == "ome-tiff") {

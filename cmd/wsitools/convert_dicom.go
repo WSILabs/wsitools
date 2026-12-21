@@ -201,7 +201,9 @@ func checkAllZ(cmd *cobra.Command) error {
 		}
 	}
 	if sel := source.Selection(); cvTo == "ome-tiff" && sel.IsMulti() {
-		return checkOMEMultiPlane(cmd, multiPlaneFlag(sel))
+		if err := checkOMEMultiPlane(cmd, multiPlaneFlag(sel)); err != nil {
+			return err
+		}
 	}
 	return checkMultiPlane(cvTo, cvLossless, cvTileOrder)
 }
@@ -216,10 +218,10 @@ func multiPlaneFlag(sel source.PlaneSelection) string {
 
 // checkMultiPlane refuses --z all and --pyramid all (the selection in
 // force, source.Selection) where they can't be written: any target but
-// DICOM, a lossless crop (whose verbatim L0 and decoded raster serve one
-// plane), and a tile order other than row-major (a DICOM Z-stack is
-// TILED_FULL). convert, downsample and crop all check it once they know
-// their target.
+// DICOM and OME-TIFF, a lossless crop (whose verbatim L0 and decoded raster
+// serve one plane), and, for DICOM, a tile order other than row-major (a
+// DICOM Z-stack is TILED_FULL). convert, downsample and crop all check it
+// once they know their target.
 func checkMultiPlane(target string, lossless bool, tileOrderName string) error {
 	return unsupportedOp(checkMultiPlaneRefusal(target, lossless, tileOrderName))
 }
@@ -230,16 +232,13 @@ func checkMultiPlaneRefusal(target string, lossless bool, tileOrderName string) 
 		return nil
 	}
 	flag := multiPlaneFlag(sel)
-	if target == "ome-tiff" {
-		return fmt.Errorf("%s: OME-TIFF output holds several planes only from a plain convert, which copies their tiles; downsample, crop and --factor can't write them yet", flag)
-	}
-	if target != "dicom" {
+	if target != "dicom" && target != "ome-tiff" {
 		return fmt.Errorf("%s: only DICOM and OME-TIFF output hold several planes; %s holds one", flag, target)
 	}
 	if lossless {
 		return fmt.Errorf("%s can't be combined with --lossless yet", flag)
 	}
-	if o := dicomTileOrder(tileOrderName); o != nil && o != tileorder.RowMajor {
+	if o := dicomTileOrder(tileOrderName); target == "dicom" && o != nil && o != tileorder.RowMajor {
 		return fmt.Errorf("%s: a DICOM Z-stack is TILED_FULL, whose frames are row-major; drop --tile-order %s", flag, tileOrderName)
 	}
 	return nil

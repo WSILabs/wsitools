@@ -584,6 +584,9 @@ func downsampleToOMETIFF(
 	if err != nil {
 		return fmt.Errorf("--codec: %w", err)
 	}
+	if source.Selection().IsMulti() {
+		return downsampleToOMETIFFZ(ctx, r, input, output, workers, bigtiffFlag, order, noAssociated, omeAssocs, omeFac, omeKnobs)
+	}
 
 	// Build OME-XML with reduced L0 dimensions, scaled MPP, and scaled
 	// magnification so wsireader's OME reader populates md.Magnification.

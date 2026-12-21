@@ -31,13 +31,34 @@ func sumLevelTiles(levels []retile.LevelSpec) int64 {
 // downscale (downsample). It shows a progress bar (via the engine's per-tile
 // hook) and ALWAYS finishes the sink (joining drains), preferring the Run error.
 func runEngineRetile(ctx context.Context, slide *wsireader.Slide, srcRegion wsireader.Region, outL0 wsireader.Size, levels []retile.LevelSpec, enc retile.TileEncoder, sink retileSink, workers int) error {
+	return runEngineRetileAt(ctx, slide, enginePlane{}, srcRegion, outL0, levels, enc, sink, workers)
+}
+
+// enginePlane says which plane an engine pass reads and where its levels
+// go: plane nil reads the selected plane (source.WritePlane); series is
+// the streamwriter series the levels belong to (one per focal plane of a
+// multi-plane OME-TIFF); bar, when set, is a progress bar shared by several
+// passes, which the caller waits for (otherwise each pass shows its own).
+type enginePlane struct {
+	plane  *wsireader.Plane
+	series int
+	bar    *progressBar
+}
+
+// runEngineRetileAt is runEngineRetile reading ep's plane.
+func runEngineRetileAt(ctx context.Context, slide *wsireader.Slide, ep enginePlane, srcRegion wsireader.Region, outL0 wsireader.Size, levels []retile.LevelSpec, enc retile.TileEncoder, sink retileSink, workers int) error {
 	kernel := resample.Box
 	if outL0 == srcRegion.Size {
 		kernel = resample.Nearest // identity read (crop): no resampling
 	}
-	bar := newTileProgress("encoding", sumLevelTiles(levels))
+	bar := ep.bar
+	if bar == nil {
+		bar = newTileProgress("encoding", sumLevelTiles(levels))
+		defer bar.Wait()
+	}
 	runErr := retile.Run(ctx, retile.Spec{
 		Slide:         slide,
+		Plane:         ep.plane,
 		SrcRegion:     srcRegion,
 		OutL0:         outL0,
 		Levels:        levels,
@@ -50,6 +71,5 @@ func runEngineRetile(ctx context.Context, slide *wsireader.Slide, srcRegion wsir
 	if ferr := sink.finish(); ferr != nil && runErr == nil {
 		runErr = ferr
 	}
-	bar.Wait()
 	return runErr
 }
