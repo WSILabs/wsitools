@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-20
+
 ### Added
 
 - **`capabilities` lists the source formats the build reads** (#109 in
