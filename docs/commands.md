@@ -45,7 +45,11 @@ extended-depth-of-field image (a DICOM Z-stack's EDF pyramid, stored beside
 the Z-stack as pyramid 0) is marked `extended depth of field`, with how
 it was made when the file records it (`from 5 focal planes 1 µm apart`);
 in JSON, `"extended_depth_of_field": true`, `edf_focal_planes` and
-`edf_focal_plane_spacing_microns`.
+`edf_focal_plane_spacing_microns`. A Z-stack whose file gives the planes'
+order but not their spacing (an OME-TIFF without `PhysicalSizeZ`, as
+Bio-Formats writes one from DICOM) reads `Focal planes: 5, spacing
+unknown`; in JSON, `"focal_plane_spacing_unknown": true` with every
+`offset_microns` 0, and `hash --json` marks its planes the same way.
 
 ```sh
 wsitools info slide.svs
@@ -269,7 +273,9 @@ output is DICOM: `convert --to dicom` (frames copied verbatim, or
 re-encoded with `--codec`, `--quality` or `--tile-size`), `convert --to
 dicom --factor` / `--rect`, and `downsample` and `crop` of a DICOM
 Z-stack. Every plane goes through the same re-encode, so the work and the
-output grow with the number of planes. The planes must be evenly spaced.
+output grow with the number of planes. The planes must be evenly spaced,
+and the file must give their spacing: a Z-stack of unknown spacing is
+refused, as DICOM records it (Spacing Between Slices).
 It can't be combined with `--lossless` (a lossless crop) or a
 `--tile-order` other than row-major, and other targets and `region`
 refuse it, except OME-TIFF below.

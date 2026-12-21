@@ -47,12 +47,12 @@ func TestAllPlanes(t *testing.T) {
 	src := openZStack(t)
 	set := AllPlanes(src.(*opentileSource).t)
 	want := PlaneSet{
-		{PlaneSelection{0, 0}, 0, true},
-		{PlaneSelection{1, 0}, -2, false},
-		{PlaneSelection{1, 1}, -1, false},
-		{PlaneSelection{1, 2}, 0, false},
-		{PlaneSelection{1, 3}, 1, false},
-		{PlaneSelection{1, 4}, 2, false},
+		{PlaneSelection{0, 0}, 0, false, true},
+		{PlaneSelection{1, 0}, -2, false, false},
+		{PlaneSelection{1, 1}, -1, false, false},
+		{PlaneSelection{1, 2}, 0, false, false},
+		{PlaneSelection{1, 3}, 1, false, false},
+		{PlaneSelection{1, 4}, 2, false, false},
 	}
 	if len(set) != len(want) {
 		t.Fatalf("%d planes, want %d: %+v", len(set), len(want), set)

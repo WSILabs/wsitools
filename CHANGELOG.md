@@ -4,6 +4,27 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **Z-stacks of unknown spacing** (wsireader v0.94.0, wsireader#125). An
+  OME-TIFF Z-stack without `PhysicalSizeZ`, as Bio-Formats writes one
+  from DICOM, now opens with its focal planes in order and their spacing
+  marked unknown. `info` says `Focal planes: 5, spacing unknown`
+  (`"focal_plane_spacing_unknown": true` in JSON, every `offset_microns`
+  0), and `hash --json` marks its planes the same way. `convert --to
+  ome-tiff --z all` (and downsample, crop) keeps every plane and leaves
+  `PhysicalSizeZ` out again. DICOM output refuses it before writing, since
+  a DICOM Z-stack records the spacing; one plane at a time (`--z N`) still
+  converts.
+
+### Changed
+
+- **wsireader v0.94.0** (from v0.92.0). v0.93.0 keeps file names read from
+  DZI and MRXS slides inside the slide's folder, names each piece of an
+  open error once, and fixes what its new fuzz targets found: Philips
+  sparse tiles through `TileInto`, a zero-size level opening, and a DICOM
+  file making the parser allocate more than it holds.
+
 ## [0.43.0] - 2026-12-21
 
 ### Changed

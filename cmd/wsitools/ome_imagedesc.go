@@ -25,7 +25,8 @@ type OMEAssoc struct {
 // OMEPyramid is one pyramid <Image> of a multi-plane OME-TIFF (convert
 // --to ome-tiff --z all / --pyramid all). SizeZ > 1 makes it a Z-stack: one
 // top-level IFD per focal plane, from the glass toward the coverslip (the
-// order wsireader and Bio-Formats take Z in), PhysicalSizeZ µm apart.
+// order wsireader and Bio-Formats take Z in), PhysicalSizeZ µm apart; 0
+// leaves PhysicalSizeZ out, for a source that doesn't give the spacing.
 type OMEPyramid struct {
 	Name          string
 	W, H          uint32
@@ -157,7 +158,7 @@ func writeOMEImage(b *strings.Builder, img, ifd int, name string, w, h uint32, s
 	if mppY != 0 {
 		fmt.Fprintf(b, ` PhysicalSizeY="%g" PhysicalSizeYUnit="µm"`, mppY)
 	}
-	if sizeZ > 1 {
+	if sizeZ > 1 && physZ > 0 {
 		fmt.Fprintf(b, ` PhysicalSizeZ="%g" PhysicalSizeZUnit="µm"`, physZ)
 	}
 	b.WriteString(`>` + "\n")

@@ -17,7 +17,8 @@ Every OME-TIFF written or rebuilt by wsitools contains:
 - `<Pixels SizeX/SizeY/SizeC=3/SizeZ/SizeT=1>` — RGB, one time point;
   `SizeZ` is 1 except for a Z-stack (`convert --to ome-tiff --z all`),
   whose focal planes are consecutive top-level IFDs, with `PhysicalSizeZ`
-  in µm.
+  in µm (left out when the source doesn't give the spacing, as Bio-Formats
+  leaves it out).
 - `PhysicalSizeX` / `PhysicalSizeY` (MPP) when available from the source.
 - One `<Channel SamplesPerPixel="3">` (RGB stored interleaved, as
   Bio-Formats writes it).

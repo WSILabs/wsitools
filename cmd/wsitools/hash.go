@@ -90,6 +90,9 @@ type planeHash struct {
 	Pyramid       int     `json:"pyramid"`
 	Z             int     `json:"z"`
 	OffsetMicrons float64 `json:"offset_microns"`
+	// FocalPlaneSpacingUnknown marks a plane of a Z-stack whose file gives
+	// the planes' order but not their spacing; offset_microns is then 0.
+	FocalPlaneSpacingUnknown bool `json:"focal_plane_spacing_unknown,omitempty"`
 	// ExtendedDepthOfField marks a plane of an extended-depth-of-field
 	// pyramid, an image composed from several focal planes.
 	ExtendedDepthOfField bool   `json:"extended_depth_of_field,omitempty"`
@@ -187,7 +190,7 @@ func hashPixels(path string, sel *source.PlaneSelection) (hashResult, error) {
 		}
 		fmt.Fprintf(all, "p%d z%d %s\n", pl.Pyramid, pl.Z, h)
 		r.Planes = append(r.Planes, planeHash{Pyramid: pl.Pyramid, Z: pl.Z, OffsetMicrons: pl.OffsetMicrons,
-			ExtendedDepthOfField: pl.ExtendedDepthOfField, Hex: h})
+			FocalPlaneSpacingUnknown: pl.SpacingUnknown, ExtendedDepthOfField: pl.ExtendedDepthOfField, Hex: h})
 	}
 	r.Hex = hex.EncodeToString(all.Sum(nil))
 	return r, nil

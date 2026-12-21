@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/xml"
+	"strings"
 	"testing"
 )
 
@@ -64,5 +65,19 @@ func TestSyntheticOMEPyramidsDescription(t *testing.T) {
 		if len(p.TiffData) != 1 || p.TiffData[0].IFD == nil || *p.TiffData[0].IFD != w.ifd || p.TiffData[0].PlaneCount != w.planes {
 			t.Errorf("Image %d: TiffData %+v, want IFD %d PlaneCount %d", i, p.TiffData, w.ifd, w.planes)
 		}
+	}
+}
+
+// TestSyntheticOMEUnknownSpacing: a Z-stack whose spacing the source doesn't
+// give (PhysicalSizeZ 0) is written without PhysicalSizeZ, as Bio-Formats
+// writes one, so it reads back with its spacing unknown, not 0 µm.
+func TestSyntheticOMEUnknownSpacing(t *testing.T) {
+	desc := SyntheticOMEPyramidsDescription([]OMEPyramid{{Name: "Image", W: 64, H: 32, SizeZ: 5}},
+		0.25, 0.25, 20, "", OMEIdentity{}, nil)
+	if strings.Contains(desc, "PhysicalSizeZ") {
+		t.Errorf("unknown spacing wrote PhysicalSizeZ:\n%s", desc)
+	}
+	if !strings.Contains(desc, `SizeZ="5"`) {
+		t.Errorf("want SizeZ 5:\n%s", desc)
 	}
 }
