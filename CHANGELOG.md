@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-21
+
 ### Added
 
 - **Z-stacks of unknown spacing** (wsireader v0.94.0, wsireader#125). An
