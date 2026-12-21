@@ -15,8 +15,10 @@ count:
            (a uniform color, mixed pixels, or an error)
 
 Readers: wsireader (through `wsitools region`), OpenSlide (openslide-python
-with openslide-bin), tifffile (TIFF family), Bio-Formats (bfconvert). A
-reader that isn't installed is skipped. Results go to results.json and a
+with openslide-bin), tifffile (TIFF family), Bio-Formats (bfconvert), ASAP
+(its MultiResImageConverter, which reads through ASAP's own reader), and
+libtiff (tiff2rgba, the library under many viewers; TIFF family). A reader
+that isn't installed is skipped. Results go to results.json and a
 Markdown table on stdout.
 """
 import argparse
@@ -112,11 +114,52 @@ def bioformats_read(path, m, tmp, rect=None):
     return a
 
 
+def run_tool(cmd, out, timeout=300):
+    """Run a converter that writes out; a crash or no output is a ReadError."""
+    if os.path.exists(out):
+        os.remove(out)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise ReadError("timed out")
+    if r.returncode != 0 or not os.path.exists(out) or os.path.getsize(out) < 1024:
+        if r.returncode < 0 or r.returncode > 0x7FFFFFFF or r.returncode in (139, 3221225477, -1073741819):
+            raise ReadError(f"crashed (exit {r.returncode})")
+        lines = [l for l in (r.stdout + r.stderr).splitlines() if "rror" in l]
+        raise ReadError(short(lines[0] if lines else f"exit {r.returncode}, no image"))
+
+
+def asap_read(path, m, tmp, rect=None):
+    if path.endswith(".dcm"):
+        raise ReadError("N/A (not TIFF)")
+    out = os.path.join(tmp, "asap.tif")
+    run_tool([ARGS.asap, "-c", "RAW", "-p", "1", path, out], out)
+    a = tifffile.imread(out)
+    if rect:
+        x, y, w, h = rect
+        a = a[y:y + h, x:x + w]
+    return a
+
+
+def libtiff_read(path, m, tmp, rect=None):
+    if path.endswith(".dcm"):
+        raise ReadError("N/A (not TIFF)")
+    out = os.path.join(tmp, "libtiff.tif")
+    run_tool([ARGS.tiff2rgba, "-c", "none", path, out], out)
+    a = tifffile.imread(out)
+    if rect:
+        x, y, w, h = rect
+        a = a[y:y + h, x:x + w]
+    return a
+
+
 READERS = {
     "wsireader": wsireader_read,
     "openslide": openslide_read,
     "tifffile": tifffile_read,
     "bioformats": bioformats_read,
+    "asap": asap_read,
+    "libtiff": libtiff_read,
 }
 
 
@@ -191,6 +234,9 @@ def main():
     ap.add_argument("dir")
     ap.add_argument("--wsitools", default="bin/wsitools")
     ap.add_argument("--bfconvert", default=shutil.which("bfconvert") or "")
+    ap.add_argument("--asap", default=shutil.which("MultiResImageConverter") or "",
+                    help="ASAP's MultiResImageConverter")
+    ap.add_argument("--tiff2rgba", default=shutil.which("tiff2rgba") or "")
     ap.add_argument("--readers", default=",".join(READERS))
     ap.add_argument("--no-per-tile", action="store_true", help="skip the per-tile pass after a failed whole read")
     ARGS = ap.parse_args()
@@ -200,7 +246,9 @@ def main():
     for name in ARGS.readers.split(","):
         missing = {"openslide": openslide is None, "tifffile": tifffile is None,
                    "bioformats": not ARGS.bfconvert or tifffile is None,
-                   "wsireader": Image is None or not os.path.exists(ARGS.wsitools)}[name]
+                   "wsireader": Image is None or not os.path.exists(ARGS.wsitools),
+                   "asap": not ARGS.asap or tifffile is None,
+                   "libtiff": not ARGS.tiff2rgba or tifffile is None}[name]
         if missing:
             print(f"skipping {name}: not installed", file=sys.stderr)
         else:

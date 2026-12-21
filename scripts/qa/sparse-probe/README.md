@@ -43,17 +43,26 @@ Results go to `results.json` and a Markdown table.
 
 CMU-1-Small-Region.svs (10×13 tiles of 240 px, 58 background tiles).
 Readers: wsireader v0.94.0, OpenSlide 4.0.1, tifffile 2026.12.12,
-Bio-Formats 9.0.0. Every reader showed the other tiles exactly as in the
-base file.
+Bio-Formats 9.0.0, ASAP 2.2 (MultiResImageConverter), libtiff 4.7.2
+(tiff2rgba). Wherever a reader opened a file, it showed the other tiles
+exactly as in the base file.
 
-| background slots | wsireader | OpenSlide | tifffile | Bio-Formats |
-|---|---|---|---|---|
-| shared, SVS / TIFF / OME-TIFF / COG-WSI | ok | ok | ok | ok |
-| empty, SVS / TIFF / OME-TIFF / COG-WSI | error ("corrupt tile") | transparent | black | black |
-| empty, DICOM (TILED_SPARSE) | white | transparent | n/a | black |
+| background slots | wsireader | OpenSlide | tifffile | Bio-Formats | ASAP | libtiff |
+|---|---|---|---|---|---|---|
+| shared, SVS / TIFF / OME-TIFF / COG-WSI | ok | ok | ok | ok | ok | ok |
+| empty, SVS | error ("corrupt tile") | transparent | black | black | white | error |
+| empty, TIFF / COG-WSI | error ("corrupt tile") | transparent | black | black | black | error |
+| empty, OME-TIFF | error ("corrupt tile") | transparent | black | black | **crash** | error |
+| empty, DICOM (TILED_SPARSE) | white | transparent | n/a | black | n/a | n/a |
 
-- **A shared tile works everywhere tested**, in every TIFF-family format.
+- **A shared tile works in every reader tested**, in every TIFF-family
+  format.
 - **An empty tile has no agreed look.** The same file shows transparent,
-  black or white depending on the reader, and in Bio-Formats (and so
-  QuPath) the background turns black. wsireader refuses an empty TIFF
-  tile outright (WSILabs/wsireader#138).
+  black or white depending on the reader; Bio-Formats (and so QuPath)
+  shows black. libtiff refuses it ("Invalid tile byte count"), so viewers
+  built on plain libtiff fail; wsireader refuses it too
+  (WSILabs/wsireader#138); ASAP crashes on an OME-TIFF with empty tiles
+  (access violation).
+- Not yet checked: Aperio ImageScope and other viewers with their own
+  readers. They have no scripting interface, so they're checked by hand
+  (open each case and look at the stripes).
