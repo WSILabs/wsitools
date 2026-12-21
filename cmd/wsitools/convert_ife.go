@@ -502,21 +502,19 @@ func addIFEAssociated(w *ife.Writer, src source.Source, plan ifeEditPlan) {
 			blob []byte
 			enc  uint8
 		)
-		switch a.Compression() {
-		case source.CompressionJPEG:
-			b, err := a.Bytes()
-			if err != nil {
-				slog.Warn("skipping associated image (bytes failed)", "type", a.Type(), "err", err)
-				continue
+		// A JPEG or AVIF held as one stream is copied; any other codec, or one
+		// stored as several tiles (Bio-Formats' tiled OME-TIFF associated
+		// images, which have no one stream to copy), is decoded below.
+		switch c := a.Compression(); c {
+		case source.CompressionJPEG, source.CompressionAVIF:
+			if b, err := a.Bytes(); err == nil {
+				blob, enc = b, ife.ImgEncJPEG
+				if c == source.CompressionAVIF {
+					enc = ife.ImgEncAVIF
+				}
+				break
 			}
-			blob, enc = b, ife.ImgEncJPEG
-		case source.CompressionAVIF:
-			b, err := a.Bytes()
-			if err != nil {
-				slog.Warn("skipping associated image (bytes failed)", "type", a.Type(), "err", err)
-				continue
-			}
-			blob, enc = b, ife.ImgEncAVIF
+			fallthrough
 		default:
 			// Decode (opentile owns codec/predictor) → re-encode lossless PNG.
 			di, err := a.Decode(decoder.DecodeOptions{Format: decoder.RGB8})

@@ -34,6 +34,16 @@ Every OME-TIFF written or rebuilt by wsitools contains:
 - `<StructuredAnnotations>` / vendor `OriginalMetadata` key-value pairs.
 - Arbitrary linked data (ROIs, experiment metadata, etc.).
 
+## Converting an OME-TIFF to OME-TIFF
+
+`convert --to ome-tiff` from an OME-TIFF source keeps the source's OME-XML
+unchanged only while it still describes the output: one single-plane
+`<Image>` the size of level 0, then one `<Image>` per associated image
+written, in the order written and at its size. Otherwise (several focal
+planes or pyramids, associated images stored first as Leica's are, or
+`--no-associated`) the output gets the minimal OME-XML above, since the
+source's would name pages the output doesn't have.
+
 ## Lossy editing: `<type> remove|replace`
 
 The `label`, `macro`, `thumbnail`, and `overview` `remove` and `replace`
