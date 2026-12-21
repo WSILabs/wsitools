@@ -4,6 +4,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Re-encoding a slide with 240 px tiles lost or shifted rows in its
+  lower levels** (wsitools#140). When the source's levels skip an octave
+  (4× apart), the engine builds the skipped one with 256-row strips, which
+  half-strips of 120 rows don't fill evenly; the rows that overflowed a
+  strip were dropped. The levels below came out short and shifted:
+  `convert --to cog-wsi --codec …` failed with "level 1 incomplete", and
+  svs, tiff and ome-tiff silently wrote empty tiles at the bottom of those
+  levels. Leftover rows now start the next strip.
+
 ## [0.42.0] - 2026-12-21
 
 ### Added

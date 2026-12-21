@@ -114,3 +114,53 @@ func TestLevelBuilderEmitRowRespectsContext(t *testing.T) {
 	default:
 	}
 }
+
+// TestLevelBuilderUnevenStripHeights: a 240-row level over a 256-row
+// intermediate octave over a 240-row level (a select-octave transcode of a
+// source with 240 px tiles, wsitools#140). The intermediate's strips don't
+// hold a whole number of its parent's half-strips; no row may be dropped, so
+// the coarsest level gets every tile row, each with its own pixels.
+func TestLevelBuilderUnevenStripHeights(t *testing.T) {
+	const topW, topH = 960, 3840 // 16 strips of 240 rows
+	jobs := make(chan encodeJob, 256)
+	ctx := context.Background()
+	coarsest := &levelBuilder{spec: LevelSpec{Index: 1, Width: 240, Height: 960, Cols: 1, Rows: 4, TileW: 240, TileH: 240}, jobs: jobs, ctx: ctx}
+	mid := &levelBuilder{spec: LevelSpec{Index: -1, Width: 480, Height: 1920, TileW: 256, TileH: 256, Intermediate: true}, child: coarsest, jobs: jobs, ctx: ctx}
+	top := &levelBuilder{spec: LevelSpec{Index: 0, Width: topW, Height: topH, Cols: 4, Rows: 16, TileW: 240, TileH: 240}, child: mid, jobs: jobs, ctx: ctx}
+
+	// Every row y of the top level holds y/4 (low byte in R, high in G), so
+	// two 2× box reductions leave row m of the coarsest level holding m.
+	for y0 := 0; y0 < topH; y0 += 240 {
+		strip := &RGBImage{Pix: make([]byte, topW*240*3), Stride: topW * 3, W: topW, H: 240}
+		for y := 0; y < 240; y++ {
+			v := (y0 + y) / 4
+			for x := 0; x < topW; x++ {
+				i := y*strip.Stride + x*3
+				strip.Pix[i], strip.Pix[i+1] = byte(v), byte(v>>8)
+			}
+		}
+		top.feed(strip)
+	}
+	top.flush()
+	close(jobs)
+
+	counts := map[int]int{}
+	for j := range jobs {
+		counts[j.level]++
+		if j.level != 1 {
+			continue
+		}
+		if j.img.H != 240 {
+			t.Errorf("coarsest row %d: tile height %d, want 240", j.row, j.img.H)
+		}
+		for _, y := range []int{0, j.img.H - 1} {
+			got := int(j.img.Pix[y*j.img.Stride]) | int(j.img.Pix[y*j.img.Stride+1])<<8
+			if want := j.row*240 + y; got != want {
+				t.Errorf("coarsest row %d, line %d: holds source row %d, want %d", j.row, y, got, want)
+			}
+		}
+	}
+	if counts[0] != 64 || counts[1] != 4 {
+		t.Errorf("tiles per level = %v, want {0:64, 1:4}", counts)
+	}
+}
