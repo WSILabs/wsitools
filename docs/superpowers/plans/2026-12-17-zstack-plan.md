@@ -273,6 +273,12 @@ serve one plane).
      for retina_large).
   3. Bio-Formats `showinf` on the output (local; not in CI).
 
+Status (2026-12-20): **blocked on G5.** G4 is settled (wsireader v0.91.0,
+#104): planes go in the source's frame order, Z 0 nearest the glass. But
+wsireader refuses OME-TIFF focal planes of RGB, so the round trip (check
+1) can't read the output back. The DICOM Z crop's nominal plane is the
+middle one (Z2 of 5), so the nominal-plane question doesn't arise for it.
+
 ### Phase 5 — later / sample-blocked
 - **BIF Z** (DP 600): writer and reader both wait for a real file
   (wsireader#5).
@@ -288,7 +294,8 @@ serve one plane).
 | G1 | Per-pyramid MPP (multi-image OME-TIFF can differ per Image) | Phase 2 and later, for `--pyramid N` on a file whose images differ in resolution (no sample yet) |
 | G2 | EDF provenance: the source's `NumberOfFocalPlanes` / `DistanceBetweenFocalPlanes`. **Done:** `Pyramid.EDFFocalPlanes` / `EDFFocalPlaneSpacingMicrons`, wsireader#96, v0.88.0 | Phase 1.4 / Phase 3 EDF labeling |
 | G3 | NDPI focal planes flattened into levels (#12). The guard (#94) shipped in v0.88.0: such a file is refused at open | Risk R1 |
-| G4 | Z orientation: which way positive offsets point (DICOM: toward the coverslip). OME's convention isn't stated | Phase 4, so the OME-TIFF output's plane order matches the DICOM input's |
+| G4 | Z orientation: which way positive offsets point (DICOM: toward the coverslip). OME's convention isn't stated. **Done:** documented in wsireader v0.91.0 (#104): toward the coverslip; OME-TIFF in file order, as Bio-Formats does | Phase 4, so the OME-TIFF output's plane order matches the DICOM input's |
+| G5 | OME-TIFF focal planes of RGB (3-sample directories) are refused at open ("not supported until a sample needs it"). Filed as wsireader#122, with Bio-Formats' conversion of the DICOM Z crop as a candidate sample | Phase 4 round trip |
 
 ## 8. Risks
 
@@ -317,7 +324,7 @@ serve one plane).
 | 1 read-side consistency | S (2–3 PRs) | 1.4 may wait on G2 |
 | 2 multi-plane source | M (refactor) | — |
 | 3 DICOM Z output | L | 2; G2 for EDF metadata |
-| 4 OME-TIFF Z output | M | 2; G4 |
+| 4 OME-TIFF Z output | M | G5 (wsireader#122) |
 | 5 the rest | — | samples |
 
 **Out of scope:** fluorescence output (deferred 2026-12-17: Gray8/Gray16
