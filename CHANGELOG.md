@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-21
+
 ### Changed
 
 - **JPEG re-encodes run on every core** (wsitools#143): about 3.6× faster
