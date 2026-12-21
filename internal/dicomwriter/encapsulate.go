@@ -1,6 +1,7 @@
 package dicomwriter
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"math"
@@ -8,6 +9,7 @@ import (
 	"github.com/WSILabs/dicom"
 	"github.com/WSILabs/dicom/pkg/frame"
 	"github.com/WSILabs/dicom/pkg/tag"
+	"github.com/wsilabs/wsireader"
 
 	"github.com/wsilabs/wsitools/internal/source"
 )
@@ -32,10 +34,15 @@ import (
 //
 // The second return value is the total compressed byte count across all frames,
 // used by the caller to compute LossyImageCompressionRatio.
-func encapsulatePixelData(planes []source.Source, level int, frameTiles []image.Point, onFrame func() error) (*dicom.Element, int64, error) {
+//
+// With emptyTiles, a tile whose read reports wsireader.ErrSparseTile is left
+// out (Options.EmptyTiles); then kept is the tile each written frame holds,
+// in frame order, for a TILED_SPARSE instance. kept is nil when every tile
+// was written.
+func encapsulatePixelData(planes []source.Source, level int, frameTiles []image.Point, onFrame func() error, emptyTiles bool) (_ *dicom.Element, _ int64, kept []image.Point, _ error) {
 	src := planes[0]
 	if level < 0 || level >= len(src.Levels()) {
-		return nil, 0, fmt.Errorf("level %d out of range (0..%d)", level, len(src.Levels())-1)
+		return nil, 0, nil, fmt.Errorf("level %d out of range (0..%d)", level, len(src.Levels())-1)
 	}
 	grid := src.Levels()[level].Grid()
 	if frameTiles == nil {
@@ -49,24 +56,36 @@ func encapsulatePixelData(planes []source.Source, level int, frameTiles []image.
 
 	frames := make([]*frame.Frame, 0, len(frameTiles)*len(planes))
 	var totalBytes int64
+	written := make([]image.Point, 0, len(frameTiles))
+	empty := 0
 	for z, pl := range planes {
 		lvl := pl.Levels()[level]
 		buf := make([]byte, lvl.TileMaxSize())
 		for _, t := range frameTiles {
 			tx, ty := t.X, t.Y
 			n, err := lvl.TileInto(tx, ty, buf)
+			if err != nil && emptyTiles && len(planes) == 1 && errors.Is(err, wsireader.ErrSparseTile) {
+				empty++
+				if onFrame != nil {
+					if err := onFrame(); err != nil {
+						return nil, 0, nil, err
+					}
+				}
+				continue
+			}
 			if err != nil {
 				if len(planes) > 1 {
-					return nil, 0, fmt.Errorf("focal plane %d: read tile (%d,%d): %w", z, tx, ty, err)
+					return nil, 0, nil, fmt.Errorf("focal plane %d: read tile (%d,%d): %w", z, tx, ty, err)
 				}
-				return nil, 0, fmt.Errorf("read tile (%d,%d): %w", tx, ty, err)
+				return nil, 0, nil, fmt.Errorf("read tile (%d,%d): %w", tx, ty, err)
 			}
+			written = append(written, t)
 			// Copy out of the reused buffer before the next iteration overwrites it.
 			data := append([]byte(nil), buf[:n]...)
 			totalBytes += int64(n)
 			if onFrame != nil {
 				if err := onFrame(); err != nil {
-					return nil, 0, err
+					return nil, 0, nil, err
 				}
 			}
 			// DICOM encapsulated fragment Items must have even length
@@ -83,13 +102,20 @@ func encapsulatePixelData(planes []source.Source, level int, frameTiles []image.
 		}
 	}
 
+	if empty > 0 {
+		if len(frames) == 0 {
+			return nil, 0, nil, fmt.Errorf("level %d: every tile is empty; an instance needs at least one frame", level)
+		}
+		kept = written
+	}
+
 	pdValue, err := dicom.NewValue(dicom.PixelDataInfo{
 		IsEncapsulated: true,
 		Offsets:        basicOffsetTable(frameLengths(frames)),
 		Frames:         frames,
 	})
 	if err != nil {
-		return nil, 0, fmt.Errorf("build PixelData value: %w", err)
+		return nil, 0, nil, fmt.Errorf("build PixelData value: %w", err)
 	}
 	elem := &dicom.Element{
 		Tag:                    tag.PixelData,
@@ -98,7 +124,7 @@ func encapsulatePixelData(planes []source.Source, level int, frameTiles []image.
 		ValueLength:            tag.VLUndefinedLength, // 0xffffffff => encapsulated branch
 		Value:                  pdValue,
 	}
-	return elem, totalBytes, nil
+	return elem, totalBytes, kept, nil
 }
 
 // basicOffsetTable returns the Basic Offset Table for frames of the given

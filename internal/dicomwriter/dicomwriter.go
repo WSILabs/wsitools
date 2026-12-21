@@ -48,6 +48,12 @@ type Options struct {
 	// progress reporting (FrameCount gives the total); an error it returns
 	// (a cancel) stops the write.
 	OnFrame func() error
+	// EmptyTiles leaves out a VOLUME tile whose read reports
+	// wsireader.ErrSparseTile (an empty cell), instead of failing: a level
+	// with any such tile is written TILED_SPARSE, its frames only the tiles
+	// that hold data, each with its Plane Position (Slide) (wsitools#144
+	// scaffolding). One focal plane only. Off: every tile must hold data.
+	EmptyTiles bool
 }
 
 // FrameCount is the number of VOLUME frames written for src's levels
@@ -413,18 +419,27 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 	if err := checkZStack(src, level, planes, opts, frameTiles != nil); err != nil {
 		return err
 	}
-	pd, compressedBytes, err := encapsulatePixelData(planes, level, frameTiles, opts.OnFrame)
+	pd, compressedBytes, kept, err := encapsulatePixelData(planes, level, frameTiles, opts.OnFrame, opts.EmptyTiles)
 	if err != nil {
 		return err
 	}
 	numFrames := grid.X * grid.Y * len(planes)
+	if kept != nil {
+		// Empty tiles left out: TILED_SPARSE, a frame per tile with data.
+		frameTiles, numFrames = kept, len(kept)
+	}
 	uncompressed := int64(numFrames) * int64(tileSize.X) * int64(tileSize.Y) * 3
 	lossyRatio := 1.0
 	if compressedBytes > 0 {
 		lossyRatio = float64(uncompressed) / float64(compressedBytes)
 	}
 
-	desc, err := buildDescriptor(src, level, lossyRatio)
+	// Probe a tile that holds data: the first frame's.
+	var probe image.Point
+	if kept != nil {
+		probe = kept[0]
+	}
+	desc, err := buildDescriptor(src, level, probe, lossyRatio)
 	if err != nil {
 		return err
 	}
@@ -538,9 +553,9 @@ func codecColor(tile []byte, comp source.Compression, icc []byte, lossyRatio flo
 	return descriptorFromInspect(info, comp, icc, lossyRatio)
 }
 
-// buildDescriptor derives the codec/color attributes for src level `level`. DICOM
-// sources reuse P0's fixed JPEG-baseline values; non-DICOM levels probe the tile.
-func buildDescriptor(src source.Source, level int, lossyRatio float64) (ImageDescriptor, error) {
+// buildDescriptor derives the codec/color attributes for src level `level` from
+// its tile at probe, which must hold data.
+func buildDescriptor(src source.Source, level int, probe image.Point, lossyRatio float64) (ImageDescriptor, error) {
 	md := src.Metadata()
 	icc := md.ICCProfile
 	if len(icc) == 0 {
@@ -561,9 +576,9 @@ func buildDescriptor(src source.Source, level int, lossyRatio float64) (ImageDes
 			// re-encoded frame (spool/derivedsource), so the header always matches the
 			// frame's real subsampling — no hardcoded YBR_FULL_422.
 			buf := make([]byte, lvl.TileMaxSize())
-			n, err := lvl.TileInto(0, 0, buf)
+			n, err := lvl.TileInto(probe.X, probe.Y, buf)
 			if err != nil {
-				return ImageDescriptor{}, fmt.Errorf("read frame (0,0) for codec probe: %w", err)
+				return ImageDescriptor{}, fmt.Errorf("read frame (%d,%d) for codec probe: %w", probe.X, probe.Y, err)
 			}
 			return codecColor(buf[:n], comp, icc, lossyRatio)
 		default:
@@ -579,9 +594,9 @@ func buildDescriptor(src source.Source, level int, lossyRatio float64) (ImageDes
 			"--to dicom: level %d is %s, which is not a DICOM transfer syntax; only JPEG-baseline / JPEG 2000 / HTJ2K / JPEG XL tile-copy verbatim — pass --codec jpeg to re-encode", level, comp)
 	}
 	buf := make([]byte, lvl.TileMaxSize())
-	n, err := lvl.TileInto(0, 0, buf)
+	n, err := lvl.TileInto(probe.X, probe.Y, buf)
 	if err != nil {
-		return ImageDescriptor{}, fmt.Errorf("read tile (0,0) for codec probe: %w", err)
+		return ImageDescriptor{}, fmt.Errorf("read tile (%d,%d) for codec probe: %w", probe.X, probe.Y, err)
 	}
 	return codecColor(buf[:n], comp, icc, lossyRatio)
 }

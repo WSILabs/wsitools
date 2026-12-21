@@ -3,6 +3,7 @@ package streamwriter
 import (
 	"fmt"
 	"path/filepath"
+	"sync"
 
 	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/tiff"
@@ -46,6 +47,10 @@ type LevelHandle struct {
 	entry *imageEntry
 	buf   *reorderBuffer
 	order tileorder.OrderStrategy
+
+	// Shared tiles (sparse.go), indexed by id-1.
+	sharedMu sync.Mutex
+	shared   []*SharedTile
 }
 
 // AddLevel registers a tiled IFD with the writer. Tile bytes are written
@@ -145,7 +150,7 @@ func (h *LevelHandle) writeTileAtIndex(idx uint32, compressed []byte) error {
 		return fmt.Errorf("streamwriter: tile index %d out of range (%d tiles)", idx, h.entry.totalTiles())
 	}
 	x, y := h.order.IndexToXY(idx, h.entry.tilesX, h.entry.tilesY)
-	if err := h.w.appendTile(h.entry, y*h.entry.tilesX+x, compressed); err != nil {
+	if err := h.w.appendTile(h, y*h.entry.tilesX+x, h.buf.kindAt(idx), compressed); err != nil {
 		return fmt.Errorf("streamwriter: write tile at index %d: %w", idx, err)
 	}
 	return nil
@@ -210,6 +215,7 @@ func (w *Writer) buildLevelEntries(entry *imageEntry, isL0 bool) (*tiff.EntryBui
 	if err := w.finalizeLevel(entry); err != nil {
 		return nil, err
 	}
+	entry.resolveShared()
 
 	s := entry.levelSpec
 	b := tiff.NewEntryBuilder(w.bigtiff)

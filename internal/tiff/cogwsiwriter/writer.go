@@ -60,8 +60,12 @@ type LevelHandle struct {
 	gridY uint32
 	spool *spool
 	// slot maps each tile's raster index (y*gridX + x) to its spool entry, or
-	// noSlot before the tile is written. Tiles may arrive in any order.
+	// noSlot before the tile is written. Tiles may arrive in any order. A
+	// shared tile's slots name one entry; an empty tile's is emptySlot
+	// (sparse.go).
 	slot []uint32
+	// hasShared: some entry is a shared tile (sparse.go).
+	hasShared bool
 }
 
 // noSlot marks a tile not yet written.
@@ -176,10 +180,14 @@ func (h *LevelHandle) rasterEntries() ([]spoolEntry, error) {
 	entries := h.spool.Entries()
 	out := make([]spoolEntry, len(h.slot))
 	for r, e := range h.slot {
-		if e == noSlot {
+		switch e {
+		case noSlot:
 			return nil, fmt.Errorf("level %d: tile (%d,%d) was never written", h.idx, uint32(r)%h.gridX, uint32(r)/h.gridX)
+		case emptySlot:
+			// No data: offset and byte count 0.
+		default:
+			out[r] = entries[e]
 		}
-		out[r] = entries[e]
 	}
 	return out, nil
 }
@@ -193,6 +201,9 @@ func mustRasterEntries(h *LevelHandle) []spoolEntry {
 // arrivedInOrder reports whether the level's tiles were written in order's
 // sequence, so the spool holds them in emission order.
 func (h *LevelHandle) arrivedInOrder(order tileorder.OrderStrategy) bool {
+	if h.slotEntries() != nil {
+		return false // shared or empty slots: not one entry per slot in order
+	}
 	for i := range h.slot {
 		x, y := order.IndexToXY(uint32(i), h.gridX, h.gridY)
 		if h.slot[y*h.gridX+x] != uint32(i) {
@@ -294,6 +305,7 @@ func (w *Writer) Close() error {
 		}
 		in.Levels = append(in.Levels, levelLayoutInput{
 			TileBytes:      bytesLen,
+			Entry:          lv.slotEntries(),
 			TileCount:      uint32(len(bytesLen)),
 			GridX:          lv.gridX,
 			TileGeometry:   tileGeom{TileW: lv.spec.TileWidth, TileH: lv.spec.TileHeight, ImgW: lv.spec.ImageWidth, ImgH: lv.spec.ImageHeight},
@@ -422,6 +434,10 @@ func (w *Writer) Close() error {
 		tilesY := lv.gridY
 		total := tilesX * tilesY
 		seqRead := lv.arrivedInOrder(w.order)
+		// With shared or empty slots, each spool entry is written once, at
+		// its first slot (as planLayout placed it), and empty slots not at all.
+		entryOf := lv.slotEntries()
+		written := map[uint32]bool{}
 		if seqRead {
 			if err := lv.spool.BeginSeqRead(); err != nil {
 				w.abortInternal()
@@ -435,6 +451,13 @@ func (w *Writer) Close() error {
 			// sized for THIS tile, positioned in emission order). Write it there;
 			// the IFD records the same offset at raster slot rasterIdx. (#41)
 			off := int64(plan.Levels[i].TileOffsets[rasterIdx])
+			if entryOf != nil {
+				e := entryOf[rasterIdx]
+				if e == emptySlot || written[e] {
+					continue
+				}
+				written[e] = true
+			}
 			var (
 				buf []byte
 				err error
