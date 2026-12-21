@@ -4,6 +4,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- **JPEG re-encodes run on every core** (wsitools#143): about 3.6× faster
+  on 16 logical processors (CMU-1.svs to tiff/JPEG 34.8 s → 9.2 s; a 2 GB
+  IFE slide to svs 240 s → 67 s; `--to szi` 35 s → 9.5 s). The retile
+  engine cut tiles from strips and box-reduced the levels one pixel at a
+  time on the single goroutine that feeds the levels, which held a JPEG
+  re-encode to about two cores. Tiles are now cut in the encoder workers,
+  a row at a time, and the box reduction is split across the cores. The
+  output is unchanged.
+
 ### Fixed
 
 - **Re-encoding a slide with 240 px tiles lost or shifted rows in its

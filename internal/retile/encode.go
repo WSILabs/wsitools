@@ -37,8 +37,9 @@ func encoderWorker(ctx context.Context, jobs <-chan encodeJob, out chan<- writeJ
 			if !ok {
 				return
 			}
-			body, err := enc.EncodeTile(job.img.Pix, job.img.W, job.img.H)
-			releaseRGB(job.img)
+			img := job.image()
+			body, err := enc.EncodeTile(img.Pix, img.W, img.H)
+			releaseRGB(img)
 			if err != nil {
 				onErr(err)
 				return
