@@ -168,6 +168,7 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 	// minimal but detection-passing document. Other containers emit a
 	// plain wsitools provenance string.
 	var srcImageDesc string
+	omeSynthetic := false
 	l0 := src.Levels()[0]
 	srcSoft := strings.TrimSpace(md.Make + " " + md.Model)
 	switch container {
@@ -185,16 +186,8 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 			).Encode()
 		}
 	case "ome-tiff":
-		if src.Format() == string(wsireader.FormatOMETIFF) {
-			srcImageDesc = src.SourceImageDescription()
-		} else {
-			srcImageDesc = SyntheticOMEDescriptionWithMag(
-				uint32(l0.Size().X), uint32(l0.Size().Y),
-				md.MPP, md.MPP, md.Magnification, "Image", srcSoft,
-				OMEIdentity{Make: md.Make, Model: md.Model, SerialNumber: md.SerialNumber, Acquired: md.AcquisitionDateTime},
-				omeAssociatedSpecs(src, omeEditPlan{}),
-			)
-		}
+		// The source's own OME-XML only while it still describes the output.
+		srcImageDesc, omeSynthetic = omeL0Description(src, cvNoAssociated)
 	default:
 		opts.ImageDescription = buildProvenanceDesc(src, "tile-copy", md)
 	}
@@ -228,7 +221,6 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 		return fmt.Errorf("create output: %w", err)
 	}
 
-	omeSynthetic := container == "ome-tiff" && src.Format() != string(wsireader.FormatOMETIFF)
 	// For SVS output, emitSVSThumbnailAtL0 synthesizes a thumbnail at IFD 1 when
 	// the source carries none (ScaledStrips over L0); it needs the opentile slide.
 	// Non-SVS containers don't classify IFD 1 positionally, so a nil slide there
@@ -357,6 +349,7 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 
 	// ImageDescription handling (same logic as runConvertTIFFTileCopy).
 	var srcImageDesc string
+	omeSynthetic := false
 	l0 := src.Levels()[0]
 	srcSoft := strings.TrimSpace(md.Make + " " + md.Model)
 	switch resolvedContainer {
@@ -374,16 +367,8 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 			).Encode()
 		}
 	case "ome-tiff":
-		if src.Format() == string(wsireader.FormatOMETIFF) {
-			srcImageDesc = src.SourceImageDescription()
-		} else {
-			srcImageDesc = SyntheticOMEDescriptionWithMag(
-				uint32(l0.Size().X), uint32(l0.Size().Y),
-				md.MPP, md.MPP, md.Magnification, "Image", srcSoft,
-				OMEIdentity{Make: md.Make, Model: md.Model, SerialNumber: md.SerialNumber, Acquired: md.AcquisitionDateTime},
-				omeAssociatedSpecs(src, omeEditPlan{}),
-			)
-		}
+		// The source's own OME-XML only while it still describes the output.
+		srcImageDesc, omeSynthetic = omeL0Description(src, cvNoAssociated)
 	default:
 		opts.ImageDescription = buildProvenanceDesc(src, codecName, md)
 	}
@@ -406,8 +391,6 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
-
-	omeSynthetic := resolvedContainer == "ome-tiff" && src.Format() != string(wsireader.FormatOMETIFF)
 
 	// Lossless transcode must preserve every source level byte-exactly, which the
 	// engine's ScaledStrips read cannot guarantee — route it to the per-level

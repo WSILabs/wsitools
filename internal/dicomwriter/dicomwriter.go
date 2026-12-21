@@ -286,9 +286,11 @@ func WriteAssociatedInstance(w io.Writer, src source.Source, a source.Associated
 }
 
 // writeAssociated emits one associated image as a single-frame WSM instance.
-// A tile-copyable codec (JPEG / JPEG 2000) is stored verbatim-encapsulated; any
-// other codec (e.g. an LZW label — not a DICOM transfer syntax) is decoded via
-// opentile and stored as uncompressed native RGB (lossless).
+// A tile-copyable codec (JPEG / JPEG 2000) held as one stream is stored
+// verbatim-encapsulated; any other codec (e.g. an LZW label — not a DICOM
+// transfer syntax), or an image stored as several tiles (Bio-Formats' tiled
+// OME-TIFF associated images, which have no one stream to copy), is decoded
+// via wsireader and stored as uncompressed native RGB (lossless).
 func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, id Identity) error {
 	md := src.Metadata()
 	icc := md.ICCProfile
@@ -310,12 +312,17 @@ func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, s
 	}
 
 	var pd *dicom.Element
+	var body []byte
 	if associatedSupported(a.Compression()) {
-		// Verbatim encapsulated tile-copy (JPEG / JPEG 2000).
-		body, err := a.Bytes()
-		if err != nil {
-			return fmt.Errorf("%w: %s bytes: %v", errSkipAssociated, a.Type(), err)
+		// No single stream (several tiles): decode it below instead.
+		if b, err := a.Bytes(); err == nil {
+			body = b
+		} else {
+			slog.Debug("associated image has no single stream; decoding it", "type", a.Type(), "err", err)
 		}
+	}
+	if body != nil {
+		// Verbatim encapsulated tile-copy (JPEG / JPEG 2000).
 		uncompressed := int64(a.Size().X) * int64(a.Size().Y) * 3
 		lossyRatio := 1.0
 		if len(body) > 0 {

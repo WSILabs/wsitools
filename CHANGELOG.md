@@ -4,6 +4,36 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **OME-TIFF brightfield Z-stacks read** (wsireader v0.92.0, #122 there).
+  An OME-TIFF with RGB focal planes, such as Bio-Formats' conversion of a
+  DICOM Z-stack, opens with every focal plane, and `convert --to dicom
+  --z all` keeps each plane's pixels. Such a stack must state
+  `PhysicalSizeZ`; one without it is refused (wsireader#125).
+
+### Changed
+
+- **wsireader v0.91.0 → v0.92.0.** OME-TIFF associated images stored in
+  tiles now read, and an OME-TIFF level's MPP honors `PhysicalSizeXUnit`
+  (Bio-Formats' conversions of DICOM give mm).
+
+### Fixed
+
+- **`convert --to ome-tiff` from an OME-TIFF wrote files no reader
+  opened** when the source's OME-XML no longer described the output: a
+  source with several focal planes or images (Leica's, with the macro
+  first), or any source converted with `--no-associated`. The source's
+  OME-XML was copied unchanged and named pages the output didn't have.
+  It is now kept only while it describes the output (one single-plane
+  image, then the associated images written, in order and at their
+  sizes); otherwise a minimal OME-XML is synthesized, as for other
+  sources.
+- **Tiled associated images were dropped from DICOM and IFE output.** An
+  associated image with no single stream to copy (Bio-Formats tiles them
+  in OME-TIFF) is now decoded and stored losslessly, as an LZW one already
+  was, instead of skipped with a warning.
+
 ## [0.40.0] - 2026-12-20
 
 ### Added
