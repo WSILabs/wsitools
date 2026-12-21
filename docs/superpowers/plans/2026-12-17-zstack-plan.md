@@ -273,10 +273,12 @@ serve one plane).
      for retina_large).
   3. Bio-Formats `showinf` on the output (local; not in CI).
 
-Status (2026-12-21): **done** (tile copy). G4 and G5 are settled
-(wsireader v0.91.0 and v0.92.0). `convert --to ome-tiff --z all` and
-`--pyramid all` copy every plane's tiles; a re-encode, `--factor`,
-`--rect`, `downsample` and `crop` into OME-TIFF Z are refused for now.
+Status (2026-12-21): **done.** G4 and G5 are settled (wsireader v0.91.0
+and v0.92.0). `convert --to ome-tiff --z all` and `--pyramid all` copied
+every plane's tiles at first (v0.41.0); a re-encode, `--factor`,
+`--tile-size`, `--rect`, `downsample` and `crop` followed, each plane
+written as the command writes it alone (pixel hashes equal, integration
+test). `--level` and a lossless crop stay refused, as for DICOM.
 - **Nominal plane:** decided by refusing: a pyramid whose nominal plane
   isn't the middle one is refused (no sample has one).
 - **EDF:** a second `<Image>` named `Extended depth of field`, with an
@@ -340,7 +342,7 @@ Status (2026-12-21): **done** (tile copy). G4 and G5 are settled
 | 1 read-side consistency | S (2–3 PRs) | 1.4 may wait on G2 |
 | 2 multi-plane source | M (refactor) | — |
 | 3 DICOM Z output | L | 2; G2 for EDF metadata |
-| 4 OME-TIFF Z output | M | done (tile copy) |
+| 4 OME-TIFF Z output | M | done |
 | 5 the rest | — | samples |
 
 **Out of scope:** fluorescence output (deferred 2026-12-17: Gray8/Gray16

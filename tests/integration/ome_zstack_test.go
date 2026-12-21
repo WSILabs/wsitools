@@ -72,10 +72,63 @@ func TestOMETIFFZStackOutput(t *testing.T) {
 	}
 }
 
-// TestOMETIFFZAllRefused: --z all into OME-TIFF copies tiles, so a
-// re-encode, a reduction, a crop or a single level is refused, as is a
-// downsample of an OME-TIFF Z-stack (which keeps its format), before any
-// output is made.
+// TestOMETIFFZStackTransforms: a re-encode, a reduction, a re-tile and a
+// crop into OME-TIFF write every focal plane, each plane the same pixels as
+// the same command writes for that plane alone.
+func TestOMETIFFZStackTransforms(t *testing.T) {
+	bin := buildOnce(t)
+	dcm := filepath.Join(testdir(t), "dicom", "3DHISTECH-ZSTACK-crop")
+	if _, err := os.Stat(dcm); err != nil {
+		t.Skip("dicom/3DHISTECH-ZSTACK-crop: fixture missing")
+	}
+	bf := filepath.Join(testdir(t), "ome-tiff", "3DHISTECH-ZSTACK-crop.ome.tiff")
+	dir := t.TempDir()
+	for _, c := range []struct {
+		name string
+		args []string // the command without its plane selection, -o and input
+		src  string
+		pyr  []string // the pyramid of the Z-stack, for a DICOM source
+	}{
+		{"codec", []string{"convert", "--to", "ome-tiff", "--codec", "jpeg", "--quality", "80"}, dcm, []string{"--pyramid", "1"}},
+		{"factor", []string{"convert", "--to", "ome-tiff", "--factor", "2"}, dcm, []string{"--pyramid", "1"}},
+		{"tile-size", []string{"convert", "--to", "ome-tiff", "--tile-size", "512"}, dcm, []string{"--pyramid", "1"}},
+		{"rect", []string{"convert", "--to", "ome-tiff", "--rect", "1000,1000,2000,1500"}, dcm, []string{"--pyramid", "1"}},
+		{"downsample", []string{"downsample", "--factor", "2"}, bf, nil},
+		{"crop", []string{"crop", "--rect", "1000,1000,2000,1500"}, bf, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := os.Stat(c.src); err != nil {
+				t.Skipf("%s: fixture missing", c.src)
+			}
+			all := filepath.Join(dir, c.name+"-all.ome.tiff")
+			one := filepath.Join(dir, c.name+"-z3.ome.tiff")
+			run := func(out string, sel ...string) {
+				args := append(append(append(append([]string{}, c.args...), c.pyr...), sel...), "-o", out, c.src)
+				runWSI(t, bin, args...)
+			}
+			run(all, "--z", "all")
+			run(one, "--z", "3")
+			if info := runWSI(t, bin, "info", all); !strings.Contains(info, "Focal planes: 5, -2 to 2 µm every 1 µm; nominal Z2") {
+				t.Errorf("want 5 focal planes 1 µm apart, nominal Z2:\n%s", info)
+			}
+			if got, want := planeHash(t, bin, all, "--z", "3"), planeHash(t, bin, one); got != want {
+				t.Errorf("Z3: pixel hash %s, want the single-plane output's %s", got, want)
+			}
+		})
+	}
+
+	// --pyramid all with a crop: the EDF image and the Z-stack, both cropped.
+	out := filepath.Join(dir, "rect-all-pyramids.ome.tiff")
+	runWSI(t, bin, "convert", "--to", "ome-tiff", "--pyramid", "all", "--rect", "1000,1000,2000,1500", "-o", out, dcm)
+	info := runWSI(t, bin, "info", out)
+	if !strings.Contains(info, `"Extended depth of field"  2000 × 1500`) || !strings.Contains(info, "Focal planes: 5,") {
+		t.Errorf("--pyramid all --rect: want the cropped EDF image and Z-stack:\n%s", info)
+	}
+}
+
+// TestOMETIFFZAllRefused: --z all into OME-TIFF writes every plane's full
+// pyramid, so --level is refused, as is a lossless crop (as for DICOM),
+// before any output is made.
 func TestOMETIFFZAllRefused(t *testing.T) {
 	bin := buildOnce(t)
 	dcm := filepath.Join(testdir(t), "dicom", "3DHISTECH-ZSTACK-crop")
@@ -87,10 +140,8 @@ func TestOMETIFFZAllRefused(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"convert", "--to", "ome-tiff", "--codec", "jpeg"}, "can't be combined with --codec"},
-		{[]string{"convert", "--to", "ome-tiff", "--factor", "2"}, "can't be combined with --factor"},
 		{[]string{"convert", "--to", "ome-tiff", "--level", "1"}, "can't be combined with --level"},
-		{[]string{"convert", "--to", "ome-tiff", "--rect", "0,0,1024,1024"}, "can't be combined with --rect"},
+		{[]string{"convert", "--to", "ome-tiff", "--rect", "0,0,1024,1024", "--lossless"}, "can't be combined with --lossless"},
 	} {
 		args := append(append([]string{}, c.args...), "--pyramid", "1", "--z", "all", "-o", dst, dcm)
 		out, err := exec.Command(bin, args...).CombinedOutput()
@@ -100,17 +151,5 @@ func TestOMETIFFZAllRefused(t *testing.T) {
 		if _, err := os.Stat(dst); err == nil {
 			t.Fatalf("%v wrote %s", c.args, dst)
 		}
-	}
-	bf := filepath.Join(testdir(t), "ome-tiff", "3DHISTECH-ZSTACK-crop.ome.tiff")
-	if _, err := os.Stat(bf); err != nil {
-		t.Logf("ome-tiff/3DHISTECH-ZSTACK-crop.ome.tiff: fixture missing")
-		return
-	}
-	out, err := exec.Command(bin, "downsample", "--factor", "2", "--z", "all", "-o", dst, bf).CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "only from a plain convert") {
-		t.Errorf("downsample --z all of an OME-TIFF: err %v, output %q; want a refusal", err, out)
-	}
-	if _, err := os.Stat(dst); err == nil {
-		t.Fatalf("downsample --z all wrote %s", dst)
 	}
 }

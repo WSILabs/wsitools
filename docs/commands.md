@@ -274,14 +274,17 @@ It can't be combined with `--lossless` (a lossless crop) or a
 `--tile-order` other than row-major, and other targets and `region`
 refuse it, except OME-TIFF below.
 
-`convert --to ome-tiff --z all` writes every focal plane as one OME
-`<Image>` with `SizeZ` and `PhysicalSizeZ`: each plane a top-level IFD,
-from the glass toward the coverslip, holding its levels as SubIFDs, as
-Bio-Formats writes a Z-stack. The tiles are copied verbatim, so it can't
-be combined with `--codec`, `--factor`, `--target-mag`, `--tile-size`,
-`--level`, `--rect` or `--lossless` yet, and `downsample` and `crop` don't
-write it. OME marks no nominal plane (readers take the middle one), so a
-pyramid whose nominal plane isn't the middle one is refused.
+`--z all` into OME-TIFF writes every focal plane as one OME `<Image>`
+with `SizeZ` and `PhysicalSizeZ`: each plane a top-level IFD, from the
+glass toward the coverslip, holding its levels as SubIFDs, as Bio-Formats
+writes a Z-stack. It works wherever the output is OME-TIFF: `convert --to
+ome-tiff` (tiles copied verbatim, or re-encoded with `--codec`,
+`--quality` or `--tile-size`), `convert --to ome-tiff --factor` /
+`--rect`, and `downsample` and `crop` of an OME-TIFF Z-stack. Each plane
+is written as that command writes it alone. It can't be combined with
+`--level` or `--lossless` (a lossless crop). OME marks no nominal plane
+(readers take the middle one), so a pyramid whose nominal plane isn't the
+middle one is refused.
 `--pyramid all` writes each pyramid as its own `<Image>`, any number of
 them; an extended-depth-of-field image is named `Extended depth of field`
 but reads back as an ordinary pyramid, as OME has no flag for it.
@@ -304,6 +307,7 @@ wsitools crop --pyramid 1 --z 4 --rect 0,0,4096,4096 -o top zstack/
 wsitools convert --to dicom --pyramid 1 --z all -o z/ zstack/   # all 5 planes
 wsitools convert --to dicom --pyramid all -o copy/ zstack/      # EDF + Z-stack
 wsitools convert --to ome-tiff --pyramid 1 --z all -o z.ome.tiff zstack/
+wsitools convert --to ome-tiff --pyramid all --factor 2 -o half.ome.tiff zstack/
 wsitools downsample --factor 2 --pyramid all -o half/ zstack/   # both, halved
 wsitools crop --rect 0,0,4096,4096 --pyramid 1 --z all -o top/ zstack/
 ```

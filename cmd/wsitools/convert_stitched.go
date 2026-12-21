@@ -364,7 +364,12 @@ func convertTranscodeTIFF(ctx context.Context, slide *wsireader.Slide, src sourc
 
 // srcLevelDimsFromSlide extracts srcLevelDims from the opentile slide levels.
 func srcLevelDimsFromSlide(slide *wsireader.Slide) []srcLevelDims {
-	lv := source.WritePlane(slide).Levels
+	return planeLevelDims(source.WritePlane(slide))
+}
+
+// planeLevelDims is srcLevelDimsFromSlide for one plane.
+func planeLevelDims(pl *wsireader.Plane) []srcLevelDims {
+	lv := pl.Levels
 	out := make([]srcLevelDims, len(lv))
 	for i, l := range lv {
 		out[i] = srcLevelDims{W: l.Size.W, H: l.Size.H, TileW: l.TileSize.W, TileH: l.TileSize.H}

@@ -280,6 +280,12 @@ func buildPyramid(ctx context.Context, src *wsireader.Slide, w *streamwriter.Wri
 // source's sparse level ratios. Only the non-intermediate levels become output
 // IFDs; the engine still computes the intermediates to feed the box descent.
 func buildEnginePyramid(ctx context.Context, slide *wsireader.Slide, w *streamwriter.Writer, srcRegion wsireader.Region, outL0 wsireader.Size, levels []retile.LevelSpec, outTile int, fac codec.EncoderFactory, knobs map[string]string, workers int, postL0Hook func() error) error {
+	return buildEnginePyramidAt(ctx, slide, enginePlane{}, w, srcRegion, outL0, levels, outTile, fac, knobs, workers, postL0Hook)
+}
+
+// buildEnginePyramidAt is buildEnginePyramid reading ep's plane into ep's
+// series (a focal plane of a multi-plane OME-TIFF).
+func buildEnginePyramidAt(ctx context.Context, slide *wsireader.Slide, ep enginePlane, w *streamwriter.Writer, srcRegion wsireader.Region, outL0 wsireader.Size, levels []retile.LevelSpec, outTile int, fac codec.EncoderFactory, knobs map[string]string, workers int, postL0Hook func() error) error {
 	knobs = withSourceSubsampling(knobs, fac.Name(), slide) // honor source chroma subsampling
 	enc, err := fac.NewEncoder(codec.LevelGeometry{
 		TileWidth: outTile, TileHeight: outTile, PixelFormat: codec.PixelFormatRGB8,
@@ -311,6 +317,7 @@ func buildEnginePyramid(ctx context.Context, slide *wsireader.Slide, w *streamwr
 			JPEGTables:      tables,
 			NewSubfileType:  0,
 			WSIImageType:    tiff.WSIImageTypePyramid,
+			Series:          ep.series,
 		}
 	}
 
@@ -335,7 +342,7 @@ func buildEnginePyramid(ctx context.Context, slide *wsireader.Slide, w *streamwr
 	}
 
 	sink := newStreamwriterSink(handles)
-	return runEngineRetile(ctx, slide, srcRegion, outL0, levels, &codecTileEncoder{enc: enc, tileW: outTile, tileH: outTile}, sink, workers)
+	return runEngineRetileAt(ctx, slide, ep, srcRegion, outL0, levels, &codecTileEncoder{enc: enc, tileW: outTile, tileH: outTile}, sink, workers)
 }
 
 // buildPyramidFromRaster encodes an in-memory RGB888 L0 raster into a tiled
