@@ -17,8 +17,9 @@ count:
 Readers: wsireader (through `wsitools region`), OpenSlide (openslide-python
 with openslide-bin), tifffile (TIFF family), Bio-Formats (bfconvert), ASAP
 (its MultiResImageConverter, which reads through ASAP's own reader), and
-libtiff (tiff2rgba, the library under many viewers; TIFF family). A reader
-that isn't installed is skipped. Results go to results.json and a
+libtiff (tiff2rgba, the library under many viewers; TIFF family), and the
+Aperio Image Library (Aperio's icomp converter, ImageScope's reader family;
+TIFF family). A reader that isn't installed is skipped. Results go to results.json and a
 Markdown table on stdout.
 """
 import argparse
@@ -121,7 +122,7 @@ def run_tool(cmd, out, timeout=300):
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise ReadError("timed out")
+        raise ReadError(f"hangs (killed after {timeout} s)")
     if r.returncode != 0 or not os.path.exists(out) or os.path.getsize(out) < 1024:
         if r.returncode < 0 or r.returncode > 0x7FFFFFFF or r.returncode in (139, 3221225477, -1073741819):
             raise ReadError(f"crashed (exit {r.returncode})")
@@ -153,6 +154,19 @@ def libtiff_read(path, m, tmp, rect=None):
     return a
 
 
+def aperio_read(path, m, tmp, rect=None):
+    if path.endswith(".dcm"):
+        raise ReadError("N/A (not TIFF)")
+    out = os.path.join(tmp, "aperio.tif")
+    # Uncompressed, stripped, no thumbnail, one level, no color management.
+    run_tool([ARGS.icomp, path, out, "-c0", "-b0", "-t0", "-p1", "-cm2"], out, timeout=ARGS.icomp_timeout)
+    a = tifffile.imread(out)
+    if rect:
+        x, y, w, h = rect
+        a = a[y:y + h, x:x + w]
+    return a
+
+
 READERS = {
     "wsireader": wsireader_read,
     "openslide": openslide_read,
@@ -160,6 +174,7 @@ READERS = {
     "bioformats": bioformats_read,
     "asap": asap_read,
     "libtiff": libtiff_read,
+    "aperio": aperio_read,
 }
 
 
@@ -237,6 +252,8 @@ def main():
     ap.add_argument("--asap", default=shutil.which("MultiResImageConverter") or "",
                     help="ASAP's MultiResImageConverter")
     ap.add_argument("--tiff2rgba", default=shutil.which("tiff2rgba") or "")
+    ap.add_argument("--icomp", default=shutil.which("icomp") or "", help="Aperio's icomp converter")
+    ap.add_argument("--icomp-timeout", type=int, default=60)
     ap.add_argument("--readers", default=",".join(READERS))
     ap.add_argument("--no-per-tile", action="store_true", help="skip the per-tile pass after a failed whole read")
     ARGS = ap.parse_args()
@@ -248,7 +265,8 @@ def main():
                    "bioformats": not ARGS.bfconvert or tifffile is None,
                    "wsireader": Image is None or not os.path.exists(ARGS.wsitools),
                    "asap": not ARGS.asap or tifffile is None,
-                   "libtiff": not ARGS.tiff2rgba or tifffile is None}[name]
+                   "libtiff": not ARGS.tiff2rgba or tifffile is None,
+                   "aperio": not ARGS.icomp or tifffile is None}[name]
         if missing:
             print(f"skipping {name}: not installed", file=sys.stderr)
         else:
