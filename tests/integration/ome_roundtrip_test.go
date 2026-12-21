@@ -104,7 +104,8 @@ func TestTiledAssociatedImagesKept(t *testing.T) {
 }
 
 // TestOMETIFFZStackToDICOM: an OME-TIFF of RGB focal planes (wsireader
-// v0.92.0; Bio-Formats' conversion of the DICOM Z-stack crop) converts to a
+// v0.92.0; Bio-Formats' conversion of the DICOM Z-stack crop, with the
+// PhysicalSizeZ it leaves out added, see wsireader#125) converts to a
 // DICOM Z-stack with --z all, every plane's pixels intact and in order.
 func TestOMETIFFZStackToDICOM(t *testing.T) {
 	bin := buildOnce(t)
