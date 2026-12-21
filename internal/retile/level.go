@@ -77,32 +77,32 @@ func (lb *levelBuilder) feed(strip *RGBImage) {
 	}
 }
 
-// acceptDownsampled buffers a half-height parent strip until it has accumulated
-// a full strip at this level's resolution, then promotes it via feed.
+// acceptDownsampled buffers half-height parent strips until it has accumulated
+// a full strip at this level's resolution, then promotes it via feed. A parent
+// strip's height need not divide this level's strip height (a 240-row level
+// over a 256-row intermediate octave, wsitools#140): rows past a full strip
+// start the next one, so none are dropped.
 func (lb *levelBuilder) acceptDownsampled(half *RGBImage) {
-	if lb.accum == nil {
-		lb.accum = &RGBImage{
-			Pix:    make([]byte, lb.spec.Width*lb.spec.TileH*3),
-			Stride: lb.spec.Width * 3,
-			W:      lb.spec.Width,
-			H:      lb.spec.TileH,
-		}
-	}
-	halfH, halfW := half.H, half.W
-	for y := 0; y < halfH; y++ {
-		if lb.accumRows+y >= lb.spec.TileH {
-			break
+	halfW := half.W
+	for y := 0; y < half.H; y++ {
+		if lb.accum == nil {
+			lb.accum = &RGBImage{
+				Pix:    make([]byte, lb.spec.Width*lb.spec.TileH*3),
+				Stride: lb.spec.Width * 3,
+				W:      lb.spec.Width,
+				H:      lb.spec.TileH,
+			}
 		}
 		srcRow := half.Pix[y*half.Stride : y*half.Stride+halfW*3]
-		dstRow := lb.accum.Pix[(lb.accumRows+y)*lb.accum.Stride : (lb.accumRows+y)*lb.accum.Stride+halfW*3]
+		dstRow := lb.accum.Pix[lb.accumRows*lb.accum.Stride : lb.accumRows*lb.accum.Stride+halfW*3]
 		copy(dstRow, srcRow)
-	}
-	lb.accumRows += halfH
-	if lb.accumRows >= lb.spec.TileH {
-		completed := lb.accum
-		lb.accum = nil
-		lb.accumRows = 0
-		lb.feed(completed)
+		lb.accumRows++
+		if lb.accumRows == lb.spec.TileH {
+			completed := lb.accum
+			lb.accum = nil
+			lb.accumRows = 0
+			lb.feed(completed)
+		}
 	}
 }
 
