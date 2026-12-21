@@ -27,8 +27,11 @@ type imageEntry struct {
 	stripOffsets []uint64
 	stripCounts  []uint64
 
-	// IFD chain bookkeeping (populated during Close).
+	// IFD chain bookkeeping (populated during Close): the level's index
+	// within its series (LevelSpec.Series), -1 for a non-pyramid image,
+	// and the series' level count.
 	pyramidLevelIndex int
+	pyramidLevelCount int
 
 	// tiled: deterministic-layout state (spool.go).
 	spoolState
@@ -75,9 +78,6 @@ type Writer struct {
 	ycbcrSubSampling []uint16
 	sampleFormat     uint16
 	subResPyramid    bool
-
-	// computed during Close.
-	pyramidLevelCount int
 
 	// tile-order config populated from Options in Create.
 	formatName             string
@@ -231,19 +231,22 @@ func (w *Writer) Close() (err error) {
 		}
 	}()
 
-	// Compute pyramid level count and per-entry pyramid index.
+	// Compute each series' level count and each level's index in its series.
 	pyramidCount := 0
+	seriesCount := map[int]int{}
 	for _, e := range w.imgs {
 		if e.levelSpec != nil && e.levelSpec.WSIImageType == tiff.WSIImageTypePyramid {
 			pyramidCount++
+			seriesCount[e.levelSpec.Series]++
 		}
 	}
-	w.pyramidLevelCount = pyramidCount
-	pIdx := 0
+	seriesNext := map[int]int{}
 	for _, e := range w.imgs {
 		if e.levelSpec != nil && e.levelSpec.WSIImageType == tiff.WSIImageTypePyramid {
-			e.pyramidLevelIndex = pIdx
-			pIdx++
+			s := e.levelSpec.Series
+			e.pyramidLevelIndex = seriesNext[s]
+			e.pyramidLevelCount = seriesCount[s]
+			seriesNext[s]++
 		} else {
 			e.pyramidLevelIndex = -1
 		}
@@ -306,41 +309,63 @@ func (w *Writer) closeFlatLayout() (uint64, error) {
 	return ifdStarts[0], nil
 }
 
-// closeSubIFDLayout emits sub-resolution pyramid levels as SubIFDs of L0
-// (OME-TIFF convention): children first (capturing offsets), then L0 with a
-// SubIFDs (330) tag, then associated images. The top-level next-IFD chain is
-// L0 → associated…; sub-resolution IFDs are reachable only via 330 and keep
-// nextIFD = 0. Returns L0's offset (the first IFD).
+// closeSubIFDLayout emits sub-resolution pyramid levels as SubIFDs of their
+// series' base (OME-TIFF convention): for each series (LevelSpec.Series) in
+// order, its children first (capturing offsets), then its base with a SubIFDs
+// (330) tag; then associated images. The top-level next-IFD chain is the
+// bases in series order → associated…; sub-resolution IFDs are reachable only
+// via 330 and keep nextIFD = 0. Only the first base gets the L0 metadata.
+// Returns the first base's offset (the first IFD).
 func (w *Writer) closeSubIFDLayout() (uint64, error) {
-	var l0 *imageEntry
-	var subRes, assoc []*imageEntry
+	type series struct {
+		base   *imageEntry
+		subRes []*imageEntry // w.imgs order = L1..Ln = largest→smallest
+	}
+	var order []int
+	bySeries := map[int]*series{}
+	var assoc []*imageEntry
 	for _, e := range w.imgs {
-		switch {
-		case e.pyramidLevelIndex == 0:
-			l0 = e
-		case e.pyramidLevelIndex > 0:
-			subRes = append(subRes, e) // w.imgs order = L1..Ln = largest→smallest
-		default:
+		if e.pyramidLevelIndex < 0 {
 			assoc = append(assoc, e)
+			continue
+		}
+		s := bySeries[e.levelSpec.Series]
+		if s == nil {
+			s = &series{}
+			bySeries[e.levelSpec.Series] = s
+			order = append(order, e.levelSpec.Series)
+		}
+		if e.pyramidLevelIndex == 0 {
+			s.base = e
+		} else {
+			s.subRes = append(s.subRes, e)
 		}
 	}
-	if l0 == nil {
+	if len(order) == 0 || bySeries[order[0]].base == nil {
 		return w.closeFlatLayout()
 	}
-	subOffsets := make([]uint64, 0, len(subRes))
-	for _, e := range subRes {
-		start, _, err := w.emitIFD(e, false, nil) // not chained; nextIFD stays 0
-		if err != nil {
-			return 0, fmt.Errorf("streamwriter: emit sub-resolution IFD: %w", err)
+	var topStarts []uint64
+	var topPatch []int64
+	for i, k := range order {
+		s := bySeries[k]
+		if s.base == nil {
+			return 0, fmt.Errorf("streamwriter: series %d has no base level", k)
 		}
-		subOffsets = append(subOffsets, start)
+		subOffsets := make([]uint64, 0, len(s.subRes))
+		for _, e := range s.subRes {
+			start, _, err := w.emitIFD(e, false, nil) // not chained; nextIFD stays 0
+			if err != nil {
+				return 0, fmt.Errorf("streamwriter: emit sub-resolution IFD: %w", err)
+			}
+			subOffsets = append(subOffsets, start)
+		}
+		start, patch, err := w.emitIFD(s.base, i == 0, subOffsets)
+		if err != nil {
+			return 0, fmt.Errorf("streamwriter: emit series %d base IFD: %w", k, err)
+		}
+		topStarts = append(topStarts, start)
+		topPatch = append(topPatch, patch)
 	}
-	l0Start, l0Patch, err := w.emitIFD(l0, true, subOffsets)
-	if err != nil {
-		return 0, fmt.Errorf("streamwriter: emit L0 IFD: %w", err)
-	}
-	topStarts := []uint64{l0Start}
-	topPatch := []int64{l0Patch}
 	for _, e := range assoc {
 		start, patch, err := w.emitIFD(e, false, nil)
 		if err != nil {
@@ -354,7 +379,7 @@ func (w *Writer) closeSubIFDLayout() (uint64, error) {
 			return 0, fmt.Errorf("streamwriter: patch top-level next-IFD %d: %w", i, err)
 		}
 	}
-	return l0Start, nil
+	return topStarts[0], nil
 }
 
 // Abort closes the file handle (if open) and removes the tmp file.

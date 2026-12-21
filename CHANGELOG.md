@@ -6,6 +6,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Added
 
+- **`convert --to ome-tiff --z all`** writes every focal plane of a
+  Z-stack as one OME `<Image>` with `SizeZ` and `PhysicalSizeZ`, each
+  plane a top-level IFD from the glass toward the coverslip with its
+  levels as SubIFDs, tiles copied verbatim. `--pyramid all` writes each
+  pyramid as its own `<Image>` (an extended-depth-of-field image is named
+  so, but OME has no flag for it). The DICOM Z-stack crop reads back with
+  every plane's pixels; tifffile reads it as the same `ZYXS` series as
+  Bio-Formats' conversion. Re-encoding, `--factor`, `--rect`, `downsample`
+  and `crop` into an OME-TIFF Z-stack are refused for now, as is a pyramid
+  whose nominal plane isn't the middle one (OME marks none).
 - **OME-TIFF brightfield Z-stacks read** (wsireader v0.92.0, #122 there).
   An OME-TIFF with RGB focal planes, such as Bio-Formats' conversion of a
   DICOM Z-stack, opens with every focal plane, and `convert --to dicom
@@ -20,6 +30,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- **tifffile didn't read wsitools' OME-TIFF as OME.** Every `<Image>`
+  declared three 1-sample `<Channel>`s for pixels stored interleaved, which
+  tifffile refuses ("discontiguous storage"), falling back to plain TIFF
+  pages. Each Image now has one 3-sample `<Channel>`, as Bio-Formats
+  writes RGB. wsireader reads both forms.
 - **`convert --to ome-tiff` from an OME-TIFF wrote files no reader
   opened** when the source's OME-XML no longer described the output: a
   source with several focal planes or images (Leica's, with the macro

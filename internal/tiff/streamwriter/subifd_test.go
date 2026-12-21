@@ -119,3 +119,75 @@ func TestSubIFDPyramidLayout(t *testing.T) {
 		t.Errorf("associated nextIFD = %d, want 0 (end of chain)", assocNext)
 	}
 }
+
+// TestSubIFDLayoutSeries: two pyramid series (an OME-TIFF Z-stack's focal
+// planes) of two levels each, then a label, lay out as two top-level bases,
+// each holding its own reduced level as a SubIFD, chained base → base →
+// label. WSILevelIndex/WSILevelCount count within a series, and only the
+// first base gets the level-0 metadata (ImageDescription).
+func TestSubIFDLayoutSeries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "z.tiff")
+	w, err := streamwriter.Create(path, streamwriter.Options{
+		BigTIFF:              tiff.BigTIFFOff,
+		SubResolutionPyramid: true,
+		SampleFormat:         1,
+		FormatName:           "ome-tiff",
+		ImageDescription:     "desc",
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	for series := 0; series < 2; series++ {
+		for _, d := range []uint32{16, 8} {
+			l, err := w.AddLevel(streamwriter.LevelSpec{
+				ImageWidth: d, ImageHeight: d, TileWidth: d, TileHeight: d,
+				Compression: tiff.CompressionNone, Photometric: 2,
+				SamplesPerPixel: 3, BitsPerSample: []uint16{8, 8, 8},
+				WSIImageType: tiff.WSIImageTypePyramid, Series: series,
+			})
+			if err != nil {
+				t.Fatalf("AddLevel series %d, %d: %v", series, d, err)
+			}
+			l.WriteTile(0, 0, make([]byte, int(d*d*3)))
+		}
+	}
+	if err := w.AddStripped(streamwriter.StrippedSpec{
+		Width: 4, Height: 4, RowsPerStrip: 4, BitsPerSample: []uint16{8, 8, 8},
+		SamplesPerPixel: 3, Photometric: 2, Compression: tiff.CompressionNone,
+		StripBytes: make([]byte, 4*4*3), WSIImageType: "label",
+	}); err != nil {
+		t.Fatalf("AddStripped: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	at := binary.LittleEndian.Uint32(b[4:])
+	for series := 0; series < 2; series++ {
+		tags, subs, next := readClassicIFD(t, b, at)
+		if tags[256] != 16 || len(subs) != 1 {
+			t.Fatalf("series %d base: width %d, %d SubIFDs; want 16, 1", series, tags[256], len(subs))
+		}
+		if _, has := tags[tiff.TagImageDescription]; has != (series == 0) {
+			t.Errorf("series %d base: ImageDescription present = %v, want %v", series, has, series == 0)
+		}
+		if tags[tiff.TagWSILevelIndex] != 0 || tags[tiff.TagWSILevelCount] != 2 {
+			t.Errorf("series %d base: level %d of %d, want 0 of 2", series, tags[tiff.TagWSILevelIndex], tags[tiff.TagWSILevelCount])
+		}
+		sub, _, subNext := readClassicIFD(t, b, subs[0])
+		if sub[256] != 8 || subNext != 0 || sub[tiff.TagWSILevelIndex] != 1 {
+			t.Errorf("series %d SubIFD: width %d, next %d, level %d; want 8, 0, 1", series, sub[256], subNext, sub[tiff.TagWSILevelIndex])
+		}
+		if next == 0 {
+			t.Fatalf("series %d base: chain ends early", series)
+		}
+		at = next
+	}
+	label, _, next := readClassicIFD(t, b, at)
+	if label[256] != 4 || next != 0 {
+		t.Errorf("label: width %d, next %d; want 4, 0", label[256], next)
+	}
+}

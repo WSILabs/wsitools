@@ -134,15 +134,25 @@ type PlaneGroup struct {
 	Nominal        int
 }
 
-// WriteGroups resolves sel to the pyramids and planes a writer stores:
-// one group of one plane for a single plane, one group of every focal
-// plane for --z all, and a group per pyramid for --pyramid all. Only the
-// DICOM writer stores several planes, so the several-plane cases are
-// checked against what DICOM can hold: evenly spaced focal planes (one
-// Spacing Between Slices), and at most two pyramids in a series, an
-// extended-depth-of-field image and another of the same size, the only
-// pairing a reader can split back apart.
+// WriteGroups resolves sel to the pyramids and planes a DICOM writer
+// stores: one group of one plane for a single plane, one group of every
+// focal plane for --z all, and a group per pyramid for --pyramid all. The
+// several-plane cases are checked against what DICOM can hold: evenly
+// spaced focal planes (one Spacing Between Slices), and at most two
+// pyramids in a series, an extended-depth-of-field image and another of
+// the same size, the only pairing a reader can split back apart.
 func WriteGroups(s *wsireader.Slide, sel PlaneSelection) ([]PlaneGroup, error) {
+	return writeGroups(s, sel, true)
+}
+
+// WriteGroupsOME is WriteGroups for OME-TIFF output, which stores each
+// pyramid as its own Image: focal planes must still be evenly spaced (one
+// PhysicalSizeZ), but --pyramid all takes any pyramids.
+func WriteGroupsOME(s *wsireader.Slide, sel PlaneSelection) ([]PlaneGroup, error) {
+	return writeGroups(s, sel, false)
+}
+
+func writeGroups(s *wsireader.Slide, sel PlaneSelection, dicomSeries bool) ([]PlaneGroup, error) {
 	if !sel.IsMulti() {
 		pl, err := ResolvePlane(s, sel)
 		if err != nil {
@@ -161,10 +171,10 @@ func WriteGroups(s *wsireader.Slide, sel PlaneSelection) ([]PlaneGroup, error) {
 		}
 		return []PlaneGroup{g}, nil
 	}
-	if len(pyrs) > 2 {
+	if dicomSeries && len(pyrs) > 2 {
 		return nil, fmt.Errorf("--pyramid all: the slide has %d pyramids; a DICOM series holds at most two (an extended-depth-of-field image and a Z-stack), so write them one --pyramid at a time", len(pyrs))
 	}
-	if len(pyrs) == 2 && (pyrs[0].ExtendedDepthOfField == pyrs[1].ExtendedDepthOfField || pyrs[0].Size() != pyrs[1].Size()) {
+	if dicomSeries && len(pyrs) == 2 && (pyrs[0].ExtendedDepthOfField == pyrs[1].ExtendedDepthOfField || pyrs[0].Size() != pyrs[1].Size()) {
 		return nil, fmt.Errorf("--pyramid all: a DICOM series holds two pyramids only as an extended-depth-of-field image and a Z-stack of the same size; write them one --pyramid at a time")
 	}
 	var out []PlaneGroup
@@ -189,7 +199,7 @@ func focalPlaneGroup(s *wsireader.Slide, p *wsireader.Pyramid) (PlaneGroup, erro
 			spacing = d
 		}
 		if !(d > 0) || math.Abs(d-spacing) > 1e-6 {
-			return PlaneGroup{}, fmt.Errorf("pyramid %d: focal planes aren't evenly spaced from the glass up (%g µm then %g µm between planes %d and %d); a DICOM Z-stack records one spacing",
+			return PlaneGroup{}, fmt.Errorf("pyramid %d: focal planes aren't evenly spaced from the glass up (%g µm then %g µm between planes %d and %d); a Z-stack records one spacing (DICOM Spacing Between Slices, OME PhysicalSizeZ)",
 				p.Index, spacing, d, z-1, z)
 		}
 	}

@@ -94,12 +94,12 @@ func TestZAllRefused(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"convert", "--to", "tiff"}, "only DICOM output"},
-		{[]string{"convert", "--to", "svs", "--factor", "2"}, "only DICOM output"},
+		{[]string{"convert", "--to", "tiff"}, "only DICOM and OME-TIFF output"},
+		{[]string{"convert", "--to", "svs", "--factor", "2"}, "only DICOM and OME-TIFF output"},
 		{[]string{"convert", "--to", "dicom", "--tile-order", "hilbert"}, "TILED_FULL"},
 		{[]string{"downsample", "--factor", "2", "--tile-order", "hilbert"}, "TILED_FULL"},
 		{[]string{"crop", "--rect", "0,0,1024,1024", "--lossless"}, "--lossless"},
-		{[]string{"convert", "--to", "tiff", "--rect", "0,0,1024,1024"}, "only DICOM output"},
+		{[]string{"convert", "--to", "tiff", "--rect", "0,0,1024,1024"}, "only DICOM and OME-TIFF output"},
 	} {
 		args := append(append([]string{}, c.args...), "--pyramid", "1", "--z", "all", "-o", dst, zstack)
 		out, err := exec.Command(bin, args...).CombinedOutput()

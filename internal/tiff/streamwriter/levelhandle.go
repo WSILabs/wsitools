@@ -30,6 +30,14 @@ type LevelSpec struct {
 	// writer's DefaultOrder (from Options) is used; if that's also
 	// nil, RowMajor is used.
 	Order tileorder.OrderStrategy
+
+	// Series is the top-level image a pyramid level belongs to, from 0,
+	// for a file of several pyramids (an OME-TIFF Z-stack: one per focal
+	// plane). With SubResolutionPyramid, each series' first level is a
+	// top-level IFD holding the rest as its SubIFDs, series in order;
+	// WSILevelIndex/WSILevelCount count within the series. Add a series'
+	// levels after the previous series'. 0 for a single pyramid.
+	Series int
 }
 
 // LevelHandle accepts tile bytes for one pyramid level.
@@ -248,7 +256,7 @@ func (w *Writer) buildLevelEntries(entry *imageEntry, isL0 bool) (*tiff.EntryBui
 		b.AddASCII(tiff.TagWSIImageType, s.WSIImageType)
 		if s.WSIImageType == tiff.WSIImageTypePyramid {
 			b.AddLong(tiff.TagWSILevelIndex, []uint32{uint32(entry.pyramidLevelIndex)})
-			b.AddLong(tiff.TagWSILevelCount, []uint32{uint32(w.pyramidLevelCount)})
+			b.AddLong(tiff.TagWSILevelCount, []uint32{uint32(entry.pyramidLevelCount)})
 		}
 	}
 

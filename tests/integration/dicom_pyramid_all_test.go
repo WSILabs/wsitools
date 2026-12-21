@@ -80,7 +80,7 @@ func TestPyramidAllRefused(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"convert", "--to", "tiff", "--pyramid", "all"}, "only DICOM output"},
+		{[]string{"convert", "--to", "tiff", "--pyramid", "all"}, "only DICOM and OME-TIFF output"},
 		{[]string{"convert", "--to", "dicom", "--pyramid", "all", "--z", "2"}, "drop --z 2"},
 		{[]string{"convert", "--to", "dicom", "--pyramid", "all", "--level", "0"}, "drop --level"},
 		{[]string{"crop", "--rect", "0,0,1024,1024", "--lossless", "--pyramid", "all"}, "--lossless"},

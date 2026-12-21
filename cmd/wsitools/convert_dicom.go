@@ -200,7 +200,18 @@ func checkAllZ(cmd *cobra.Command) error {
 			return fmt.Errorf("--pyramid all writes every pyramid's full pyramid; drop --level")
 		}
 	}
+	if sel := source.Selection(); cvTo == "ome-tiff" && sel.IsMulti() {
+		return checkOMEMultiPlane(cmd, multiPlaneFlag(sel))
+	}
 	return checkMultiPlane(cvTo, cvLossless, cvTileOrder)
+}
+
+// multiPlaneFlag names the flag that chose several planes.
+func multiPlaneFlag(sel source.PlaneSelection) string {
+	if sel.Pyramid == source.AllPyramids {
+		return "--pyramid all"
+	}
+	return "--z all"
 }
 
 // checkMultiPlane refuses --z all and --pyramid all (the selection in
@@ -218,12 +229,12 @@ func checkMultiPlaneRefusal(target string, lossless bool, tileOrderName string) 
 	if !sel.IsMulti() {
 		return nil
 	}
-	flag := "--z all"
-	if sel.Pyramid == source.AllPyramids {
-		flag = "--pyramid all"
+	flag := multiPlaneFlag(sel)
+	if target == "ome-tiff" {
+		return fmt.Errorf("%s: OME-TIFF output holds several planes only from a plain convert, which copies their tiles; downsample, crop and --factor can't write them yet", flag)
 	}
 	if target != "dicom" {
-		return fmt.Errorf("%s: only DICOM output holds several planes; %s holds one", flag, target)
+		return fmt.Errorf("%s: only DICOM and OME-TIFF output hold several planes; %s holds one", flag, target)
 	}
 	if lossless {
 		return fmt.Errorf("%s can't be combined with --lossless yet", flag)

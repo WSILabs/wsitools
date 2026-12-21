@@ -29,6 +29,11 @@ import (
 // Without --codec, tile-copy applies when the source is natively tiled and
 // the target container accepts the source codec verbatim.
 func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) error {
+	// --z all / --pyramid all: every chosen plane, tiles copied (checkAllZ
+	// refused the flags that would re-encode or reduce them).
+	if target == "ome-tiff" && source.Selection().IsMulti() {
+		return runConvertOMEZ(input, start)
+	}
 	// --factor / --target-mag: reduce-then-rebuild via runConvertFactor.
 	if cvFactor != 1 || cvTargetMag != 0 {
 		return runConvertFactor(cmd, input, target, start)
@@ -806,6 +811,32 @@ func tileCopyLevelCompression(c source.Compression, srcRawJP2K uint16) uint16 {
 // rebuild, wsitools#86) where the source's order is a known one the container
 // accepts; otherwise levels use w's default order (--tile-order).
 func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide, keepOrder bool) error {
+	bar := newTileProgress("copying", tileCount(src))
+	defer bar.Wait()
+	if err := copyTIFFLevels(w, src, srcRawJP2K, container, l0Desc, 0, keepOrder, bar, func(level int) error {
+		_, err := emitSVSThumbnailAtL0(src, w, level, container, omeSynthetic, plan, slide)
+		return err
+	}); err != nil {
+		return err
+	}
+	return writeAssociatedImages(src, w, container, omeSynthetic, plan)
+}
+
+// tileCount is the number of tiles in src's levels.
+func tileCount(src source.Source) int64 {
+	var n int64
+	for _, lvl := range src.Levels() {
+		g := lvl.Grid()
+		n += int64(g.X) * int64(g.Y)
+	}
+	return n
+}
+
+// copyTIFFLevels copies src's levels verbatim into w as pyramid series
+// series (streamwriter.LevelSpec.Series), ticking bar per tile and calling
+// afterLevel after each level. l0Desc, when set, is the ImageDescription of
+// the level-0 IFD (SVS / OME-TIFF).
+func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, series int, keepOrder bool, bar *progressBar, afterLevel func(level int) error) error {
 	levels := src.Levels()
 	// A verbatim-copied JPEG tile must be tagged with the photometric matching
 	// its own framing (JFIF/Adobe-YCbCr → YCbCr(6); bare/Aperio → RGB(2)).
@@ -817,14 +848,6 @@ func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uin
 			jpegPhoto = jpegTilePhotometric(probe[:n])
 		}
 	}
-	var totalTiles int64
-	for _, lvl := range levels {
-		g := lvl.Grid()
-		totalTiles += int64(g.X) * int64(g.Y)
-	}
-	bar := newTileProgress("copying", totalTiles)
-	defer bar.Wait()
-
 	// Tile-copy: emit levels in source order (L0 first).
 	for _, lvl := range levels {
 		photometric := uint16(codec.PhotometricRGB)
@@ -843,6 +866,7 @@ func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uin
 			BitsPerSample:   []uint16{8, 8, 8},
 			NewSubfileType:  newSubfileTypeForLevel(lvl.Index(), container),
 			WSIImageType:    tiff.WSIImageTypePyramid,
+			Series:          series,
 		}
 		// SVS / OME-TIFF: emit the container-shaped ImageDescription on L0.
 		// SVS needs the "Aperio" prefix; OME needs the "OME>" suffix; both
@@ -923,13 +947,9 @@ func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uin
 		if err := <-drainErr; err != nil {
 			return fmt.Errorf("drain level %d: %w", lvl.Index(), err)
 		}
-		if _, err := emitSVSThumbnailAtL0(src, w, lvl.Index(), container, omeSynthetic, plan, slide); err != nil {
+		if err := afterLevel(lvl.Index()); err != nil {
 			return err
 		}
-	}
-
-	if err := writeAssociatedImages(src, w, container, omeSynthetic, plan); err != nil {
-		return err
 	}
 	return nil
 }
