@@ -15,6 +15,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   svs, tiff and ome-tiff silently wrote empty tiles at the bottom of those
   levels. Leftover rows now start the next strip.
 
+- **`info` gave a DICOM series' size as its directory entry or one
+  instance** (wsitools#141). `size_bytes` (and the size on the `File:`
+  line) is now the total of the series' files, whether `info` is given the
+  series directory or one of its instances; other files in the directory
+  aren't counted.
+
 ## [0.42.0] - 2026-12-21
 
 ### Added
