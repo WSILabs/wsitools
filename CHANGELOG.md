@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-21
+
 ### Added
 
 - **`convert --to ome-tiff --z all`** writes every focal plane of a
