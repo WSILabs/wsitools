@@ -36,7 +36,9 @@ func TestClassifyError(t *testing.T) {
 		{fmt.Errorf("wrapped: %w", withCode(codeUnsupportedCodec, "", errors.New("no"))), codeUnsupportedCodec},
 		{unsupportedOp(errors.New("no")), codeUnsupportedOperation},
 		{fmt.Errorf("open: %w", wsireader.ErrUnsupportedFormat), codeInputUnsupported},
-		{errors.New("open source: wsireader: x: wsireader: unknown format"), codeInputUnsupported},
+		{fmt.Errorf("open source: %w", wsireader.ErrUnknownFormat), codeInputUnsupported},
+		// The message alone no longer matches: only the wrapped error does.
+		{errors.New("open source: wsireader: unknown format"), codeOther},
 		{fmt.Errorf("tile: %w", wsireader.ErrCorruptTile), codeInputCorrupt},
 		{fmt.Errorf("open source: %w", notFound), codeInputNotFound},
 		{&fs.PathError{Op: "open", Path: "elsewhere/x", Err: fs.ErrNotExist}, codeIO},

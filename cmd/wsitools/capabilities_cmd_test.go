@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/tileorder"
 
 	"github.com/wsilabs/wsitools/internal/codec"
@@ -93,5 +94,28 @@ func TestCapabilitiesMatchValidation(t *testing.T) {
 	}
 	if _, err := json.Marshal(doc); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestCapabilitiesFormatsFromRegistry: the formats list is wsireader's
+// registry, in its order, and includes the formats wsitools' docs name.
+func TestCapabilitiesFormatsFromRegistry(t *testing.T) {
+	doc := buildCapabilities(rootCmd)
+	reg := wsireader.Formats()
+	if len(doc.Formats) != len(reg) {
+		t.Fatalf("%d formats, wsireader registers %d", len(doc.Formats), len(reg))
+	}
+	have := map[string]bool{}
+	for i, f := range reg {
+		if got := doc.Formats[i]; got.Name != string(f.Format) || got.PathOnly != f.PathOnly || got.Fallback != f.Fallback {
+			t.Errorf("format %d: %+v, wsireader has %+v", i, got, f)
+		}
+		have[doc.Formats[i].Name] = true
+	}
+	for _, f := range []wsireader.Format{wsireader.FormatSVS, wsireader.FormatNDPI, wsireader.FormatOMETIFF,
+		wsireader.FormatDICOM, wsireader.FormatQPTIFF, wsireader.FormatGenericTIFF, wsireader.FormatIFE} {
+		if !have[string(f)] {
+			t.Errorf("%s missing from capabilities formats", f)
+		}
 	}
 }

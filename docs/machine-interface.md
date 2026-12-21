@@ -117,6 +117,12 @@ refuses something the document says otherwise.
   "os": "linux",
   "arch": "amd64",
   "commands": ["capabilities", "convert", "crop", "…", "label remove", "…"],
+  "formats": [
+    {"name": "dicom", "path_only": true},
+    {"name": "svs"},
+    "…",
+    {"name": "generic-tiff", "fallback": true}
+  ],
   "codecs": {
     "htj2k": {"encode": true, "decode": true},
     "jpeg": {"encode": true, "decode": true},
@@ -141,6 +147,13 @@ refuses something the document says otherwise.
 ```
 
 - `commands`: every command, as typed (`convert`, `label remove`).
+- `formats`: the source formats this build reads, in the
+  order wsireader tries them, named as `info` reports them. `path_only`:
+  opened only from a path, such as a DICOM folder or a MIRAX `.mrxs` beside
+  its data folder (pass the path, not a single file's bytes). `fallback`:
+  the catch-all, tried after every other format declines. A format being
+  readable doesn't make every slide in it convertible: a fluorescence slide
+  is refused by the writers (`input_unsupported`).
 - `codecs`: every codec name used below, with whether this build can
   **encode** it (write tiles) and **decode** it (read slides that use it).
   Builds differ: one made without a codec library reports `encode: false`
@@ -159,8 +172,7 @@ refuses something the document says otherwise.
 
 Every target accepts `--factor`/`--target-mag` and `--rect`. When `--codec`
 is absent, `convert` copies the source's tiles if their codec is conformant
-for the target, and otherwise re-encodes them. The readable source formats aren't listed yet: that
-list is wsireader's, and is waiting on an API to read it from (wsireader#109).
+for the target, and otherwise re-encodes them.
 
 ## Errors and exit codes
 

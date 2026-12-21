@@ -4,6 +4,30 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **`capabilities` lists the source formats the build reads** (#109 in
+  wsireader). A new `formats` array in `capabilities --json` (still schema
+  1: fields are only added) gives each format's name as `info` reports it,
+  in the order wsireader tries them, with `path_only` for formats opened
+  from a path (a DICOM folder, a bare DZI, a MIRAX `.mrxs`) and `fallback`
+  for generic TIFF. It comes from wsireader's own registry, the one
+  `OpenFile` consults. The text report gains a `Reads:` line.
+
+### Changed
+
+- **wsireader v0.90.1 → v0.91.0.** BIF levels must be numbered 0 to N−1,
+  and a BIF's blank tiles are bounded and no longer cached past the slide.
+  wsitools' BIF output already numbers its levels so.
+- **`input_unsupported` for a file that isn't a slide** now comes from
+  `errors.Is(err, wsireader.ErrUnknownFormat)` instead of matching the
+  error's message. The code reported is unchanged.
+
+### Fixed
+
+- **docs/formats.md** said DZI and SZI were output-only; they, and MIRAX,
+  are readable sources.
+
 ## [0.39.1] - 2026-12-20
 
 ### Added
