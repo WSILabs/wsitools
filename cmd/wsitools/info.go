@@ -14,6 +14,7 @@ import (
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 	_ "github.com/wsilabs/wsitools/cmd/wsitools/quality/all"
 	"github.com/wsilabs/wsitools/internal/cliout"
+	"github.com/wsilabs/wsitools/internal/dicomedit"
 	"github.com/wsilabs/wsitools/internal/source"
 
 	"github.com/wsilabs/wsireader"
@@ -101,6 +102,24 @@ type infoResult struct {
 	Associated []infoAssoc   `json:"associated_images"`
 }
 
+// slideSize is the bytes a slide takes on disk: for a DICOM series, its
+// files', whether path names the series directory or one instance
+// (wsitools#141); otherwise the file's size.
+func slideSize(path, format string, stat os.FileInfo) int64 {
+	if format == "dicom" {
+		if files, err := dicomedit.SeriesFiles(path); err == nil && len(files) > 0 {
+			var n int64
+			for _, f := range files {
+				if fi, err := os.Stat(f); err == nil {
+					n += fi.Size()
+				}
+			}
+			return n
+		}
+	}
+	return stat.Size()
+}
+
 func runInfo(cmd *cobra.Command, args []string) error {
 	cmd.SilenceUsage = true
 	path := args[0]
@@ -119,7 +138,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 	md := src.Metadata()
 	result := infoResult{
 		Path:      path,
-		SizeBytes: stat.Size(),
+		SizeBytes: slideSize(path, src.Format(), stat),
 		Format:    src.Format(),
 		Metadata: infoMetadata{
 			Make:            md.Make,
