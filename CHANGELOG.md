@@ -13,14 +13,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   pyramid as its own `<Image>` (an extended-depth-of-field image is named
   so, but OME has no flag for it). The DICOM Z-stack crop reads back with
   every plane's pixels; tifffile reads it as the same `ZYXS` series as
-  Bio-Formats' conversion. Re-encoding, `--factor`, `--rect`, `downsample`
+  Bio-Formats' conversion of the crop. Re-encoding, `--factor`, `--rect`, `downsample`
   and `crop` into an OME-TIFF Z-stack are refused for now, as is a pyramid
   whose nominal plane isn't the middle one (OME marks none).
 - **OME-TIFF brightfield Z-stacks read** (wsireader v0.92.0, #122 there).
-  An OME-TIFF with RGB focal planes, such as Bio-Formats' conversion of a
-  DICOM Z-stack, opens with every focal plane, and `convert --to dicom
-  --z all` keeps each plane's pixels. Such a stack must state
-  `PhysicalSizeZ`; one without it is refused (wsireader#125).
+  An OME-TIFF with RGB focal planes opens with every focal plane, and
+  `convert --to dicom --z all` keeps each plane's pixels. Such a stack
+  must state `PhysicalSizeZ`; one without it is refused (wsireader#125).
+  Bio-Formats 9.0.0 writes none when it converts a DICOM Z-stack, so its
+  output as written is refused; the wsi-fixtures v18 copy of its
+  conversion of the DICOM Z-stack crop has `PhysicalSizeZ` added.
 
 ### Changed
 

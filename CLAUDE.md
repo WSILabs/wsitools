@@ -99,7 +99,8 @@ external names as they are (e.g. a `LICENCE` filename glob).
   `dicom-grundium.tar` — scan_621 Grundium, split out of `dicom.tar` in v9,
   `ome-tiff.tar` — incl. the fluorescence/Z crops XT375, retina_large and
   LuCa-7color, and Bio-Formats' OME-TIFF of the DICOM Z-stack crop
-  (`3DHISTECH-ZSTACK-crop.ome.tiff`, 5 RGB focal planes), `qptiff.tar` — Akoya QPTIFF, the brightfield H&E crop and
+  (`3DHISTECH-ZSTACK-crop.ome.tiff`, 5 RGB focal planes; `PhysicalSizeZ`
+  added with `tiffcomment`, as Bio-Formats writes none: wsireader#125), `qptiff.tar` — Akoya QPTIFF, the brightfield H&E crop and
   LuCa-7color's fluorescence crop), verifies them against `.github/fixtures.sha256`, and runs both
   the unit suite and the `-tags integration` suite on every push and PR (see
   `.github/workflows/ci.yml`).

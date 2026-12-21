@@ -287,8 +287,9 @@ Status (2026-12-21): **done** (tile copy). G4 and G5 are settled
 - **Validation:** 1. wsireader round trip, per-plane pixel hash
   (integration test). 2. tifffile 2026.12.12 reads the DICOM crop's
   output as `ZYXS` (5, 4096, 8192, 3) with 10 levels, the same axes and
-  shape as Bio-Formats' conversion, and levels 0–2 equal it pixel for
-  pixel (run locally; not in CI). 3. Bio-Formats `showinf` not run: no
+  shape as Bio-Formats' conversion (the wsi-fixtures copy, with
+  `PhysicalSizeZ` added: Bio-Formats writes none, wsireader#125), and
+  levels 0–2 equal it pixel for pixel (run locally; not in CI). 3. Bio-Formats `showinf` not run: no
   bftools here.
 - **Found on the way:** the DICOM crop's thumbnail has Rows 2024, Columns
   896 (its JPEG is 896 wide) but TotalPixelMatrixColumns 2024; Bio-Formats

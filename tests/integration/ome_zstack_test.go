@@ -16,7 +16,8 @@ import (
 // with the same planes (pixel hash per plane), offsets and nominal plane.
 // --pyramid all adds the EDF image as a second Image (it reads back as an
 // ordinary pyramid: OME has no EDF flag). An OME-TIFF Z-stack (Bio-Formats'
-// conversion of the same crop) converts the same way.
+// conversion of the same crop, with the PhysicalSizeZ it leaves out added,
+// see wsireader#125) converts the same way.
 func TestOMETIFFZStackOutput(t *testing.T) {
 	bin := buildOnce(t)
 	dcm := filepath.Join(testdir(t), "dicom", "3DHISTECH-ZSTACK-crop")
