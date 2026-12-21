@@ -10,7 +10,7 @@ require (
 	golang.org/x/sys v0.41.0
 )
 
-require github.com/wsilabs/wsireader v0.92.0
+require github.com/wsilabs/wsireader v0.94.0
 
 require (
 	github.com/VividCortex/ewma v1.2.0 // indirect

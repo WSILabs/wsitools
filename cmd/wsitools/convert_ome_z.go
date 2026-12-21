@@ -66,6 +66,8 @@ func omeZImages(groups []source.PlaneGroup, size func(gi int) (w, h int)) []OMEP
 			fmt.Fprintf(os.Stderr, "note: OME-TIFF has no extended-depth-of-field flag; pyramid %d is written as an Image named %q and reads back as an ordinary pyramid\n", g.Pyramid.Index, name)
 		}
 		w, h := size(gi)
+		// An unknown spacing leaves PhysicalSizeZ out (OMEPyramid), as the
+		// source did.
 		out = append(out, OMEPyramid{Name: name, W: uint32(w), H: uint32(h), SizeZ: len(g.Planes), PhysicalSizeZ: g.SpacingMicrons})
 	}
 	return out

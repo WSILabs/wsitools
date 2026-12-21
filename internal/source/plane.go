@@ -125,12 +125,15 @@ func PlaneView(src Source, sel PlaneSelection) (Source, error) {
 
 // PlaneGroup is one pyramid's planes for a writer to store: a single
 // plane, or every focal plane (a Z-stack) from the glass toward the
-// coverslip, SpacingMicrons apart. Nominal indexes the plane that stands
-// for the pyramid (its levels and metadata).
+// coverslip, SpacingMicrons apart. SpacingUnknown marks a Z-stack whose
+// file gives the planes' order but not their spacing (an OME-TIFF without
+// PhysicalSizeZ, wsireader#125); SpacingMicrons is then 0. Nominal indexes
+// the plane that stands for the pyramid (its levels and metadata).
 type PlaneGroup struct {
 	Pyramid        *wsireader.Pyramid
 	Planes         []*wsireader.Plane
 	SpacingMicrons float64
+	SpacingUnknown bool
 	Nominal        int
 }
 
@@ -138,16 +141,18 @@ type PlaneGroup struct {
 // stores: one group of one plane for a single plane, one group of every
 // focal plane for --z all, and a group per pyramid for --pyramid all. The
 // several-plane cases are checked against what DICOM can hold: evenly
-// spaced focal planes (one Spacing Between Slices), and at most two
-// pyramids in a series, an extended-depth-of-field image and another of
-// the same size, the only pairing a reader can split back apart.
+// spaced focal planes whose spacing the file gives (one Spacing Between
+// Slices), and at most two pyramids in a series, an extended-depth-of-field
+// image and another of the same size, the only pairing a reader can split
+// back apart.
 func WriteGroups(s *wsireader.Slide, sel PlaneSelection) ([]PlaneGroup, error) {
 	return writeGroups(s, sel, true)
 }
 
 // WriteGroupsOME is WriteGroups for OME-TIFF output, which stores each
 // pyramid as its own Image: focal planes must still be evenly spaced (one
-// PhysicalSizeZ), but --pyramid all takes any pyramids.
+// PhysicalSizeZ), or of unknown spacing (no PhysicalSizeZ), and --pyramid
+// all takes any pyramids.
 func WriteGroupsOME(s *wsireader.Slide, sel PlaneSelection) ([]PlaneGroup, error) {
 	return writeGroups(s, sel, false)
 }
@@ -165,7 +170,7 @@ func writeGroups(s *wsireader.Slide, sel PlaneSelection, dicomSeries bool) ([]Pl
 		if sel.Pyramid < 0 || sel.Pyramid >= len(pyrs) {
 			return nil, fmt.Errorf("--pyramid %d: the slide has %s", sel.Pyramid, countRange(len(pyrs), "pyramid"))
 		}
-		g, err := focalPlaneGroup(s, pyrs[sel.Pyramid])
+		g, err := focalPlaneGroup(s, pyrs[sel.Pyramid], dicomSeries)
 		if err != nil {
 			return nil, err
 		}
@@ -179,7 +184,7 @@ func writeGroups(s *wsireader.Slide, sel PlaneSelection, dicomSeries bool) ([]Pl
 	}
 	var out []PlaneGroup
 	for _, p := range pyrs {
-		g, err := focalPlaneGroup(s, p)
+		g, err := focalPlaneGroup(s, p, dicomSeries)
 		if err != nil {
 			return nil, err
 		}
@@ -189,11 +194,18 @@ func writeGroups(s *wsireader.Slide, sel PlaneSelection, dicomSeries bool) ([]Pl
 }
 
 // focalPlaneGroup is every focal plane of p (channel 0), which must be
-// evenly spaced.
-func focalPlaneGroup(s *wsireader.Slide, p *wsireader.Pyramid) (PlaneGroup, error) {
+// evenly spaced. A Z-stack whose spacing the file doesn't give
+// (wsireader's FocalPlaneSpacingUnknown) is kept in order with its
+// spacing marked unknown, except for DICOM (needSpacing), which must
+// record it.
+func focalPlaneGroup(s *wsireader.Slide, p *wsireader.Pyramid, needSpacing bool) (PlaneGroup, error) {
 	fps := p.FocalPlanes
+	unknown := len(fps) > 1 && p.FocalPlaneSpacingUnknown
+	if unknown && needSpacing {
+		return PlaneGroup{}, fmt.Errorf("pyramid %d: the file gives the order of its %d focal planes but not their spacing (no OME PhysicalSizeZ); a DICOM Z-stack must record it (Spacing Between Slices). Add PhysicalSizeZ to the file's OME-XML, or write one plane with --z", p.Index, len(fps))
+	}
 	var spacing float64
-	for z := 1; z < len(fps); z++ {
+	for z := 1; z < len(fps) && !unknown; z++ {
 		d := fps[z].OffsetMicrons - fps[z-1].OffsetMicrons
 		if z == 1 {
 			spacing = d
@@ -203,7 +215,7 @@ func focalPlaneGroup(s *wsireader.Slide, p *wsireader.Pyramid) (PlaneGroup, erro
 				p.Index, spacing, d, z-1, z)
 		}
 	}
-	g := PlaneGroup{Pyramid: p, SpacingMicrons: spacing, Nominal: p.NominalFocalPlane}
+	g := PlaneGroup{Pyramid: p, SpacingMicrons: spacing, SpacingUnknown: unknown, Nominal: p.NominalFocalPlane}
 	for z := range fps {
 		pl, err := p.Plane(0, z)
 		if err != nil {
@@ -252,8 +264,11 @@ func FocalPlaneViews(src Source, pyramid int) ([]Source, float64, error) {
 type PlaneInfo struct {
 	PlaneSelection
 	// OffsetMicrons is the plane's distance from its pyramid's nominal
-	// focal plane.
+	// focal plane; 0 for every plane when SpacingUnknown.
 	OffsetMicrons float64
+	// SpacingUnknown marks a plane of a Z-stack whose file gives the
+	// planes' order but not their spacing: tell planes apart by Z.
+	SpacingUnknown bool
 	// ExtendedDepthOfField marks a plane of an EDF pyramid.
 	ExtendedDepthOfField bool
 }
@@ -271,6 +286,7 @@ func AllPlanes(s *wsireader.Slide) PlaneSet {
 			out = append(out, PlaneInfo{
 				PlaneSelection:       PlaneSelection{Pyramid: p.Index, Z: z},
 				OffsetMicrons:        fp.OffsetMicrons,
+				SpacingUnknown:       len(p.FocalPlanes) > 1 && p.FocalPlaneSpacingUnknown,
 				ExtendedDepthOfField: p.ExtendedDepthOfField,
 			})
 		}

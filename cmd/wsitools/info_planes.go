@@ -26,6 +26,10 @@ type infoPyramid struct {
 	Channels          []infoChannel    `json:"channels"`
 	FocalPlanes       []infoFocalPlane `json:"focal_planes"`
 	NominalFocalPlane int              `json:"nominal_focal_plane"`
+	// FocalPlaneSpacingUnknown marks a Z-stack whose file gives the
+	// planes' order but not their spacing (an OME-TIFF without
+	// PhysicalSizeZ): every offset_microns is then 0.
+	FocalPlaneSpacingUnknown bool `json:"focal_plane_spacing_unknown,omitempty"`
 	// ExtendedDepthOfField marks an image the scanner combined from several
 	// focal planes (DICOM stores one beside a Z-stack, as pyramid 0).
 	ExtendedDepthOfField bool `json:"extended_depth_of_field,omitempty"`
@@ -71,6 +75,8 @@ func infoPyramids(slide *wsireader.Slide) []infoPyramid {
 			Levels:               p.LevelCount(),
 			NominalFocalPlane:    p.NominalFocalPlane,
 			ExtendedDepthOfField: p.ExtendedDepthOfField,
+			// One plane has no spacing to know.
+			FocalPlaneSpacingUnknown: len(p.FocalPlanes) > 1 && p.FocalPlaneSpacingUnknown,
 		}
 		if p.ExtendedDepthOfField {
 			ip.EDFFocalPlanes = p.EDFFocalPlanes
@@ -198,6 +204,9 @@ func focalPlaneSummary(p infoPyramid) string {
 	n := len(p.FocalPlanes)
 	if n <= 1 {
 		return "1"
+	}
+	if p.FocalPlaneSpacingUnknown {
+		return fmt.Sprintf("%d, spacing unknown; nominal Z%d", n, p.NominalFocalPlane)
 	}
 	offs := make([]float64, n)
 	for i, fp := range p.FocalPlanes {
