@@ -190,11 +190,14 @@ By default a failure ends stderr with one line, `error: <message>` (or
 instead one JSON object:
 
 ```json
-{"error":{"code":"output_exists","message":"output a.tiff already exists (use --force)","path":"a.tiff"},"exit_code":1}
+{"error":{"code":"output_exists","message":"output already exists (use --force)","path":"a.tiff"},"exit_code":1}
 ```
 
 `message` is the human message, for display; don't parse it. `path`, when
-present, is the file the error concerns. `code` is one of:
+present, is the file the error concerns. When the error is only that path
+and a reason (an input that can't be opened, an output that exists), the
+message leaves the path out: `"message":"unknown format","path":"x.svs"`,
+where the text form says `error: x.svs: unknown format`. `code` is one of:
 
 | `code` | Meaning |
 |---|---|

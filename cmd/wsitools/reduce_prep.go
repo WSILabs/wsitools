@@ -31,7 +31,7 @@ func checkReducePaths(input, output string, force bool, quality, workers int) (i
 	}
 	if !force {
 		if _, err := os.Stat(output); err == nil {
-			return 0, outputExists(output, "output exists (use --force to overwrite): %s", output)
+			return 0, outputExists(output)
 		}
 	}
 	absIn, _ := filepath.Abs(input)
@@ -93,11 +93,11 @@ type reduceSource struct {
 func openReduceSource(input string, factor, targetMag int, tileOrderName string, svsOnly bool) (*reduceSource, error) {
 	src, err := wsireader.OpenFile(input)
 	if err != nil {
-		return nil, fmt.Errorf("open source: %w", err)
+		return nil, source.OpenFailed(input, err)
 	}
 	if err := source.CheckBrightfield(src); err != nil {
 		_ = src.Close()
-		return nil, fmt.Errorf("open source: %w", err)
+		return nil, source.OpenFailed(input, err)
 	}
 	r := &reduceSource{src: src, srcL0: &source.WritePlane(src).Levels[0]}
 	rawDesc, _ := source.ReadSourceImageDescription(input)

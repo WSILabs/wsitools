@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -39,15 +38,12 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	}
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return outputExists(cvOutput, "output %s already exists (use --force)", cvOutput)
+			return outputExists(cvOutput)
 		}
 	}
 	src, slide, err := source.OpenWithSlide(input)
 	if err != nil {
-		if errors.Is(err, source.ErrUnsupportedFormat) {
-			return fmt.Errorf("source format unsupported: %w", err)
-		}
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
 

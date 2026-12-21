@@ -679,7 +679,7 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 
 	src, slide, err := source.OpenWithSlide(input)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
 	md := src.Metadata()

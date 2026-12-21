@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,9 +99,9 @@ func runConvertBitExactTest(t *testing.T, formatSubdir string) {
 				// wsireader refuses to open.  These are correct behavior, not
 				// bugs — skip rather than FAIL.
 				errStr := err.Error()
-				if strings.Contains(errStr, "source compression") ||
-					strings.Contains(errStr, "format unsupported") ||
-					strings.Contains(errStr, "open source") ||
+				var openErr *source.OpenError
+				if errors.As(err, &openErr) ||
+					strings.Contains(errStr, "source compression") ||
 					strings.Contains(errStr, "overlapping/stitched") ||
 					// Fluorescence slides (gray channel planes) and 16-bit
 					// sources: wsitools' writers are RGB 8-bit only.

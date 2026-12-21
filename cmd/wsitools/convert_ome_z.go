@@ -188,12 +188,12 @@ func writeOMEAssociated(w *streamwriter.Writer, slide *wsireader.Slide, thumbnai
 func runConvertOMEZ(cmd *cobra.Command, input string, start time.Time) error {
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return outputExists(cvOutput, "output %s already exists (use --force)", cvOutput)
+			return outputExists(cvOutput)
 		}
 	}
 	src, slide, err := source.OpenWithSlide(input)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
 	groups, err := omeZGroups(slide)

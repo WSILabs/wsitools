@@ -37,10 +37,13 @@ const (
 )
 
 // codedError attaches an error code (and the path it concerns) to an error.
+// bare, when set, is the message without the path, for --error-format json,
+// which gives the path apart.
 type codedError struct {
 	code string
 	path string
 	err  error
+	bare string
 }
 
 func (e *codedError) Error() string { return e.err.Error() }
@@ -54,9 +57,17 @@ func withCode(code, path string, err error) error {
 	return &codedError{code: code, path: path, err: err}
 }
 
-// outputExists is the error for an output that exists without --force.
-func outputExists(path, format string, a ...any) error {
-	return withCode(codeOutputExists, path, fmt.Errorf(format, a...))
+// outputExists is the error for an output that exists without --force,
+// worded the same for every command and target (wsitools#142).
+func outputExists(path string) error { return outputExistsNote(path, "") }
+
+// outputExistsNote is outputExists with a note on what to do instead.
+func outputExistsNote(path, note string) error {
+	msg := "already exists (use --force)"
+	if note != "" {
+		msg += "; " + note
+	}
+	return &codedError{code: codeOutputExists, path: path, err: fmt.Errorf("output %s %s", path, msg), bare: "output " + msg}
 }
 
 // unsupportedOp tags a refusal of an unsupported combination.
@@ -142,6 +153,12 @@ func reportError(w io.Writer, err error, input string) int {
 		var ev errorEvent
 		ev.Error.Code, ev.Error.Path = classifyError(err, input)
 		ev.Error.Message = err.Error()
+		if msg, path, ok := pathlessMessage(err); ok {
+			ev.Error.Message = msg
+			if ev.Error.Path == "" {
+				ev.Error.Path = path
+			}
+		}
 		if ev.Error.Code == codeCanceled {
 			ev.Error.Message = "interrupted"
 		}
@@ -161,6 +178,22 @@ func reportError(w io.Writer, err error, input string) int {
 		fmt.Fprintln(w, "error:", err)
 	}
 	return code
+}
+
+// pathlessMessage is err's message without its path, and the path, for an
+// error that is only a path and a reason: a slide that can't be opened
+// (source.OpenError) or an output that exists. --error-format json gives
+// the path in its own field, so the message needn't repeat it.
+func pathlessMessage(err error) (msg, path string, ok bool) {
+	var oe *source.OpenError
+	if errors.As(err, &oe) && err.Error() == oe.Error() {
+		return oe.Reason(), oe.Path, true
+	}
+	var ce *codedError
+	if errors.As(err, &ce) && ce.bare != "" && err.Error() == ce.Error() {
+		return ce.bare, ce.path, true
+	}
+	return "", "", false
 }
 
 // errorFormatJSON reports --error-format json. Read from the flag's raw

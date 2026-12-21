@@ -61,7 +61,7 @@ func runAssociatedReplaceForIFE(typ, input, outPath string, fl replaceFlags) err
 func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 	slide, err := wsireader.OpenFile(input)
 	if err != nil {
-		return fmt.Errorf("open ife: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	src := source.FromSlide(slide, input) // src.Close closes slide, once
 	defer src.Close()

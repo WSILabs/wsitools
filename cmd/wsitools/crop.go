@@ -161,7 +161,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	}
 	if !force {
 		if _, err := os.Stat(output); err == nil {
-			return outputExists(output, "output exists (use --force to overwrite): %s", output)
+			return outputExists(output)
 		}
 	}
 	absIn, _ := filepath.Abs(input)
@@ -172,11 +172,11 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 
 	src, err := wsireader.OpenFile(input)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	if err := source.CheckBrightfield(src); err != nil {
 		_ = src.Close()
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
 
