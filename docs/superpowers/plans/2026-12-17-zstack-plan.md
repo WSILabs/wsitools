@@ -273,11 +273,26 @@ serve one plane).
      for retina_large).
   3. Bio-Formats `showinf` on the output (local; not in CI).
 
-Status (2026-12-20): **blocked on G5.** G4 is settled (wsireader v0.91.0,
-#104): planes go in the source's frame order, Z 0 nearest the glass. But
-wsireader refuses OME-TIFF focal planes of RGB, so the round trip (check
-1) can't read the output back. The DICOM Z crop's nominal plane is the
-middle one (Z2 of 5), so the nominal-plane question doesn't arise for it.
+Status (2026-12-21): **done** (tile copy). G4 and G5 are settled
+(wsireader v0.91.0 and v0.92.0). `convert --to ome-tiff --z all` and
+`--pyramid all` copy every plane's tiles; a re-encode, `--factor`,
+`--rect`, `downsample` and `crop` into OME-TIFF Z are refused for now.
+- **Nominal plane:** decided by refusing: a pyramid whose nominal plane
+  isn't the middle one is refused (no sample has one).
+- **EDF:** a second `<Image>` named `Extended depth of field`, with an
+  explicit `<TiffData IFD>`; it reads back as an ordinary pyramid.
+- **Channels:** every Image now has one 3-sample `<Channel>`, as
+  Bio-Formats writes RGB. Three 1-sample Channels made tifffile refuse
+  every wsitools OME-TIFF as OME ("discontiguous storage").
+- **Validation:** 1. wsireader round trip, per-plane pixel hash
+  (integration test). 2. tifffile 2026.12.12 reads the DICOM crop's
+  output as `ZYXS` (5, 4096, 8192, 3) with 10 levels, the same axes and
+  shape as Bio-Formats' conversion, and levels 0–2 equal it pixel for
+  pixel (run locally; not in CI). 3. Bio-Formats `showinf` not run: no
+  bftools here.
+- **Found on the way:** the DICOM crop's thumbnail has Rows 2024, Columns
+  896 (its JPEG is 896 wide) but TotalPixelMatrixColumns 2024; Bio-Formats
+  follows the latter, so its OME-TIFF calls the thumbnail 2024 × 896.
 
 ### Phase 5 — later / sample-blocked
 - **BIF Z** (DP 600): writer and reader both wait for a real file
@@ -324,7 +339,7 @@ middle one (Z2 of 5), so the nominal-plane question doesn't arise for it.
 | 1 read-side consistency | S (2–3 PRs) | 1.4 may wait on G2 |
 | 2 multi-plane source | M (refactor) | — |
 | 3 DICOM Z output | L | 2; G2 for EDF metadata |
-| 4 OME-TIFF Z output | M | G5 (wsireader#122) |
+| 4 OME-TIFF Z output | M | done (tile copy) |
 | 5 the rest | — | samples |
 
 **Out of scope:** fluorescence output (deferred 2026-12-17: Gray8/Gray16

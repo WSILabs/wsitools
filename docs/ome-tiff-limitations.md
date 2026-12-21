@@ -14,17 +14,22 @@ wsitools' own reader (via opentile-go) to open the result as OME-TIFF.
 Every OME-TIFF written or rebuilt by wsitools contains:
 
 - One `<Image>` block per pyramid (and per surviving associated image).
-- `<Pixels SizeX/SizeY/SizeC=3/SizeZ=1/SizeT=1>` — RGB, single Z/T.
+- `<Pixels SizeX/SizeY/SizeC=3/SizeZ/SizeT=1>` — RGB, one time point;
+  `SizeZ` is 1 except for a Z-stack (`convert --to ome-tiff --z all`),
+  whose focal planes are consecutive top-level IFDs, with `PhysicalSizeZ`
+  in µm.
 - `PhysicalSizeX` / `PhysicalSizeY` (MPP) when available from the source.
-- `<Channel>` entries (three RGB channels, unnamed).
-- `<TiffData IFD="...">` pointing to the correct IFD.
+- One `<Channel SamplesPerPixel="3">` (RGB stored interleaved, as
+  Bio-Formats writes it).
+- `<TiffData IFD="..." PlaneCount="...">` pointing to the correct IFDs.
 - `Creator` recording wsitools provenance.
 - Pyramid sub-resolutions stored as SubIFDs (tag 330) of L0, as required
   by the OME-TIFF spec.
 
 ### What is NOT modeled
 
-- Multiple `<Image>` series / multi-well plates.
+- Multi-well plates, and pyramids beyond what a slide holds (each
+  pyramid is an `<Image>`; `convert --to ome-tiff --pyramid all`).
 - `<Instrument>` / `<Objective>` / `<Detector>`.
 - Acquisition dates and times.
 - Stage positions (`<StageLabel>`, `<Plane>` DeltaX/Y/Z).
