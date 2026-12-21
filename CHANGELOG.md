@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-21
+
 ### Added
 
 - **OME-TIFF Z-stacks from every write command.** `--z all` and
