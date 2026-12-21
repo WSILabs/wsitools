@@ -24,9 +24,13 @@ type tileGeom struct {
 // levelLayoutInput is what the writer hands the planner after all tiles for a
 // level have been spooled.
 type levelLayoutInput struct {
-	TileBytes    []uint32 // per-tile compressed length, in source (row-major) order
-	TileCount    uint32   // == len(TileBytes); kept for clarity
-	GridX        uint32   // tiles per row; GridY = TileCount/GridX (for emission-order placement)
+	TileBytes []uint32 // per-tile compressed length, in source (row-major) order
+	TileCount uint32   // == len(TileBytes); kept for clarity
+	// Entry, when set, is each raster slot's spool entry (emptySlot for an
+	// empty tile): slots naming one entry share its placement, and an empty
+	// slot gets offset 0 (sparse.go). nil: every slot its own tile.
+	Entry        []uint32
+	GridX        uint32 // tiles per row; GridY = TileCount/GridX (for emission-order placement)
 	TileGeometry tileGeom
 	Compression  uint16
 	Predictor    uint16 // tag 317 (emitted only when > 1)
@@ -168,9 +172,21 @@ func planLayout(order tileorder.OrderStrategy, in layoutInput) (layoutPlan, erro
 			tilesY = lv.TileCount / gridX
 		}
 		firstSet := false
+		placed := map[uint32]uint64{} // spool entry -> offset, with lv.Entry
 		for k := uint32(0); k < lv.TileCount; k++ {
 			x, y := order.IndexToXY(k, gridX, tilesY)
 			rasterIdx := y*gridX + x
+			if lv.Entry != nil {
+				e := lv.Entry[rasterIdx]
+				if e == emptySlot {
+					continue // offset 0
+				}
+				if off, ok := placed[e]; ok {
+					offsets[rasterIdx] = off
+					continue
+				}
+				placed[e] = alignUp(cursor, tileAlign)
+			}
 			cursor = alignUp(cursor, tileAlign)
 			if !firstSet {
 				plan.Levels[i].TileDataOffset = cursor // start of this level's tile region
@@ -202,7 +218,15 @@ func decideBigTIFF(in layoutInput) (bool, error) {
 	}
 	var total uint64
 	for _, lv := range in.Levels {
-		for _, n := range lv.TileBytes {
+		counted := map[uint32]bool{}
+		for r, n := range lv.TileBytes {
+			if lv.Entry != nil {
+				e := lv.Entry[r]
+				if e == emptySlot || counted[e] {
+					continue
+				}
+				counted[e] = true
+			}
 			total += uint64(n)
 		}
 	}

@@ -28,9 +28,13 @@ type reorderBuffer struct {
 	tilesY   uint32
 	total    uint32
 
-	mu       sync.Mutex
-	cond     *sync.Cond
-	pending  map[uint32][]byte
+	mu      sync.Mutex
+	cond    *sync.Cond
+	pending map[uint32][]byte
+	// kinds is each tile's slot kind by emission index (sparse.go): 0 for
+	// its own bytes, else empty or a shared tile. Written by Submit after
+	// the duplicate check, read through kindAt once the tile is emitted.
+	kinds    []int32
 	nextIdx  uint32
 	emitted  uint32
 	capacity uint32
@@ -62,6 +66,7 @@ func newReorderBuffer(s tileorder.OrderStrategy, tilesX, tilesY, capacity uint32
 		tilesY:       tilesY,
 		total:        tilesX * tilesY,
 		pending:      make(map[uint32][]byte, capacity),
+		kinds:        make([]int32, tilesX*tilesY),
 		capacity:     capacity,
 		spillDir:     spillDir,
 		spillPattern: spillPattern,
@@ -74,6 +79,12 @@ func newReorderBuffer(s tileorder.OrderStrategy, tilesX, tilesY, capacity uint32
 // Submit adds a tile to the buffer: in memory while there's room (the head
 // tile always), else in the spill file. It never blocks.
 func (b *reorderBuffer) Submit(x, y uint32, compressed []byte) error {
+	return b.submitKind(x, y, compressed, slotOwn)
+}
+
+// submitKind is Submit for a tile of the given slot kind (sparse.go); a
+// shared or empty tile carries no bytes.
+func (b *reorderBuffer) submitKind(x, y uint32, compressed []byte, kind int32) error {
 	idx := b.strategy.Index(x, y, b.tilesX, b.tilesY)
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -85,6 +96,7 @@ func (b *reorderBuffer) Submit(x, y uint32, compressed []byte) error {
 	if idx < b.nextIdx || inMem || onDisk {
 		return fmt.Errorf("streamwriter: tile (%d,%d) submitted twice", x, y)
 	}
+	b.kinds[idx] = kind
 	if uint32(len(b.pending)) < b.capacity || idx == b.nextIdx {
 		b.pending[idx] = compressed
 		b.cond.Broadcast()
@@ -171,6 +183,13 @@ func (b *reorderBuffer) NextReady() (idx uint32, compressed []byte, ok bool, err
 		}
 		b.cond.Wait()
 	}
+}
+
+// kindAt is the slot kind of the tile at emission index idx.
+func (b *reorderBuffer) kindAt(idx uint32) int32 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.kinds[idx]
 }
 
 func (b *reorderBuffer) emitLocked(bytes []byte) (uint32, []byte, bool, error) {

@@ -32,6 +32,9 @@ type spoolState struct {
 	spoolPath string
 	spoolOff  uint64
 	spooled   []uint32 // tile indices whose offsets are relative to the spool
+	// aliases are shared-tile slots: {slot, slot storing the bytes}, whose
+	// offsets resolveShared copies once the level is in the file.
+	aliases [][2]uint32
 }
 
 func (e *imageEntry) totalTiles() uint32 { return e.tilesX * e.tilesY }
@@ -42,11 +45,20 @@ func (w *Writer) registerTiledLocked(e *imageEntry) error {
 	return w.advanceLocked()
 }
 
-// appendTile records one tile of e at emission index idx: directly in the
-// output file when e is the frontier (or already finalized), else in e's spool.
-func (w *Writer) appendTile(e *imageEntry, idx uint32, p []byte) error {
+// appendTile records one tile of h's level at raster index idx, of the given
+// slot kind (sparse.go): its own bytes directly in the output file when the
+// level is the frontier (or already finalized), else in the level's spool.
+func (w *Writer) appendTile(h *LevelHandle, idx uint32, kind int32, p []byte) error {
 	w.appendMu.Lock()
 	defer w.appendMu.Unlock()
+	if kind != slotOwn {
+		return w.appendKindLocked(h, idx, kind)
+	}
+	return w.appendOwnLocked(h.entry, idx, p)
+}
+
+// appendOwnLocked records tile bytes p at raster index idx of e.
+func (w *Writer) appendOwnLocked(e *imageEntry, idx uint32, p []byte) error {
 	e.tileCounts[idx] = uint64(len(p))
 	e.written++
 	if e.finalized || w.isFrontierLocked(e) {
