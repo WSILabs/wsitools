@@ -76,7 +76,7 @@ func TestDZIScanProperties(t *testing.T) {
 	// The f1 directory already holds a sidecar.
 	other := filepath.Join(dir, "f1", "other.dzi")
 	b, err := exec.Command(bin, "convert", "--to", "dzi", "-q", "-o", other, src).CombinedOutput()
-	if err == nil || !strings.Contains(string(b), "scan-properties.xml exists") {
+	if err == nil || !strings.Contains(string(b), "scan-properties.xml already exists") {
 		t.Errorf("second DZI in one directory: err=%v output=%s; want a scan-properties.xml refusal", err, b)
 	}
 	runWSI(t, bin, "convert", "--to", "dzi", "-q", "-f", "-o", other, src)

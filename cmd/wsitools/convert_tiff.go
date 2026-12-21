@@ -40,10 +40,7 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 
 	src, err := source.Open(input)
 	if err != nil {
-		if errors.Is(err, source.ErrUnsupportedFormat) {
-			return fmt.Errorf("source format unsupported: %w", err)
-		}
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
 
@@ -102,7 +99,7 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 	}
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return outputExists(cvOutput, "output %s already exists (use --force)", cvOutput)
+			return outputExists(cvOutput)
 		}
 	}
 
@@ -270,7 +267,7 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 	}
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return outputExists(cvOutput, "output %s already exists (use --force)", cvOutput)
+			return outputExists(cvOutput)
 		}
 	}
 
@@ -294,10 +291,7 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 
 	src, slide, err := source.OpenWithSlide(input)
 	if err != nil {
-		if errors.Is(err, source.ErrUnsupportedFormat) {
-			return fmt.Errorf("source format unsupported: %w", err)
-		}
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
 

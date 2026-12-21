@@ -131,11 +131,11 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 	// Probe source format to determine output target.
 	src, err := wsireader.OpenFile(input)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	if err := source.CheckBrightfield(src); err != nil {
 		_ = src.Close()
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	srcFormat := string(src.Format())
 	// Quality floor: with no explicit --quality, the default is a floor — honor a

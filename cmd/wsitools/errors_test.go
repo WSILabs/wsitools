@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/wsilabs/wsireader"
+
+	"github.com/wsilabs/wsitools/internal/source"
 )
 
 func TestClassifyError(t *testing.T) {
@@ -32,7 +34,7 @@ func TestClassifyError(t *testing.T) {
 	}{
 		{fmt.Errorf("convert: %w", context.Canceled), codeCanceled},
 		{errValidationFailed, codeValidationFailed},
-		{outputExists("o.svs", "output %s exists", "o.svs"), codeOutputExists},
+		{outputExists("o.svs"), codeOutputExists},
 		{fmt.Errorf("wrapped: %w", withCode(codeUnsupportedCodec, "", errors.New("no"))), codeUnsupportedCodec},
 		{unsupportedOp(errors.New("no")), codeUnsupportedOperation},
 		{fmt.Errorf("open: %w", wsireader.ErrUnsupportedFormat), codeInputUnsupported},
@@ -41,6 +43,8 @@ func TestClassifyError(t *testing.T) {
 		{errors.New("open source: wsireader: unknown format"), codeOther},
 		{fmt.Errorf("tile: %w", wsireader.ErrCorruptTile), codeInputCorrupt},
 		{fmt.Errorf("open source: %w", notFound), codeInputNotFound},
+		{source.OpenFailed("in.svs", notFound), codeInputNotFound},
+		{source.OpenFailed("in.svs", fmt.Errorf("wsireader: in.svs: %w", wsireader.ErrUnknownFormat)), codeInputUnsupported},
 		{&fs.PathError{Op: "open", Path: "elsewhere/x", Err: fs.ErrNotExist}, codeIO},
 		{&fs.PathError{Op: "write", Path: "o.svs", Err: syscall.ENOSPC}, codeIO},
 		{errors.New("something else"), codeOther},
@@ -49,11 +53,33 @@ func TestClassifyError(t *testing.T) {
 			t.Errorf("%v: %s, want %s", c.err, got, c.code)
 		}
 	}
-	if _, p := classifyError(outputExists("o.svs", "x"), ""); p != "o.svs" {
+	if _, p := classifyError(outputExists("o.svs"), ""); p != "o.svs" {
 		t.Errorf("output_exists path %q", p)
 	}
 	if unsupportedOp(nil) != nil || withCode("x", "", nil) != nil {
 		t.Error("a nil error gained a code")
+	}
+}
+
+// TestErrorMessagesSayEachPieceOnce: an open failure names the path once,
+// without the wsireader:/source: prefixes, and every existing output reads
+// the same (wsitools#142).
+func TestErrorMessagesSayEachPieceOnce(t *testing.T) {
+	const p = "dir/broken.svs"
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{source.OpenFailed(p, fmt.Errorf("wsireader: %s: %w", p, wsireader.ErrUnknownFormat)), p + ": unknown format"},
+		{source.OpenFailed(p, &fs.PathError{Op: "open", Path: p, Err: fs.ErrNotExist}), p + ": no such file or directory"},
+		{source.OpenFailed(p, fmt.Errorf("%w: leica-scn is a fluorescence slide", source.ErrUnsupportedFormat)), p + ": leica-scn is a fluorescence slide"},
+		// Wrapping twice says it once.
+		{source.OpenFailed(p, source.OpenFailed(p, fmt.Errorf("wsireader: %s: %w", p, wsireader.ErrUnknownFormat))), p + ": unknown format"},
+		{outputExists("out.szi"), "output out.szi already exists (use --force)"},
+	} {
+		if got := c.err.Error(); got != c.want {
+			t.Errorf("%q, want %q", got, c.want)
+		}
 	}
 }
 
@@ -84,7 +110,7 @@ func TestReportErrorJSON(t *testing.T) {
 	flagErrorFormat, preRunStarted = "json", true
 	defer func() { flagErrorFormat, preRunStarted = old, oldStarted }()
 	var buf bytes.Buffer
-	if got := reportError(&buf, outputExists("o.svs", "output %s exists (use --force)", "o.svs"), "in.svs"); got != 1 {
+	if got := reportError(&buf, outputExists("o.svs"), "in.svs"); got != 1 {
 		t.Errorf("exit %d", got)
 	}
 	var ev errorEvent
@@ -92,8 +118,19 @@ func TestReportErrorJSON(t *testing.T) {
 		t.Fatalf("%q: %v", buf.String(), err)
 	}
 	if ev.Error.Code != codeOutputExists || ev.Error.Path != "o.svs" || ev.ExitCode != 1 ||
-		!strings.Contains(ev.Error.Message, "use --force") || strings.Count(buf.String(), "\n") != 1 {
+		ev.Error.Message != "output already exists (use --force)" || strings.Count(buf.String(), "\n") != 1 {
 		t.Errorf("%q", buf.String())
+	}
+	// A slide that can't be opened: the path in its field, the reason alone
+	// in the message.
+	buf.Reset()
+	reportError(&buf, source.OpenFailed("in.svs", fmt.Errorf("wsireader: in.svs: %w", wsireader.ErrUnknownFormat)), "in.svs")
+	ev = errorEvent{}
+	if err := json.Unmarshal(buf.Bytes(), &ev); err != nil {
+		t.Fatalf("%q: %v", buf.String(), err)
+	}
+	if ev.Error.Code != codeInputUnsupported || ev.Error.Path != "in.svs" || ev.Error.Message != "unknown format" {
+		t.Errorf("open error: %q", buf.String())
 	}
 	buf.Reset()
 	if got := reportError(&buf, context.Canceled, ""); got != 130 || !strings.Contains(buf.String(), `"code":"canceled"`) {

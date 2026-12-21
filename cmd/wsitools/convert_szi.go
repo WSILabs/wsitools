@@ -22,18 +22,18 @@ func runConvertSZI(cmd *cobra.Command, input string, start time.Time) error {
 	// Need both: opentile slide (for ReadRegionScaled) + source wrapper (for Metadata).
 	slide, err := wsireader.OpenFile(input)
 	if err != nil {
-		return fmt.Errorf("open slide: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	defer slide.Close()
 	src, err := source.Open(input)
 	if err != nil {
-		return fmt.Errorf("open source: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
 
 	if !cvForce {
 		if _, err := os.Stat(cvOutput); err == nil {
-			return outputExists(cvOutput, "%s exists (use --force)", cvOutput)
+			return outputExists(cvOutput)
 		}
 	}
 	// Write a temp file beside the output and rename it into place once

@@ -104,7 +104,7 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	}
 	if !j.force {
 		if _, err := os.Stat(j.output); err == nil {
-			return 0, false, outputExists(j.output, "output %s already exists (use --force)", j.output)
+			return 0, false, outputExists(j.output)
 		}
 	}
 	if j.codec != "" {
@@ -131,13 +131,13 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 
 	slide, err := wsireader.OpenFile(j.input)
 	if err != nil {
-		return 0, false, fmt.Errorf("open source: %w", err)
+		return 0, false, source.OpenFailed(j.input, err)
 	}
 	defer slide.Close()
 	// convert --to ife branches off before runConvert's own check, so refuse
 	// a fluorescence slide here as every other target does.
 	if err := source.CheckBrightfield(slide); err != nil {
-		return 0, false, fmt.Errorf("open source: %w", err)
+		return 0, false, source.OpenFailed(j.input, err)
 	}
 
 	// internal/source view over the same opentile slide — supplies associated

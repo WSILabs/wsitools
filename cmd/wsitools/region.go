@@ -77,6 +77,7 @@ func init() {
 }
 
 func runRegion(cmd *cobra.Command, args []string) error {
+	cmd.SilenceUsage = true
 	slidePath := args[0]
 
 	// Early-fail validation (cheap; no file I/O).
@@ -84,7 +85,7 @@ func runRegion(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--output: only PNG output is supported (got %q)", regionOutput)
 	}
 	if _, err := os.Stat(regionOutput); err == nil && !regionForce {
-		return outputExists(regionOutput, "output exists; pass --force to overwrite (%q)", regionOutput)
+		return outputExists(regionOutput)
 	}
 
 	if cmd.Flags().Changed("image") && cmd.Flags().Changed("pyramid") {
@@ -111,7 +112,7 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	// Open slide.
 	slide, err := wsireader.OpenFile(slidePath)
 	if err != nil {
-		return fmt.Errorf("opening slide %q: %w", slidePath, err)
+		return source.OpenFailed(slidePath, err)
 	}
 	defer slide.Close()
 

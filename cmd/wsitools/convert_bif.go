@@ -84,13 +84,13 @@ func writeBIF(j bifJob) (int, error) {
 	}
 	if !j.force {
 		if _, err := os.Stat(j.output); err == nil {
-			return 0, outputExists(j.output, "output %s already exists (use --force)", j.output)
+			return 0, outputExists(j.output)
 		}
 	}
 
 	src, err := source.Open(j.input)
 	if err != nil {
-		return 0, fmt.Errorf("open source: %w", err)
+		return 0, source.OpenFailed(j.input, err)
 	}
 	defer src.Close()
 
@@ -155,7 +155,7 @@ func writeBIF(j bifJob) (int, error) {
 	if j.assocInput != "" && j.assocInput != j.input {
 		a, err := source.Open(j.assocInput)
 		if err != nil {
-			return 0, fmt.Errorf("open %s: %w", j.assocInput, err)
+			return 0, source.OpenFailed(j.assocInput, err)
 		}
 		defer a.Close()
 		assocSrc = a

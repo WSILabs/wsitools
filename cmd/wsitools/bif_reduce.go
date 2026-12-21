@@ -48,7 +48,7 @@ func factorKnobs(input, codecName, qualityStr string) (map[string]string, error)
 func viaTempTIFF(input, output string, force bool, workers int, emit func(tmp string) error) (int, error) {
 	if !force {
 		if _, err := os.Stat(output); err == nil {
-			return 0, outputExists(output, "output %s already exists (use --force)", output)
+			return 0, outputExists(output)
 		}
 	}
 	f, err := os.CreateTemp(filepath.Dir(output), osutil.TempPrefix+filepath.Base(output)+"-*.tiff")

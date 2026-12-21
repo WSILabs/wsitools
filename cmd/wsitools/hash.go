@@ -139,7 +139,7 @@ const (
 func hashFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "", fmt.Errorf("open %s: %w", path, err)
+		return "", source.OpenFailed(path, err)
 	}
 	defer f.Close()
 	h := sha256.New()

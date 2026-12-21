@@ -52,7 +52,7 @@ func openWithSlide(path string, anyPixels bool) (Source, *wsireader.Slide, error
 	}
 	t, err := wsireader.OpenFile(path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("source: open %s: %w", path, err)
+		return nil, nil, &OpenError{Path: path, Err: err}
 	}
 	// Sanity: confirm wsireader has synthesized tile geometry for this
 	// format. Stripped / single-frame formats (NDPI, OME-OneFrame) are
@@ -66,13 +66,13 @@ func openWithSlide(path string, anyPixels bool) (Source, *wsireader.Slide, error
 		lvl0 := levels[0]
 		if lvl0.TileSize.W == 0 || lvl0.TileSize.H == 0 {
 			t.Close()
-			return nil, nil, fmt.Errorf("%w: %s reports zero tile geometry on level 0", ErrUnsupportedFormat, t.Format())
+			return nil, nil, &OpenError{Path: path, Err: fmt.Errorf("%w: %s reports zero tile geometry on level 0", ErrUnsupportedFormat, t.Format())}
 		}
 	}
 	if !anyPixels {
 		if err := CheckBrightfield(t); err != nil {
 			t.Close()
-			return nil, nil, err
+			return nil, nil, &OpenError{Path: path, Err: err}
 		}
 	}
 	src := FromSlide(t, path).(*opentileSource)

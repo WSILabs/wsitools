@@ -122,7 +122,7 @@ func resolveAssocOutputPath(input, out string, inPlace, overwrite bool) (string,
 			return "", fmt.Errorf("abs out: %w", err)
 		}
 		if _, err := os.Stat(absOut); err == nil && !overwrite {
-			return "", outputExists(absOut, "output file already exists: %s (use --force)", absOut)
+			return "", outputExists(absOut)
 		}
 		resolved = absOut
 	}
@@ -163,7 +163,7 @@ func deriveAssocPath(absInput string, overwrite bool) string {
 func parseSlideFile(input string) (*edit.File, error) {
 	fh, err := os.Open(input)
 	if err != nil {
-		return nil, fmt.Errorf("open %s: %w", input, err)
+		return nil, source.OpenFailed(input, err)
 	}
 	defer fh.Close()
 	st, err := fh.Stat()

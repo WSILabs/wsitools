@@ -21,6 +21,18 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   series directory or one of its instances; other files in the directory
   aren't counted.
 
+### Changed
+
+- **Error messages say each piece once** (wsitools#142). A slide that
+  can't be opened reads `error: <path>: <reason>`, without the repeated
+  path and the `open source:`, `source:` and `wsireader:` prefixes
+  (`broken.svs: unknown format`, `missing.svs: no such file or directory`,
+  `x.ome.tiff: ome-tiff is a fluorescence slide with 5 channels; …`). Every
+  command and target reports an existing output as `output <path> already
+  exists (use --force)`. Under `--error-format json` the message of these
+  errors leaves the path out, as `path` gives it. `region` no longer
+  prints its usage after a failure.
+
 ## [0.42.0] - 2026-12-21
 
 ### Added

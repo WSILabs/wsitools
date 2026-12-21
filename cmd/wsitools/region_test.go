@@ -285,8 +285,8 @@ func TestRegionOverwriteWithoutForce(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected non-zero exit, got success\n%s", output)
 	}
-	if !strings.Contains(string(output), "output exists") {
-		t.Errorf("want 'output exists' in error, got: %s", output)
+	if !strings.Contains(string(output), "already exists (use --force)") {
+		t.Errorf("want 'already exists (use --force)' in error, got: %s", output)
 	}
 }
 

@@ -70,7 +70,7 @@ func resolveAssocOutputDICOMPath(in, out string, inPlace, overwrite bool) (strin
 	}
 	abs, _ := filepath.Abs(out)
 	if _, err := os.Stat(abs); err == nil && !overwrite {
-		return "", outputExists(abs, "output %s already exists (use --force)", abs)
+		return "", outputExists(abs)
 	}
 	absSeries, _ := filepath.Abs(seriesDir)
 	if abs == absSeries {

@@ -31,7 +31,7 @@ import (
 func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 	src, slide, err := source.OpenWithSlide(input)
 	if err != nil {
-		return fmt.Errorf("open slide: %w", err)
+		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
 
@@ -39,10 +39,10 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 	manifestPath := base + ".dzi"
 	if !cvForce {
 		if _, err := os.Stat(manifestPath); err == nil {
-			return outputExists(manifestPath, "%s exists (use --force)", manifestPath)
+			return outputExists(manifestPath)
 		}
 		if _, err := os.Stat(base + "_files"); err == nil {
-			return outputExists(base+"_files", "%s_files exists (use --force)", base)
+			return outputExists(base+"_files")
 		}
 	}
 	root := filepath.Dir(manifestPath)
@@ -50,7 +50,7 @@ func runConvertDZI(cmd *cobra.Command, input string, start time.Time) error {
 	sidecar := filepath.Join(root, dziScanPropertiesFile)
 	if !cvForce && hasScanProperties(md) {
 		if _, err := os.Stat(sidecar); err == nil {
-			return outputExists(sidecar, "%s exists (use --force); wsireader reads one per directory, so give each .dzi its own directory", sidecar)
+			return outputExistsNote(sidecar, "wsireader reads one per directory, so give each .dzi its own directory")
 		}
 	}
 	name := filepath.Base(base)
