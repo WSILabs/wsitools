@@ -33,8 +33,20 @@ type capabilitiesDoc struct {
 	OS         string                    `json:"os"`
 	Arch       string                    `json:"arch"`
 	Commands   []string                  `json:"commands"`
+	Formats    []formatEntry             `json:"formats"`
 	Codecs     map[string]codecCaps      `json:"codecs"`
 	Containers map[string]containerEntry `json:"containers"`
+}
+
+// formatEntry is a source format this build reads: the name `info` and
+// Slide.Format report, whether it opens only from a path (a DICOM folder, a
+// MIRAX .mrxs beside its data folder), and whether it is the catch-all tried
+// after every other format declines (generic TIFF). From wsireader.Formats,
+// the registry OpenFile itself consults, in the order it tries them.
+type formatEntry struct {
+	Name     string `json:"name"`
+	PathOnly bool   `json:"path_only,omitempty"`
+	Fallback bool   `json:"fallback,omitempty"`
 }
 
 // codecCaps says whether this build can write (encode) and read (decode)
@@ -105,8 +117,12 @@ func buildCapabilities(root *cobra.Command) capabilitiesDoc {
 		OS:         runtime.GOOS,
 		Arch:       runtime.GOARCH,
 		Commands:   commandPaths(root),
+		Formats:    []formatEntry{},
 		Codecs:     map[string]codecCaps{},
 		Containers: map[string]containerEntry{},
+	}
+	for _, f := range wsireader.Formats() {
+		doc.Formats = append(doc.Formats, formatEntry{Name: string(f.Format), PathOnly: f.PathOnly, Fallback: f.Fallback})
 	}
 	encoders := map[string]bool{}
 	for _, n := range codec.List() {
@@ -213,6 +229,18 @@ func losslessCropCaps(target string) losslessCrop {
 // renderCapabilities prints the human-readable table.
 func renderCapabilities(w io.Writer, d capabilitiesDoc) {
 	fmt.Fprintf(w, "wsitools %s (%s %s/%s)\n\n", d.Version, d.Go, d.OS, d.Arch)
+	var formats []string
+	for _, f := range d.Formats {
+		n := f.Name
+		switch {
+		case f.PathOnly:
+			n += " (from a path)"
+		case f.Fallback:
+			n += " (fallback)"
+		}
+		formats = append(formats, n)
+	}
+	fmt.Fprintf(w, "Reads: %s\n\n", strings.Join(formats, ", "))
 	var codecs []string
 	for n := range d.Codecs {
 		codecs = append(codecs, n)

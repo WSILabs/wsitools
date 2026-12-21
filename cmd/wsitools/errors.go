@@ -84,9 +84,7 @@ func classifyError(err error, input string) (code, path string) {
 		return codeInputCorrupt, input
 	case errors.Is(err, wsireader.ErrUnsupportedFormat), errors.Is(err, wsireader.ErrUnsupportedCompression),
 		errors.Is(err, wsireader.ErrCodecNotRegistered), errors.Is(err, source.ErrUnsupportedFormat),
-		// wsireader's "unknown format" error is internal to it, so it can't be
-		// matched with errors.Is yet; match its text until wsireader exports it.
-		strings.Contains(err.Error(), "wsireader: unknown format"):
+		errors.Is(err, wsireader.ErrUnknownFormat): // no format claims the file
 		return codeInputUnsupported, input
 	}
 	var pe *fs.PathError

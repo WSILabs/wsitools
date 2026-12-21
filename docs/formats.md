@@ -33,8 +33,10 @@ refuse them, since wsitools handles RGB brightfield only.
 ## Convert targets
 
 The full output target set is `cog-wsi`, `svs`, `tiff` (→ generic-TIFF),
-`ome-tiff`, `dicom`, `dzi`, `szi`, `bif`, `ife`. **DZI and SZI** are output-only
-pyramid formats (they are not readable sources).
+`ome-tiff`, `dicom`, `dzi`, `szi`, `bif`, `ife`. **DZI and SZI** are readable
+sources too, as is **MIRAX** (`.mrxs`): they convert like any other format but
+have no format-preserving `downsample`, `crop` or edit. `wsitools capabilities`
+lists every source format the build reads.
 
 Every target also accepts `--factor N` / `--target-mag M` to downsample during
 conversion (scaling MPP ×N / magnification ÷N).
