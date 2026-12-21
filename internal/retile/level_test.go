@@ -150,11 +150,12 @@ func TestLevelBuilderUnevenStripHeights(t *testing.T) {
 		if j.level != 1 {
 			continue
 		}
-		if j.img.H != 240 {
-			t.Errorf("coarsest row %d: tile height %d, want 240", j.row, j.img.H)
+		img := j.image()
+		if img.H != 240 {
+			t.Errorf("coarsest row %d: tile height %d, want 240", j.row, img.H)
 		}
-		for _, y := range []int{0, j.img.H - 1} {
-			got := int(j.img.Pix[y*j.img.Stride]) | int(j.img.Pix[y*j.img.Stride+1])<<8
+		for _, y := range []int{0, img.H - 1} {
+			got := int(img.Pix[y*img.Stride]) | int(img.Pix[y*img.Stride+1])<<8
 			if want := j.row*240 + y; got != want {
 				t.Errorf("coarsest row %d, line %d: holds source row %d, want %d", j.row, y, got, want)
 			}
@@ -162,5 +163,29 @@ func TestLevelBuilderUnevenStripHeights(t *testing.T) {
 	}
 	if counts[0] != 64 || counts[1] != 4 {
 		t.Errorf("tiles per level = %v, want {0:64, 1:4}", counts)
+	}
+}
+
+// TestCopyRGBBandEdges: the row-at-a-time copy fills columns outside the
+// source with white and copies the rest, as the per-pixel copy did.
+func TestCopyRGBBandEdges(t *testing.T) {
+	src := makeRGB(10, 4, 9)
+	for _, srcX := range []int{-3, 0, 4, 8, 12, -20} {
+		const w, h = 6, 3
+		dst := &RGBImage{Pix: make([]byte, w*h*3), Stride: w * 3, W: w, H: h}
+		copyRGBBand(dst, 0, src, 1, srcX, w, h)
+		for r := 0; r < h; r++ {
+			for c := 0; c < w; c++ {
+				want := []byte{0xFF, 0xFF, 0xFF}
+				if sx := srcX + c; sx >= 0 && sx < src.W {
+					i := (1+r)*src.Stride + sx*3
+					want = src.Pix[i : i+3]
+				}
+				i := r*dst.Stride + c*3
+				if got := dst.Pix[i : i+3]; got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+					t.Fatalf("srcX %d, (%d,%d): %v, want %v", srcX, c, r, got, want)
+				}
+			}
+		}
 	}
 }

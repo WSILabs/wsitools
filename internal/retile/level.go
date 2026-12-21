@@ -33,11 +33,30 @@ func edgeTileDims(w, h, tileSize, col, row int) (int, int) {
 	return tw, th
 }
 
-// encodeJob hands a rendered tile to the encoder pool. level is the engine-
-// relative level index (LevelSpec.Index).
+// encodeJob hands a tile to the encoder pool: img, already rendered, or
+// band, the strips it is cut from, which the encoder worker renders (so the
+// cutting runs on every core, not the one goroutine that feeds the levels,
+// wsitools#143). level is the engine-relative level index (LevelSpec.Index).
 type encodeJob struct {
 	level, col, row int
 	img             *RGBImage
+	band            *tileBand
+}
+
+// image is the job's tile, rendering it from band when it has none yet.
+func (j encodeJob) image() *RGBImage {
+	if j.img != nil {
+		return j.img
+	}
+	return j.band.assemble(j.col, j.row)
+}
+
+// tileBand is what one row of a level's tiles is cut from: the level's spec
+// and its strips above, at and below the row. Strips are never written once
+// fed, so encoder workers can read them while the levels move on.
+type tileBand struct {
+	spec            LevelSpec
+	prev, cur, next *RGBImage
 }
 
 // levelBuilder builds tiles for one pyramid level. The chain is linked via
@@ -134,14 +153,14 @@ func (lb *levelBuilder) flush() {
 	}
 }
 
-// emitRow slices cur into the row's tiles and enqueues encodeJobs.
+// emitRow enqueues the row's tiles, each to be cut from the current strips
+// by an encoder worker.
 func (lb *levelBuilder) emitRow(row int) {
+	band := &tileBand{spec: lb.spec, prev: lb.prev, cur: lb.cur, next: lb.next}
 	for col := 0; col < lb.spec.Cols; col++ {
-		tile := lb.assembleTile(col, row)
 		select {
-		case lb.jobs <- encodeJob{level: lb.spec.Index, col: col, row: row, img: tile}:
+		case lb.jobs <- encodeJob{level: lb.spec.Index, col: col, row: row, band: band}:
 		case <-lb.ctx.Done():
-			releaseRGB(tile)
 			return
 		}
 	}
@@ -150,62 +169,73 @@ func (lb *levelBuilder) emitRow(row int) {
 // assembleTile builds the RGB tile for (col,row) from the rolling buffer with
 // overlap rules.
 func (lb *levelBuilder) assembleTile(col, row int) *RGBImage {
-	lw := lb.spec.Width
-	cw, ch := edgeTileDims(lw, lb.spec.Rows*lb.spec.TileH, lb.spec.TileH, col, row)
-	if lb.cur != nil && lb.cur.H < lb.spec.TileH {
-		ch = lb.cur.H
+	return (&tileBand{spec: lb.spec, prev: lb.prev, cur: lb.cur, next: lb.next}).assemble(col, row)
+}
+
+// assemble builds the RGB tile for (col,row) from the band's strips with
+// overlap rules.
+func (b *tileBand) assemble(col, row int) *RGBImage {
+	lw := b.spec.Width
+	cw, ch := edgeTileDims(lw, b.spec.Rows*b.spec.TileH, b.spec.TileH, col, row)
+	if b.cur != nil && b.cur.H < b.spec.TileH {
+		ch = b.cur.H
 	}
-	leftOv := lb.spec.Overlap
+	leftOv := b.spec.Overlap
 	if col == 0 {
 		leftOv = 0
 	}
-	topOv := lb.spec.Overlap
-	if row == 0 || lb.prev == nil {
+	topOv := b.spec.Overlap
+	if row == 0 || b.prev == nil {
 		topOv = 0
 	}
-	rightOv := lb.spec.Overlap
-	if col*lb.spec.TileW+cw >= lw {
+	rightOv := b.spec.Overlap
+	if col*b.spec.TileW+cw >= lw {
 		rightOv = 0
 	}
-	bottomOv := lb.spec.Overlap
-	if lb.next == nil {
+	bottomOv := b.spec.Overlap
+	if b.next == nil {
 		bottomOv = 0
 	}
 	outW := cw + leftOv + rightOv
 	outH := ch + topOv + bottomOv
 
 	dst := newPooledRGB(outW, outH)
-	srcX0 := col*lb.spec.TileW - leftOv
-	if topOv > 0 && lb.prev != nil {
-		copyRGBBand(dst, 0, lb.prev, lb.prev.H-topOv, srcX0, outW, topOv)
+	srcX0 := col*b.spec.TileW - leftOv
+	if topOv > 0 && b.prev != nil {
+		copyRGBBand(dst, 0, b.prev, b.prev.H-topOv, srcX0, outW, topOv)
 	}
-	if lb.cur != nil {
-		copyRGBBand(dst, topOv, lb.cur, 0, srcX0, outW, ch)
+	if b.cur != nil {
+		copyRGBBand(dst, topOv, b.cur, 0, srcX0, outW, ch)
 	}
-	if bottomOv > 0 && lb.next != nil {
-		copyRGBBand(dst, topOv+ch, lb.next, 0, srcX0, outW, bottomOv)
+	if bottomOv > 0 && b.next != nil {
+		copyRGBBand(dst, topOv+ch, b.next, 0, srcX0, outW, bottomOv)
 	}
 	return dst
 }
 
-// copyRGBBand copies a horizontal band between two RGBImages. Out-of-range
-// source columns are white-filled (defensive against overlap-rule errors).
+// copyRGBBand copies a horizontal band between two RGBImages, a row at a
+// time. Out-of-range source columns are white-filled (defensive against
+// overlap-rule errors).
 func copyRGBBand(dst *RGBImage, dstY int, src *RGBImage, srcY, srcX, w, h int) {
-	srcW := src.W
+	// The columns [lo, hi) of the band lie inside src; the rest is white.
+	lo, hi := 0, w
+	if srcX < 0 {
+		lo = min(-srcX, w)
+	}
+	if srcX+w > src.W {
+		hi = max(src.W-srcX, lo)
+	}
 	for r := 0; r < h; r++ {
-		dstRowStart := (dstY + r) * dst.Stride
-		srcRowStart := (srcY + r) * src.Stride
-		for c := 0; c < w; c++ {
-			sx := srcX + c
-			var rr, gg, bb byte
-			if sx >= 0 && sx < srcW {
-				si := srcRowStart + sx*3
-				rr, gg, bb = src.Pix[si+0], src.Pix[si+1], src.Pix[si+2]
-			} else {
-				rr, gg, bb = 0xFF, 0xFF, 0xFF
-			}
-			di := dstRowStart + c*3
-			dst.Pix[di+0], dst.Pix[di+1], dst.Pix[di+2] = rr, gg, bb
+		d := dst.Pix[(dstY+r)*dst.Stride : (dstY+r)*dst.Stride+w*3]
+		for i := range d[:lo*3] {
+			d[i] = 0xFF
+		}
+		if hi > lo {
+			s := (srcY+r)*src.Stride + (srcX+lo)*3
+			copy(d[lo*3:hi*3], src.Pix[s:s+(hi-lo)*3])
+		}
+		for i := hi * 3; i < len(d); i++ {
+			d[i] = 0xFF
 		}
 	}
 }
