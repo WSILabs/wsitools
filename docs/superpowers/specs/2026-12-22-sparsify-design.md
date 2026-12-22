@@ -104,11 +104,20 @@ The flags reuse existing names wherever there's an existing name.
 
 `--mask` gives the tiles to keep. When it's given, the detector doesn't run.
 
-**Format.** GeoJSON: a FeatureCollection, a single Feature, or a bare geometry.
-This covers plain GeoJSON, QuPath's GeoJSON, and wsi-annotations' canonical
-JSON, which stores GeoJSON geometry in level-0 pixels. wsitools reads it in
-pure Go, with no cgo dependency on `libwsiannotations`. Other formats (Aperio
-XML, NDPA, HALO and so on) are converted with wsi-annotations first.
+**Format.** GeoJSON only: a FeatureCollection, a single Feature, or a bare
+geometry. That covers plain GeoJSON, QuPath's GeoJSON, and wsi-annotations'
+canonical JSON, which stores GeoJSON geometry in level-0 pixels. Other formats
+(Aperio XML, NDPA, HALO and so on) aren't read: whoever needs one converts it
+to GeoJSON with wsi-annotations first.
+
+**Library.** wsitools links `libwsiannotations` (WSILabs/wsi-annotations,
+pinned to a release) to read the GeoJSON and do the geometry: the union, holes,
+repair, and the margin. Clipper2 then does the polygon work, as it does for
+OpenScope, so a mask reviewed in OpenScope keeps exactly the same tiles here.
+wsitools already links C libraries for its codecs; this one is C++, so builds
+need a C++ toolchain. The `nowsiannotations` build tag leaves it out, as
+`nohtj2k` does for HTJ2K. Without it, `--mask` fails with an error saying it
+wasn't built in, and detection works as usual.
 
 **Coordinates.** Level-0 pixels of the source slide, with the origin at the top
 left. That's the canonical model's convention and Aperio's. With `--rect`, the
@@ -124,7 +133,7 @@ tissue.
   dropped as background unless, say, a tumor polygon is drawn across it.
 - Overlapping and nested polygons merge into the outer outline.
 - Duplicates, slivers and self-intersecting polygons are fixed during the
-  union.
+  union, by wsi-annotations' repair.
 - Points and lines are ignored, and the report counts them.
 - Exclusion regions that some formats mark (e.g. Aperio's negative regions) are
   treated as ordinary polygons in the first version, so they keep tiles.
