@@ -21,9 +21,11 @@ wsireader is read through `wsitools region`.
 ## What it writes
 
 `main.go` converts the source with wsitools (a tile copy) to SVS, generic
-TIFF, OME-TIFF and COG-WSI, and patches level 0's tile table in two copies:
-`-shared` points every background slot at one tile's bytes, `-empty` gives
-them offset and byte count 0. Everything else is as wsitools writes it, so
+TIFF, OME-TIFF and COG-WSI, and patches level 0's tile table in three
+copies: `-shared` points every background slot at one tile's bytes, `-empty`
+gives them offset and byte count 0, and `-blank` points them at one blank
+tile appended to the file, built by `internal/blanktile` to match the
+level's own tiles (as sparsify would store it). Everything else is as wsitools writes it, so
 any difference from `-base` comes from the tile table. For DICOM it writes
 `dicom-empty`, a TILED_SPARSE series with the background frames left out
 (`dicomwriter.Options.EmptyTiles`); a DICOM frame can't be shared.
@@ -35,8 +37,9 @@ tiles.
 
 Each reader's read of a case is compared, tile by tile, with the same
 reader's read of the case's base file: the other tiles must match exactly,
-shared slots must show the shared tile, and for empty slots it reports
-what the reader shows (a uniform color, mixed pixels, or an error).
+shared slots must show the shared tile, blank slots must show the blank
+color within 3 levels per channel, and for empty slots it reports what the
+reader shows (a uniform color, mixed pixels, or an error).
 Results go to `results.json` and a Markdown table.
 
 ## Results (2026-12-21)
@@ -52,6 +55,7 @@ as in the base file.
 | background slots | wsireader | OpenSlide | tifffile | Bio-Formats | ASAP | libtiff | Aperio | ImageScope |
 |---|---|---|---|---|---|---|---|---|
 | shared, SVS / TIFF / OME-TIFF / COG-WSI | ok | ok | ok | ok | ok | ok | ok | ok |
+| blank (blanktile), SVS / TIFF / OME-TIFF / COG-WSI | ok | ok | ok | ok | ok | ok | ok | not checked |
 | empty, SVS | error ("corrupt tile") | transparent | black | black | white | error | **hangs** | **crash** |
 | empty, TIFF / COG-WSI | error ("corrupt tile") | transparent | black | black | black | error | **hangs** | **crash** |
 | empty, OME-TIFF | error ("corrupt tile") | transparent | black | black | **crash** | error | **hangs** | **crash** |
@@ -59,6 +63,9 @@ as in the base file.
 
 - **A shared tile works in every reader tested**, in every TIFF-family
   format.
+- **A blanktile tile does too** (2026-12-22): every reader shows the blank
+  color within 1 level per channel, in SVS (Aperio's shared JPEGTables and
+  RGB components) as well as the YCbCr formats.
 - **An empty tile has no agreed look.** The same file shows transparent,
   black or white depending on the reader; Bio-Formats (and so QuPath)
   shows black. libtiff refuses it ("Invalid tile byte count"), so viewers
