@@ -13,6 +13,8 @@ count:
            tile (its top-left part, in a partial edge slot)
   empty    background slots with no data: what the reader shows there
            (a uniform color, mixed pixels, or an error)
+  blank    background slots pointing at one blank tile (internal/blanktile):
+           should show blank_color, within 3 levels per channel
 
 Readers: wsireader (through `wsitools region`), OpenSlide (openslide-python
 with openslide-bin), tifffile (TIFF family), Bio-Formats (bfconvert), ASAP
@@ -202,7 +204,8 @@ def compare(case, m, img, ref):
     sx, sy = m["shared_from"]
     srx, sry, _, _ = tile_rect(m, sx, sy)
     c = min(img.shape[-1], ref.shape[-1], 3)
-    own_bad, shared_bad, empty_seen = 0, 0, {}
+    own_bad, shared_bad, empty_seen, blank_dev = 0, 0, {}, 0
+    blank = np.array(m.get("blank_color", [0, 0, 0]), dtype=int)
     for ty in range(m["grid_y"]):
         for tx in range(m["grid_x"]):
             x, y, w, h = tile_rect(m, tx, ty)
@@ -210,6 +213,11 @@ def compare(case, m, img, ref):
             if (tx, ty) not in bg or case["mode"] == "base":
                 if not np.array_equal(got[..., :c], ref[y:y + h, x:x + w, :c]):
                     own_bad += 1
+            elif case["mode"] == "blank":
+                dev = int(np.abs(got[..., :3].astype(int) - blank).max())
+                blank_dev = max(blank_dev, dev)
+                if dev > 3:
+                    shared_bad += 1
             elif case["mode"] == "shared":
                 want = ref[sry:sry + h, srx:srx + w, :c]
                 if not np.array_equal(got[..., :c], want):
@@ -220,6 +228,8 @@ def compare(case, m, img, ref):
     parts = [f"own {'ok' if own_bad == 0 else f'{own_bad} differ'}"]
     if case["mode"] == "shared":
         parts.append(f"shared {'ok' if shared_bad == 0 else f'{shared_bad} differ'}")
+    if case["mode"] == "blank":
+        parts.append(f"blank {'ok' if shared_bad == 0 else f'{shared_bad} off'} (max deviation {blank_dev})")
     if case["mode"] == "empty":
         parts.append("empty " + "; ".join(f"{k} ×{v}" for k, v in sorted(empty_seen.items())))
     ok = own_bad == 0 and shared_bad == 0

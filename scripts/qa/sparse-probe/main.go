@@ -7,12 +7,15 @@
 //
 // For each TIFF-family target (svs, tiff, ome-tiff, cog-wsi) it converts the
 // slide with wsitools (a tile copy, -bin), keeps that as <target>-base, and
-// patches level 0's tile table in two copies:
+// patches level 0's tile table in three copies:
 //
 //   - <target>-shared: each background slot points at one tile's bytes
 //     (offset and byte count of the first background tile), as a blank
 //     tile stored once would be.
 //   - <target>-empty: each background slot has offset and byte count 0.
+//   - <target>-blank: each background slot points at one blank tile of
+//     BlankColor appended to the file, built by internal/blanktile to match
+//     the level's own tiles (as sparsify would store it).
 //
 // Patching keeps everything else as wsitools writes it, so a difference
 // between base and the copies is the tile table's alone. The writers' own
@@ -36,6 +39,7 @@ import (
 
 	"github.com/wsilabs/wsireader"
 
+	"github.com/wsilabs/wsitools/internal/blanktile"
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
@@ -51,13 +55,14 @@ type manifest struct {
 	GridY      int         `json:"grid_y"`
 	Background [][2]int    `json:"background"`  // tiles patched, [x, y]
 	SharedFrom [2]int      `json:"shared_from"` // tile whose bytes the shared slots point at
+	BlankColor [3]uint8    `json:"blank_color"` // color of the blank cases' tile
 	Cases      []probeCase `json:"cases"`
 }
 
 type probeCase struct {
 	Name   string `json:"name"`
 	Target string `json:"target"`
-	Mode   string `json:"mode"` // base, shared, empty
+	Mode   string `json:"mode"` // base, shared, empty, blank
 	Path   string `json:"path"` // file, or for DICOM the level-0 instance
 	Base   string `json:"base"` // the case's base file
 }
@@ -92,6 +97,7 @@ func main() {
 		TileWidth: l0.TileSize.W, TileHeight: l0.TileSize.H,
 		GridX: l0.Grid.W, GridY: l0.Grid.H,
 		SharedFrom: [2]int{-1, -1},
+		BlankColor: [3]uint8{240, 236, 232}, // a warm off-white, so chroma counts
 	}
 	sl.Close()
 	for y := 0; y < m.GridY; y++ {
@@ -110,7 +116,7 @@ func main() {
 		base := filepath.Join(*out, target+"-base"+ext)
 		run(*bin, "convert", *src, "--to", target, "-o", base)
 		m.Cases = append(m.Cases, probeCase{Name: target + "-base", Target: target, Mode: "base", Path: base, Base: base})
-		for _, mode := range []string{"shared", "empty"} {
+		for _, mode := range []string{"shared", "empty", "blank"} {
 			p := filepath.Join(*out, target+"-"+mode+ext)
 			copyFile(base, p)
 			if err := patchL0(p, m, mode); err != nil {
@@ -161,10 +167,25 @@ func patchL0(path string, m manifest, mode string) error {
 	defer f.Close()
 	sr := m.SharedFrom[1]*m.GridX + m.SharedFrom[0]
 	sharedOff, sharedCount := tb.Offsets[sr], tb.Counts[sr]
+	if mode == "blank" {
+		blank, err := blankTile(path, m.BlankColor)
+		if err != nil {
+			return err
+		}
+		end, err := f.Seek(0, io.SeekEnd)
+		if err != nil {
+			return err
+		}
+		end += end & 1 // word-align the new tile
+		if _, err := f.WriteAt(blank, end); err != nil {
+			return err
+		}
+		sharedOff, sharedCount = uint64(end), uint64(len(blank))
+	}
 	for _, t := range m.Background {
 		r := uint64(t[1]*m.GridX + t[0])
 		off, n := uint64(0), uint64(0)
-		if mode == "shared" {
+		if mode == "shared" || mode == "blank" {
 			off, n = sharedOff, sharedCount
 		}
 		if err := put(f, tb.OffsetsAt+r*uint64(tb.OffsetsSize), tb.OffsetsSize, off); err != nil {
@@ -175,6 +196,38 @@ func patchL0(path string, m manifest, mode string) error {
 		}
 	}
 	return nil
+}
+
+// blankTile builds a tile of color c framed like level 0's stored tiles:
+// a stored tile body, the level's JPEGTables and its photometric.
+func blankTile(path string, c [3]uint8) ([]byte, error) {
+	s, err := wsireader.OpenFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	l := &s.Default().Levels[0]
+	if l.Compression != wsireader.CompressionJPEG {
+		return nil, fmt.Errorf("level 0 is %v, not JPEG", l.Compression)
+	}
+	buf := make([]byte, l.TileBodyMaxSize())
+	n, err := l.TileBodyInto(0, 0, buf)
+	if err != nil {
+		return nil, err
+	}
+	var tables []byte
+	photometric := uint64(2)
+	if tags, ok := l.TIFFTags(); ok {
+		if t, ok := tags.Tag(347); ok {
+			tables = t.Raw
+		}
+		if t, ok := tags.Tag(262); ok {
+			if v, ok := t.Uints(); ok && len(v) > 0 {
+				photometric = uint64(v[0])
+			}
+		}
+	}
+	return blanktile.JPEG(buf[:n], tables, photometric == 2, blanktile.RGB(c))
 }
 
 // put writes v as a little-endian value of size bytes (wsitools writes
