@@ -16,6 +16,7 @@ import (
 	"github.com/wsilabs/wsitools/internal/blanktile"
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
 	"github.com/wsilabs/wsitools/internal/source"
+	"github.com/wsilabs/wsitools/internal/sparsify"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
 )
 
@@ -101,7 +102,7 @@ func TestTIFF(t *testing.T) {
 	if len(src.Default().Levels) != 1 {
 		t.Fatalf("fixture has %d levels; the test writes one", len(src.Default().Levels))
 	}
-	bg, err := commonColor(sl)
+	bg, err := sparsify.BackgroundColor(sl)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +193,7 @@ func TestDICOMEmpty(t *testing.T) {
 	srcPath := fixture(t, "svs/CMU-1-Small-Region.svs")
 	src := open(t, srcPath)
 	sl := &src.Default().Levels[0]
-	bg, err := commonColor(sl)
+	bg, err := sparsify.BackgroundColor(sl)
 	if err != nil {
 		t.Fatal(err)
 	}

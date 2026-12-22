@@ -31,7 +31,11 @@ const (
 // Mask returns a w*h tissue mask (255 = tissue, 0 = not) for packed RGB888
 // pixels rgb, and the ΔE threshold it used. Pure white and pure black pixels
 // (outside the scanned area) are never tissue.
-func Mask(rgb []byte, w, h int) ([]byte, float64) {
+func Mask(rgb []byte, w, h int) ([]byte, float64) { return MaskAt(rgb, w, h, 0) }
+
+// MaskAt is Mask with the ΔE threshold set: a pixel scoring above threshold is
+// tissue. A threshold of 0 or less picks it automatically, as Mask does.
+func MaskAt(rgb []byte, w, h int, threshold float64) ([]byte, float64) {
 	n := w * h
 	if n == 0 || len(rgb) < n*3 {
 		return make([]byte, n), 0
@@ -89,7 +93,10 @@ func Mask(rgb []byte, w, h int) ([]byte, float64) {
 		de[i] = math.Min(de[i], smooth[i])
 	}
 
-	t := triangleThreshold(de, fill)
+	t := threshold
+	if t <= 0 {
+		t = triangleThreshold(de, fill)
+	}
 	m := make([]bool, n)
 	for i := range m {
 		m[i] = de[i] > t
