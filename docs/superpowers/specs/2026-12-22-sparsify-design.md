@@ -189,10 +189,13 @@ density) is the next step if the color rule alone isn't enough.
 ### The background color
 
 The background color is the most common color (in 8-value bins) of the
-coarsest level, ignoring pure black and pure white pixels: those are outside
-the scanned area, as `internal/tissue` already treats them. The survey's
-estimate didn't ignore them and picked black on Leica-2.scn, whose canvas is
-black. `--background` overrides it. The same color is the blank tile's color.
+coarsest level, ignoring pure black pixels: those are outside the scanned
+area. The survey's estimate didn't ignore them and picked black on
+Leica-2.scn, whose canvas is black. Pure white pixels are kept: many scanners
+clip the glass itself to white, and ignoring white made the estimate fall on
+the next most common color. On svs_40x_bigtiff that was the smear's pale
+lavender, not the glass. `--background` overrides the estimate. The same
+color is the blank tile's color.
 
 ## Provenance
 

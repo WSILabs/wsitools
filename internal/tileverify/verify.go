@@ -21,6 +21,8 @@ import (
 
 	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/decoder"
+
+	"github.com/wsilabs/wsitools/internal/sparsify"
 )
 
 // Kind is what an output slot holds.
@@ -134,7 +136,7 @@ func Verify(ctx context.Context, src, out *wsireader.Slide, o Options) (*Report,
 	if o.Background != nil {
 		r.Background = *o.Background
 	} else {
-		bg, err := commonColor(&sp.Levels[len(sp.Levels)-1])
+		bg, err := sparsify.BackgroundColor(&sp.Levels[len(sp.Levels)-1])
 		if err != nil {
 			return nil, err
 		}
@@ -358,40 +360,4 @@ func content(l *wsireader.Level, img *decoder.Image, x, y int, c [3]uint8) float
 		}
 	}
 	return float64(off) / float64(w*h)
-}
-
-// commonColor is level l's most common color (in 8-value bins), as the mean
-// of the pixels in that bin.
-func commonColor(l *wsireader.Level) ([3]uint8, error) {
-	counts := map[int]int{}
-	sums := map[int][3]int{}
-	for y := range l.Grid.H {
-		for x := range l.Grid.W {
-			img, err := l.DecodedTile(x, y, wsireader.WithFormat(decoder.RGB8))
-			if err != nil {
-				continue
-			}
-			w, h := area(l, img, x, y)
-			for yy := range h {
-				row := img.Pix[yy*img.Stride : yy*img.Stride+3*w]
-				for i := 0; i < len(row); i += 3 {
-					k := int(row[i])>>3<<10 | int(row[i+1])>>3<<5 | int(row[i+2])>>3
-					counts[k]++
-					s := sums[k]
-					sums[k] = [3]int{s[0] + int(row[i]), s[1] + int(row[i+1]), s[2] + int(row[i+2])}
-				}
-			}
-		}
-	}
-	best, n := -1, 0
-	for k, c := range counts {
-		if c > n || (c == n && k > best) {
-			best, n = k, c
-		}
-	}
-	if n == 0 {
-		return [3]uint8{}, fmt.Errorf("tileverify: no tile of the source's level %d decodes", l.Index)
-	}
-	s := sums[best]
-	return [3]uint8{uint8(s[0] / n), uint8(s[1] / n), uint8(s[2] / n)}, nil
 }
