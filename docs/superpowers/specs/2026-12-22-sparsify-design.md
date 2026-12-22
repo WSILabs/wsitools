@@ -1,7 +1,8 @@
 # `wsitools sparsify`: Design
 
-**Status:** draft. The decisions below were settled with the maintainer on
-2026-12-21/22. The open questions at the end are not settled yet. This note
+**Status:** settled with the maintainer on 2026-12-21/22, ready to build. The
+confirm test's numbers will be tuned on hard cases (see
+[The confirm test](#the-confirm-test)). This note
 supersedes the specifics in WSILabs/wsitools#144, which was a preliminary
 sketch.
 
@@ -87,9 +88,9 @@ The flags reuse existing names wherever there's an existing name.
 |---|---|---|
 | `--mask FILE` | — | Polygons that say what to keep (see [The mask](#the-mask)). Used instead of the detector. |
 | `--mask-class NAME` | all classes | Use only the features of one class, e.g. a Tissue outline. |
-| `--margin N` | 1 (proposed) | Tiles at level 0 kept around the mask. A µm unit can come later. |
+| `--margin N` | 1 | Tiles at level 0 kept around the mask. A µm unit can come later. |
 | `--threshold ΔE` | auto | Overrides the detector's own threshold (the triangle method, clamped to 3–30 ΔE). |
-| `--check all\|near\|off` | `all` (proposed) | The full-resolution confirm (see [The check](#the-check)). |
+| `--check all\|near\|off` | `all` | The full-resolution confirm (see [The check](#the-check)). |
 | `--background R,G,B` | estimated | The blank tile's color. Only matters for the TIFF family. |
 
 ### Reporting
@@ -150,10 +151,11 @@ in its bounding box, so thousands of polygons are cheap.
 - a mask with no area features at all, since it would drop every tile;
 - a mask that keeps nothing inside `--rect`.
 
-**Warned:** a fragmented mask, made of many disconnected pieces each smaller
-than a tile, as a file of cell detections with no outline would be. The union
-then covers only the cells, and tissue between them could be dropped. The
-warning suggests `--mask-class` or a larger `--margin`.
+**Warned:** a fragmented mask, as a file of cell detections with no outline
+would be. The union then covers only the cells, and tissue between them could
+be dropped. The rule: the merged mask has more than 50 disconnected pieces and
+most of them are smaller than one level-0 tile. The warning suggests
+`--mask-class` or a larger `--margin`.
 
 ## The check
 
@@ -176,12 +178,37 @@ with its level, column, row and level-0 rectangle, and why it was kept. Front
 ends can show them on the slide. Many rescues mean the detector or the mask
 struggled on that slide.
 
+### The confirm test
+
+A candidate is background if at least 99% of its pixels are within ±20 per
+channel of the background color: the savings survey's rule. It starts there and
+gets tightened if the hard cases lose tissue: fat, pale IHC, frozen sections,
+cytology and pen marks. A "no texture" condition (local variance or edge
+density) is the next step if the color rule alone isn't enough.
+
+### The background color
+
+The background color is the most common color (in 8-value bins) of the
+coarsest level, ignoring pure black and pure white pixels: those are outside
+the scanned area, as `internal/tissue` already treats them. The survey's
+estimate didn't ignore them and picked black on Leica-2.scn, whose canvas is
+black. `--background` overrides it. The same color is the blank tile's color.
+
 ## Provenance
 
 The output always records that it was sparsified, and with what: detector
 settings or "mask supplied", margin, check mode, crop rectangle, and wsitools
-version. This goes in the output's metadata and shows in `info --json`. There's
-no flag to turn it off.
+version. Each format records it in its own metadata, so other software shows
+it too:
+
+- SVS: a line in the ImageDescription.
+- Generic TIFF and COG-WSI: XMP or a wsitools private tag (65080–65087).
+- OME-TIFF: an annotation in the OME-XML.
+- DICOM: `DerivationDescription`, plus an entry in
+  `ContributingEquipmentSequence`.
+- IFE: its metadata.
+
+`info --json` shows it for every format. There's no flag to turn it off.
 
 ## Verification
 
@@ -201,19 +228,3 @@ integration tests run it on every target.
   `--factor`, `--crop-to-tissue`, raster (PNG) masks, a standalone
   `wsitools tissue` command (the dry run's JSON carries the mask), and DZI/SZI
   targets (they have no offset table to point at a shared tile).
-
-## Open questions
-
-1. **The confirm test.** The proposal is the survey's rule: ≥99% of pixels
-   within ±20 per channel of the background color. The alternative adds a
-   "no texture" condition (local variance or edge density). Start with the
-   survey's rule, run it on the hard cases (fat, pale IHC, frozen sections,
-   cytology, pen marks), and tighten it if anything gets dropped.
-2. **Defaults** for `--check` (`all` proposed) and `--margin` (1 tile
-   proposed).
-3. **The fragmentation warning's exact rule.**
-4. **The background color estimate.** The survey's estimate fails on
-   Leica-2.scn, whose canvas is black. The detector already ignores pure black
-   and white, and the estimate should too.
-5. **Where provenance goes** in each format (ImageDescription, XMP, a DICOM
-   attribute, IFE metadata).
