@@ -1,0 +1,201 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/wsilabs/wsitools/internal/sparsify"
+)
+
+// sparsifyReportSchema is the version of the sparsify --json document.
+const sparsifyReportSchema = 1
+
+// sparsifyReport is what sparsify reports: with --dry-run, what it would
+// write. docs/machine-interface.md describes it.
+type sparsifyReport struct {
+	Schema         int    `json:"schema"`
+	DryRun         bool   `json:"dry_run"`
+	Input          string `json:"input"`
+	Output         string `json:"output"`
+	Target         string `json:"target"`
+	Storage        string `json:"storage"` // "shared" or "empty"
+	WouldOverwrite bool   `json:"would_overwrite"`
+
+	Background [3]uint8           `json:"background"`
+	Mask       sparsifyReportMask `json:"mask"`
+	Margin     int                `json:"margin"`
+	Check      string             `json:"check"`
+	MinObject  float64            `json:"min_object_um2"`
+	MinObjPx   int                `json:"min_object_px"`
+
+	Levels  []sparsifyReportLevel `json:"levels"`
+	Checked int                   `json:"checked"`
+	Rescued []sparsifyReportTile  `json:"rescued"`
+	Filled  int                   `json:"filled"`
+	Bytes   *sparsifyReportBytes  `json:"bytes"`
+	// Map is level 0, one string per row of tiles, one character per tile:
+	// "m" kept by the mask, "r" rescued by the check, "f" kept by the hole
+	// fill, "." dropped.
+	Map []string `json:"map"`
+}
+
+type sparsifyReportMask struct {
+	Source            string   `json:"source"` // "detector"
+	Threshold         float64  `json:"threshold,omitempty"`
+	DetectorSize      planSize `json:"detector_size"`
+	Fallback          bool     `json:"fallback"`
+	FallbackThreshold float64  `json:"fallback_threshold,omitempty"`
+}
+
+type sparsifyReportLevel struct {
+	Index    int      `json:"index"`
+	Size     planSize `json:"size"`
+	TileSize planSize `json:"tile_size"`
+	Grid     planSize `json:"grid"`
+	Kept     int      `json:"kept"`
+	Dropped  int      `json:"dropped"`
+}
+
+type sparsifyReportTile struct {
+	X       int      `json:"x"`
+	Y       int      `json:"y"`
+	Rect    planRect `json:"rect"`
+	Reason  string   `json:"reason"` // "stained" or "object"
+	Largest int      `json:"largest_px"`
+	Stained float64  `json:"stained"`
+}
+
+type sparsifyReportBytes struct {
+	Stored int64 `json:"stored"`
+	Saved  int64 `json:"saved"`
+}
+
+// newSparsifyReport builds the report of run r.
+func newSparsifyReport(r *sparsifyRun, dryRun bool) sparsifyReport {
+	p := r.plan
+	rep := sparsifyReport{
+		Schema: sparsifyReportSchema, DryRun: dryRun,
+		Input: r.args.Input, Output: r.args.Output, Target: r.target, Storage: r.storage,
+		WouldOverwrite: r.overwrite,
+		Background:     p.Background,
+		Margin:         p.Margin, Check: p.Check.String(),
+		MinObject: p.MinObject, MinObjPx: p.MinObjectPx,
+		Checked: p.Checked,
+		Rescued: []sparsifyReportTile{},
+	}
+	if p.Detected {
+		rep.Mask = sparsifyReportMask{
+			Source: "detector", Threshold: p.Threshold,
+			DetectorSize: planSize{p.DetectorW, p.DetectorH},
+			Fallback:     p.Fallback,
+		}
+		if p.Fallback {
+			rep.Mask.FallbackThreshold = p.FallbackThreshold
+		}
+	}
+	for i, lp := range p.Levels {
+		l := &r.plane.Levels[i]
+		rep.Levels = append(rep.Levels, sparsifyReportLevel{
+			Index: i, Size: planSize{l.Size.W, l.Size.H},
+			TileSize: planSize{l.TileSize.W, l.TileSize.H},
+			Grid:     planSize{l.Grid.W, l.Grid.H},
+			Kept:     lp.Kept(), Dropped: lp.DroppedN(),
+		})
+	}
+	for _, t := range p.Rescued {
+		reason := "object"
+		if t.Stained > sparsify.MaxStained {
+			reason = "stained"
+		}
+		rep.Rescued = append(rep.Rescued, sparsifyReportTile{
+			X: t.X, Y: t.Y,
+			Rect:   planRect{t.Rect.Origin.X, t.Rect.Origin.Y, t.Rect.Size.W, t.Rect.Size.H},
+			Reason: reason, Largest: t.Largest, Stained: t.Stained,
+		})
+	}
+	if p.Filled != nil {
+		rep.Filled = p.Filled.Count()
+	}
+	if b := p.Bytes(r.plane, r.storage == "shared"); b.Known {
+		rep.Bytes = &sparsifyReportBytes{Stored: b.Stored, Saved: b.Saved}
+	}
+	rep.Map = sparsifyMap(p)
+	return rep
+}
+
+// sparsifyMap draws level 0's decisions, one string per row of tiles.
+func sparsifyMap(p *sparsify.Plan) []string {
+	d := p.Levels[0].Dropped
+	cells := make([]byte, len(d.Bits))
+	for i, dropped := range d.Bits {
+		if dropped {
+			cells[i] = '.'
+		} else {
+			cells[i] = 'm'
+		}
+	}
+	for _, t := range p.Rescued {
+		cells[t.Y*d.W+t.X] = 'r'
+	}
+	if p.Filled != nil {
+		for i, f := range p.Filled.Bits {
+			if f {
+				cells[i] = 'f'
+			}
+		}
+	}
+	rows := make([]string, d.H)
+	for y := range d.H {
+		rows[y] = string(cells[y*d.W : (y+1)*d.W])
+	}
+	return rows
+}
+
+// reportSparsify prints r's report: JSON with asJSON, else a summary.
+func reportSparsify(w io.Writer, r *sparsifyRun, asJSON bool) error {
+	defer r.slide.Close()
+	rep := newSparsifyReport(r, true)
+	if asJSON {
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(rep)
+	}
+	writeSparsifySummary(w, rep)
+	return nil
+}
+
+// writeSparsifySummary prints rep for a person.
+func writeSparsifySummary(w io.Writer, rep sparsifyReport) {
+	if rep.DryRun {
+		fmt.Fprintln(w, "dry run: nothing written")
+	}
+	fmt.Fprintf(w, "input:      %s\n", rep.Input)
+	fmt.Fprintf(w, "output:     %s (%s, background tiles %s)", rep.Output, rep.Target, rep.Storage)
+	if rep.WouldOverwrite {
+		fmt.Fprint(w, ", would be overwritten")
+	}
+	fmt.Fprintln(w)
+	m := rep.Mask
+	fmt.Fprintf(w, "mask:       %s, threshold %.1f on %dx%d", m.Source, m.Threshold, m.DetectorSize.W, m.DetectorSize.H)
+	if m.Fallback {
+		fmt.Fprintf(w, "; the check rescued many tiles, so the mask at %.1f is kept as well", m.FallbackThreshold)
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "background: %d,%d,%d\n", rep.Background[0], rep.Background[1], rep.Background[2])
+	fmt.Fprintf(w, "check:      %s, %d tiles decoded, %d rescued (objects of %g µm² = %d px, or >%g%% stained); %d kept by the hole fill\n",
+		rep.Check, rep.Checked, len(rep.Rescued), rep.MinObject, rep.MinObjPx, 100*sparsify.MaxStained, rep.Filled)
+	var lv []string
+	for _, l := range rep.Levels {
+		lv = append(lv, fmt.Sprintf("  level %d: %dx%d, dropped %d of %d tiles (%.1f%%)",
+			l.Index, l.Size.W, l.Size.H, l.Dropped, l.Kept+l.Dropped, 100*float64(l.Dropped)/float64(max(1, l.Kept+l.Dropped))))
+	}
+	fmt.Fprintf(w, "levels:\n%s\n", strings.Join(lv, "\n"))
+	if b := rep.Bytes; b != nil && b.Stored > 0 {
+		fmt.Fprintf(w, "saved:      about %.1f%% of the tile bytes (%.1f of %.1f MB)\n",
+			100*float64(b.Saved)/float64(b.Stored), float64(b.Saved)/1e6, float64(b.Stored)/1e6)
+	} else {
+		fmt.Fprintln(w, "saved:      unknown (the reader can't say where this slide's tiles are stored)")
+	}
+}

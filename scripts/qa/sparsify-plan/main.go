@@ -9,7 +9,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"image"
@@ -87,35 +86,14 @@ func run(p string, o sparsify.Options, noDetector bool, out string, sheetN int) 
 		return fmt.Sprintf("| %s | error: %v | | | | | | | | %.0f |", n, err, secs)
 	}
 	var dropped, total int
-	var saved, stored int64
-	known := true
-	for i, lp := range plan.Levels {
-		l := &pl.Levels[i]
+	for _, lp := range plan.Levels {
 		dropped += lp.DroppedN()
 		total += len(lp.Dropped.Bits)
-		var lvSaved, one int64
-		for y := range l.Grid.H {
-			for x := range l.Grid.W {
-				loc, err := l.TileLocation(x, y)
-				if err != nil {
-					if !isSparse(err) {
-						known = false
-					}
-					continue
-				}
-				stored += loc.Length
-				if lp.Dropped.At(x, y) {
-					lvSaved += loc.Length
-					one = loc.Length
-				}
-			}
-		}
-		saved += max(0, lvSaved-one) // the shared tile stays
 	}
 	l0 := plan.Levels[0]
 	bytes := "?"
-	if known && stored > 0 {
-		bytes = fmt.Sprintf("%.1f%% (%.0f of %.0f MB)", 100*float64(saved)/float64(stored), float64(saved)/1e6, float64(stored)/1e6)
+	if b := plan.Bytes(pl, true); b.Known && b.Stored > 0 {
+		bytes = fmt.Sprintf("%.1f%% (%.0f of %.0f MB)", 100*float64(b.Saved)/float64(b.Stored), float64(b.Saved)/1e6, float64(b.Stored)/1e6)
 	}
 	thr := "mask"
 	if plan.Detected {
@@ -143,8 +121,6 @@ func run(p string, o sparsify.Options, noDetector bool, out string, sheetN int) 
 		100*float64(l0.DroppedN())/float64(len(l0.Dropped.Bits)), l0.DroppedN(),
 		100*float64(dropped)/float64(total), bytes, plan.Checked, len(plan.Rescued), filled, secs)
 }
-
-func isSparse(err error) bool { return errors.Is(err, wsireader.ErrSparseTile) }
 
 // review writes a thumbnail with dropped level-0 tiles tinted blue, rescued
 // tiles outlined in red and filled holes outlined in green.
