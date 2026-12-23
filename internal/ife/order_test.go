@@ -107,3 +107,53 @@ func TestWriterDuplicateTile(t *testing.T) {
 		t.Error("tile outside the grid: no error")
 	}
 }
+
+// TestWriterSkipTile: a skipped tile is absent, as one never written is, and
+// in-order tiles after it are written at once rather than held or spooled.
+func TestWriterSkipTile(t *testing.T) {
+	skip := map[tileKey]bool{{0, 1, 0}: true, {1, 1, 0}: true}
+	want := writeOrdered(t, allTiles(), skip)
+
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out.iris")
+	w, err := Create(out, Options{Encoding: encJPEG, XExtent: 768, YExtent: 512})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.AddLevel(3, 2)
+	w.AddLevel(2, 1)
+	w.AddLevel(1, 1)
+	for _, k := range allTiles() {
+		if skip[k] {
+			if err := w.SkipTile(k.level, k.col, k.row); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			blob := bytes.Repeat([]byte{byte(k.level*16 + k.row*4 + k.col)}, 10+k.level*7+k.col*3+k.row)
+			if err := w.WriteTile(k.level, k.col, k.row, blob); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if w.memHeld != 0 {
+			t.Fatalf("after tile %v: %d tiles held", k, w.memHeld)
+		}
+		for i := range w.levels {
+			if w.levels[i].spool != nil {
+				t.Fatalf("after tile %v: level %d spooled", k, i)
+			}
+		}
+	}
+	if err := w.SkipTile(0, 1, 0); err == nil {
+		t.Error("skipping a slot twice: no error")
+	}
+	if err := w.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Error("skipping tiles wrote a different file than leaving them out")
+	}
+}

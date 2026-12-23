@@ -9,7 +9,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 - **`sparsify`** (wsitools#144): shrink a slide by keeping only the tiles
   that hold tissue. Tissue tiles are copied as stored, byte for byte. Each
   level's background tiles point at one shared blank tile of the
-  background color. The output is SVS, generic TIFF, OME-TIFF or COG-WSI.
+  background color. The output is SVS, generic TIFF, OME-TIFF or COG-WSI,
+  or DICOM or IFE, which leave background tiles out (DICOM `TILED_SPARSE`).
   - A tissue detector picks the tiles to keep from a thumbnail. Every other
     level-0 tile is then checked at full resolution (`--check all`) and kept
     if it holds a stained object of at least `--min-object` µm² (default 40)
@@ -21,9 +22,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
     `Sparsified` (`metadata.sparsified` in JSON).
   - `--dry-run` reports what would be dropped. `--json` prints the report
     for a dry run or a real one (docs/machine-interface.md).
-  - Not yet supported: DICOM and IFE output, `--mask`, `--rect`, and blank
+  - Not yet supported: `--mask`, `--rect`, and, for the TIFF family, blank
     tiles for JPEG 2000 and other codecs (wsitools#168). Multi-region,
     Z-stack and fluorescence slides are refused.
+- The DICOM writer can record how an image was derived (Derivation
+  Description and a Contributing Equipment item), and the IFE writer can
+  skip a tile without holding back the tiles after it.
+
+### Fixed
+
+- `validate` no longer reports a sparse slide as undecodable when its first
+  level-0 tile is empty: it decodes the first tile that holds data.
 
 ## [0.44.0] - 2026-12-21
 

@@ -35,6 +35,7 @@ type heldTile struct {
 	inMem bool
 	off   uint64
 	size  uint32
+	empty bool // SkipTile: no tile, nothing to write
 }
 
 // levelOrder is a level's layout state.
@@ -73,6 +74,21 @@ func (w *Writer) placeTile(apiLevel, col, row int, blob []byte) error {
 	}
 	g.held[idx] = heldTile{off: g.spoolOff, size: uint32(len(blob))}
 	g.spoolOff += uint64(len(blob))
+	return nil
+}
+
+// skipTile records that tile (col, row) of apiLevel has no data: its turn in
+// tile order passes without writing, and it stays absent (sparse).
+func (w *Writer) skipTile(apiLevel, col, row int) error {
+	g := &w.levels[apiLevel]
+	idx := int(w.order.Index(uint32(col), uint32(row), g.xTiles, g.yTiles))
+	if _, dup := g.held[idx]; dup || apiLevel < w.frontier || (apiLevel == w.frontier && idx < g.next) {
+		return fmt.Errorf("ife: tile %d,%d,%d written twice", apiLevel, col, row)
+	}
+	g.held[idx] = heldTile{empty: true}
+	if apiLevel == w.frontier {
+		return w.advance()
+	}
 	return nil
 }
 
@@ -126,6 +142,10 @@ func (w *Writer) flushAll() error {
 
 // emitHeld appends a waiting tile to the file and records its offset.
 func (w *Writer) emitHeld(g *levelGrid, idx int, h heldTile) error {
+	if h.empty {
+		delete(g.held, idx)
+		return nil
+	}
 	blob := h.mem
 	if h.inMem {
 		w.memHeld--

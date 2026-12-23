@@ -123,6 +123,21 @@ func (w *Writer) WriteTile(apiLevel, col, row int, blob []byte) error {
 	return w.placeTile(apiLevel, col, row, blob)
 }
 
+// SkipTile records that tile (col, row) of apiLevel has no data: it stays
+// absent from the file (a sparse tile, which readers report empty), and the
+// tiles after it in tile order needn't wait for it. Each slot is written or
+// skipped once at most; a slot neither written nor skipped is absent too.
+func (w *Writer) SkipTile(apiLevel, col, row int) error {
+	if apiLevel < 0 || apiLevel >= len(w.levels) {
+		return fmt.Errorf("ife: SkipTile level %d out of range", apiLevel)
+	}
+	g := &w.levels[apiLevel]
+	if col < 0 || row < 0 || col >= int(g.xTiles) || row >= int(g.yTiles) {
+		return fmt.Errorf("ife: tile %d,%d,%d outside the %dx%d grid", apiLevel, col, row, g.xTiles, g.yTiles)
+	}
+	return w.skipTile(apiLevel, col, row)
+}
+
 // SetICCProfile records the ICC blob to emit (nil/empty => no ICC_PROFILE block).
 func (w *Writer) SetICCProfile(icc []byte) { w.icc = icc }
 

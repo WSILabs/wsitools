@@ -155,7 +155,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 			Magnification:   md.Magnification,
 			ICCProfileBytes: len(md.ICCProfile),
 			Properties:      md.Properties,
-			Sparsified:      sparsifiedBy(src.SourceImageDescription()),
+			Sparsified:      sparsifiedOf(src, path),
 		},
 	}
 	if !md.AcquisitionDateTime.IsZero() {

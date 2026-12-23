@@ -45,7 +45,9 @@ var sparsifyCmd = &cobra.Command{
 	Long: `sparsify shrinks a slide by keeping only the tiles that hold tissue.
 Tissue tiles are copied as stored, byte for byte. In the TIFF family (SVS,
 generic TIFF, OME-TIFF, COG-WSI), every background tile of a level points at
-one shared blank tile.
+one shared blank tile. In DICOM and IFE, background tiles are left out: DICOM
+writes TILED_SPARSE instances, and IFE stores them absent, which readers
+show as background.
 
 A tissue detector picks the tiles to keep from a thumbnail of the whole
 slide. With --check all (the default), every other level-0 tile is decoded
@@ -54,7 +56,8 @@ more than 1% stained pixels. A lower level's tile is dropped only if every
 level-0 tile under it was.
 
 The output records how it was made (in the SVS ImageDescription, the OME-XML,
-or the TIFF and COG-WSI provenance string); info shows it.
+the TIFF and COG-WSI provenance string, the DICOM Derivation Description, or
+an IFE attribute); info shows it. A DICOM output is a directory.
 
 --dry-run reports what would be dropped and writes nothing. --json prints the
 report as JSON, for a dry run or a real one.`,
@@ -87,7 +90,7 @@ func runSparsify(ctx context.Context, w io.Writer, o sparsifyArgs, dryRun, asJSO
 	rep := newSparsifyReport(r, dryRun)
 	if !dryRun {
 		if st, err := os.Stat(o.Output); err == nil {
-			rep.OutputBytes = st.Size()
+			rep.OutputBytes = slideSize(o.Output, r.target, st) // a DICOM output's files
 		}
 		rep.Provenance = sparsifyProvenance(r.plan)
 		slog.Info("sparsify complete", "output", o.Output, "size", formatBytes(rep.OutputBytes),
@@ -100,7 +103,7 @@ func init() {
 	f := sparsifyCmd.Flags()
 	f.StringVarP(&sparsifyOutput, "output", "o", "", "output path (required; never the input)")
 	f.BoolVarP(&sparsifyForce, "force", "f", false, "overwrite an existing output")
-	f.StringVar(&sparsifyTo, "to", "", "output format: svs, tiff, ome-tiff or cog-wsi (default: the input's)")
+	f.StringVar(&sparsifyTo, "to", "", "output format: "+sparsifyTargetList+" (default: the input's)")
 	f.IntVar(&sparsifyMargin, "margin", 0, "level-0 tiles kept around the tissue mask")
 	f.Float64Var(&sparsifyThreshold, "threshold", 0, "the detector's ΔE threshold (default: automatic, at least 8)")
 	f.StringVar(&sparsifyCheck, "check", "all", "full-resolution check of the tiles to drop: all, near or off")
@@ -132,7 +135,11 @@ type sparsifyArgs struct {
 // at it) or "empty" (left out).
 var sparsifyTargets = map[string]string{
 	"svs": "shared", "tiff": "shared", "ome-tiff": "shared", "cog-wsi": "shared",
+	"dicom": "empty", "ife": "empty",
 }
+
+// sparsifyTargetList names sparsifyTargets for messages.
+const sparsifyTargetList = "svs, tiff, ome-tiff, cog-wsi, dicom or ife"
 
 // sparsifyRun is a resolved, checked sparsify run and its plan.
 type sparsifyRun struct {
@@ -216,24 +223,23 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 		t, ok := downsampleTargetForFormat(string(s.Format()))
 		switch {
 		case !ok:
-			return nil, unsupportedOp(fmt.Errorf("sparsify keeps the input's format, which it can't write for %s; pass --to svs, tiff, ome-tiff or cog-wsi", s.Format()))
+			return nil, unsupportedOp(fmt.Errorf("sparsify keeps the input's format, which it can't write for %s; pass --to %s", s.Format(), sparsifyTargetList))
 		case sparsifyTargets[t] == "":
-			return nil, unsupportedOp(fmt.Errorf("sparsify doesn't write %s yet; pass --to svs, tiff, ome-tiff or cog-wsi", t))
+			return nil, unsupportedOp(fmt.Errorf("sparsify doesn't write %s yet; pass --to %s", t, sparsifyTargetList))
 		}
 		r.target = t
 	}
 	r.storage = sparsifyTargets[r.target]
 	if r.storage == "" {
-		return nil, unsupportedOp(fmt.Errorf("sparsify doesn't write %s yet; use svs, tiff, ome-tiff or cog-wsi", r.target))
+		return nil, unsupportedOp(fmt.Errorf("sparsify doesn't write %s yet; use %s", r.target, sparsifyTargetList))
 	}
-	for i := range r.plane.Levels {
-		comp := source.CompressionOf(r.plane.Levels[i].Compression)
-		if !nativelyTiled(string(s.Format())) || !targetAcceptsCodec(r.target, comp) {
-			return nil, unsupportedOp(fmt.Errorf("sparsify: %s's %s tiles can't be copied into %s as stored; sparsify never re-encodes tissue", s.Format(), comp, r.target))
-		}
-	}
-	if err := checkBlankable(r.plane); err != nil {
+	if err := checkSparsifyCopy(string(s.Format()), r.target, r.plane); err != nil {
 		return nil, err
+	}
+	if r.storage == "shared" {
+		if err := checkBlankable(r.plane); err != nil {
+			return nil, err
+		}
 	}
 
 	opts := sparsify.Options{
@@ -259,6 +265,44 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 		return nil, fmt.Errorf("sparsify %s: %w", o.Input, err)
 	}
 	return r, nil
+}
+
+// checkSparsifyCopy refuses a plane whose tiles target can't hold as
+// stored: sparsify never re-encodes tissue.
+func checkSparsifyCopy(format, target string, p *wsireader.Plane) error {
+	refuse := func(why string) error {
+		return unsupportedOp(fmt.Errorf("sparsify: %s's %s; sparsify never re-encodes tissue", format, why))
+	}
+	if !nativelyTiled(format) {
+		return refuse(fmt.Sprintf("tiles can't be copied into %s as stored", target))
+	}
+	l0 := source.CompressionOf(p.Levels[0].Compression)
+	for i := range p.Levels {
+		l := &p.Levels[i]
+		comp := source.CompressionOf(l.Compression)
+		switch target {
+		case "dicom":
+			switch comp {
+			case source.CompressionJPEG, source.CompressionJPEG2000, source.CompressionHTJ2K, source.CompressionJPEGXL:
+			default:
+				return refuse(fmt.Sprintf("%s tiles can't be copied into DICOM as stored", comp))
+			}
+		case "ife":
+			switch {
+			case comp != source.CompressionJPEG && comp != source.CompressionAVIF:
+				return refuse(fmt.Sprintf("%s tiles can't be copied into IFE as stored (JPEG or AVIF only)", comp))
+			case comp != l0:
+				return refuse(fmt.Sprintf("level %d's %s tiles differ from level 0's %s, and IFE holds one codec", i, comp, l0))
+			case l.TileSize.W != 256 || l.TileSize.H != 256:
+				return refuse(fmt.Sprintf("%dx%d tiles (level %d) can't be copied into IFE's 256-pixel tiles", l.TileSize.W, l.TileSize.H, i))
+			}
+		default:
+			if !targetAcceptsCodec(target, comp) {
+				return refuse(fmt.Sprintf("%s tiles can't be copied into %s as stored", comp, target))
+			}
+		}
+	}
+	return nil
 }
 
 // multiRegionSCN reports whether s is a Leica SCN of several scanned
