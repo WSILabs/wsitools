@@ -21,6 +21,9 @@ shared blank tile, or left empty where the format allows it.
 | Blank tile matched to a level's own tiles (JPEG tables, Aperio RGB framing, restart intervals) | `internal/blanktile` | #161 |
 | Tile-copy verifier: every output tile checked against its source | `internal/tileverify`, `scripts/qa/tile-verify` | #162 |
 | Tissue detector (port of OpenScope's) | `internal/tissue` | (BIF, #13) |
+| Tile decisions, tuned on the fixture pool | `internal/sparsify`, `scripts/qa/sparsify-plan` | #165, #166 |
+| The command's plan, `--dry-run` and `--json` | `cmd/wsitools/sparsify*.go` | #167 |
+| Writing the TIFF family, provenance, `info` | `cmd/wsitools/sparsify_write.go` | this PR |
 
 The survey put the savings at about 14% of stored bytes overall, with a median
 of about 18% per slide and a range of 0–77%. Background tiles are 50–80% of a
@@ -281,6 +284,16 @@ integration tests run it on every target.
 
 ## Scope of the first version
 
+- Blank tiles for JPEG levels and uncompressed, LZW and Deflate levels only.
+  A level in another codec (JPEG 2000, WebP, AVIF, JPEG XL, HTJ2K) is refused
+  until `internal/blanktile` can match it (WSILabs/wsitools#168). Reusing a
+  dropped source tile as the shared tile was considered and rejected: it's
+  background, but not uniform.
+- Provenance: SVS adds the property `WSITools Sparsify`, OME-TIFF a
+  `CommentAnnotation` (namespace `wsitools/sparsify`), and generic TIFF and
+  COG-WSI append to the provenance string in the ImageDescription. The eight
+  private tags 65080–65087 were all in use. Every format records the same
+  string, `wsitools/<version> sparsify ...`.
 - RGB brightfield, 8-bit, a single plane and a single region. Fluorescence,
   Z-stacks and multi-region slides are refused with the usual unsupported-input
   error. The mask is 2D in level-0 x/y, so Z-stacks can later apply one mask to

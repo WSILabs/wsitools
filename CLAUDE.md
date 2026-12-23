@@ -3,7 +3,7 @@
 Go-based utilities for whole-slide imaging (WSI) files used in digital
 pathology. CLI bundles read-side inspection (`info`, `dump-ifds`, `extract`,
 `hash`, `region`, `validate`), write-side conversion (`convert --to {cog-wsi, dzi,
-szi, svs, tiff, ome-tiff, dicom, bif}`, `downsample`, `crop`), associated-image
+szi, svs, tiff, ome-tiff, dicom, bif}`, `downsample`, `crop`, `sparsify`), associated-image
 editing (`label|macro|thumbnail|overview remove|replace`), and diagnostics
 (`doctor`, `version`).
 

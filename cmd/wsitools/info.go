@@ -87,6 +87,9 @@ type infoMetadata struct {
 	Magnification   float64           `json:"magnification"`
 	ICCProfileBytes int               `json:"icc_profile_bytes,omitempty"`
 	Properties      map[string]string `json:"properties,omitempty"`
+	// Sparsified is the provenance `wsitools sparsify` recorded, when the
+	// slide is its output.
+	Sparsified string `json:"sparsified,omitempty"`
 }
 
 type infoResult struct {
@@ -152,6 +155,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 			Magnification:   md.Magnification,
 			ICCProfileBytes: len(md.ICCProfile),
 			Properties:      md.Properties,
+			Sparsified:      sparsifiedBy(src.SourceImageDescription()),
 		},
 	}
 	if !md.AcquisitionDateTime.IsZero() {
@@ -212,6 +216,9 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 	}
 	if r.Metadata.DateTime != "" {
 		fmt.Fprintf(w, "DateTime: %s\n", r.Metadata.DateTime)
+	}
+	if r.Metadata.Sparsified != "" {
+		fmt.Fprintf(w, "Sparsified: %s\n", r.Metadata.Sparsified)
 	}
 	// MPP/Magnification == 0 means "unknown/unset" per source.Metadata; omit
 	// from human text. JSON always serializes the raw value for scripting.

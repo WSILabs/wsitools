@@ -102,6 +102,45 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 			return outputExists(cvOutput)
 		}
 	}
+	if err := tiffTileCopy(src, input, tiffCopyParams{
+		Output: cvOutput, Target: target, BigTIFF: cvBigTIFFFlag, TileOrder: cvTileOrder,
+		NoAssociated: cvNoAssociated, AllowNonconformant: cvAllowNonconformant,
+	}); err != nil {
+		return err
+	}
+	stat, _ := os.Stat(cvOutput)
+	if stat != nil {
+		slog.Info("convert complete",
+			"output", cvOutput,
+			"size", formatBytes(stat.Size()),
+			"elapsed", time.Since(start).Round(time.Millisecond),
+		)
+		infof("wrote %s (%s, %s)\n", cvOutput, formatBytes(stat.Size()), time.Since(start).Round(time.Millisecond))
+	}
+	return nil
+}
+
+// tiffCopyParams are a TIFF-family tile copy's settings.
+type tiffCopyParams struct {
+	Output, Target     string
+	BigTIFF            string // auto|on|off
+	TileOrder          string
+	NoAssociated       bool
+	AllowNonconformant bool
+	// Drops, when set, replaces the tiles it names with its shared blank
+	// tiles (sparsify).
+	Drops *tileDrops
+	// Provenance, when set, is recorded in the output's description
+	// (sparsify): an Aperio property, a CommentAnnotation in the OME-XML, or
+	// appended to the provenance string.
+	Provenance string
+}
+
+// tiffTileCopy copies src's tiles verbatim into an SVS, generic TIFF or
+// OME-TIFF at p.Output (convert's tile copy; sparsify's write). The caller
+// has checked the output path.
+func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
+	target := p.Target
 
 	// Validate every level's compression is tile-copyable into the target
 	// container, honoring the capability table for non-standard codecs
@@ -109,7 +148,7 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 	// instead of a blanket "no standard TIFF Compression tag" rejection). (#33)
 	var copyWarn string
 	for _, lvl := range src.Levels() {
-		warn, err := checkTileCopyCodec(target, lvl.Compression(), cvAllowNonconformant)
+		warn, err := checkTileCopyCodec(target, lvl.Compression(), p.AllowNonconformant)
 		if err != nil {
 			return fmt.Errorf("level %d: %w", lvl.Index(), err)
 		}
@@ -124,9 +163,9 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 	// the same SVS-shape override logic that runConvertTIFFReencode uses.
 	container := resolveContainer(src.Format(), "", target)
 
-	bigtiffMode := resolveBigTIFFMode(cvBigTIFFFlag, src)
+	bigtiffMode := resolveBigTIFFMode(p.BigTIFF, src)
 
-	order, err := tileorder.ByName(cvTileOrder)
+	order, err := tileorder.ByName(p.TileOrder)
 	if err != nil {
 		return fmt.Errorf("--tile-order: %w", err)
 	}
@@ -188,9 +227,19 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 		}
 	case "ome-tiff":
 		// The source's own OME-XML only while it still describes the output.
-		srcImageDesc, omeSynthetic = omeL0Description(src, cvNoAssociated)
+		srcImageDesc, omeSynthetic = omeL0Description(src, p.NoAssociated)
 	default:
 		opts.ImageDescription = buildProvenanceDesc(src, "tile-copy", md)
+	}
+	if p.Provenance != "" {
+		switch container {
+		case "svs":
+			srcImageDesc = withAperioProvenance(srcImageDesc, p.Provenance)
+		case "ome-tiff":
+			srcImageDesc = withOMEProvenance(srcImageDesc, p.Provenance)
+		default:
+			opts.ImageDescription += " " + p.Provenance
+		}
 	}
 
 	// SVS Aperio-conformance L0 tags. ImageDepth is always 1 (2D output).
@@ -217,7 +266,7 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 		}
 	}
 
-	w, err := streamwriter.Create(cvOutput, opts)
+	w, err := streamwriter.Create(p.Output, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
@@ -236,23 +285,13 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 		defer s.Close()
 		slide = s
 	}
-	if err := writeTIFFTileCopy(w, src, rawJP2KTileCopyTag(input, src), container, srcImageDesc, omeSynthetic, omeEditPlan{dropAll: cvNoAssociated}, slide, false); err != nil {
+	if err := writeTIFFTileCopy(w, src, rawJP2KTileCopyTag(input, src), container, srcImageDesc, omeSynthetic, omeEditPlan{dropAll: p.NoAssociated}, slide, false, p.Drops); err != nil {
 		w.Abort()
 		return err
 	}
 
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("close output: %w", err)
-	}
-
-	stat, _ := os.Stat(cvOutput)
-	if stat != nil {
-		slog.Info("convert complete",
-			"output", cvOutput,
-			"size", formatBytes(stat.Size()),
-			"elapsed", time.Since(start).Round(time.Millisecond),
-		)
-		infof("wrote %s (%s, %s)\n", cvOutput, formatBytes(stat.Size()), time.Since(start).Round(time.Millisecond))
 	}
 	return nil
 }
@@ -808,10 +847,10 @@ func tileCopyLevelCompression(c source.Compression, srcRawJP2K uint16) uint16 {
 // each level out in the order the source stores it (an associated-image edit
 // rebuild, wsitools#86) where the source's order is a known one the container
 // accepts; otherwise levels use w's default order (--tile-order).
-func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide, keepOrder bool) error {
+func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide, keepOrder bool, drops *tileDrops) error {
 	bar := newTileProgress("copying", tileCount(src))
 	defer bar.Wait()
-	if err := copyTIFFLevels(w, src, srcRawJP2K, container, l0Desc, 0, keepOrder, bar, func(level int) error {
+	if err := copyTIFFLevels(w, src, srcRawJP2K, container, l0Desc, 0, keepOrder, bar, drops, func(level int) error {
 		_, err := emitSVSThumbnailAtL0(src, w, level, container, omeSynthetic, plan, slide)
 		return err
 	}); err != nil {
@@ -833,8 +872,9 @@ func tileCount(src source.Source) int64 {
 // copyTIFFLevels copies src's levels verbatim into w as pyramid series
 // series (streamwriter.LevelSpec.Series), ticking bar per tile and calling
 // afterLevel after each level. l0Desc, when set, is the ImageDescription of
-// the level-0 IFD (SVS / OME-TIFF).
-func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, series int, keepOrder bool, bar *progressBar, afterLevel func(level int) error) error {
+// the level-0 IFD (SVS / OME-TIFF). drops, when set, names tiles to store as
+// the level's shared blank tile instead of copying (sparsify).
+func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, series int, keepOrder bool, bar *progressBar, drops *tileDrops, afterLevel func(level int) error) error {
 	levels := src.Levels()
 	// A verbatim-copied JPEG tile must be tagged with the photometric matching
 	// its own framing (JFIF/Adobe-YCbCr → YCbCr(6); bare/Aperio → RGB(2)).
@@ -883,6 +923,12 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		if err != nil {
 			return fmt.Errorf("add level %d: %w", lvl.Index(), err)
 		}
+		var blank *streamwriter.SharedTile
+		if b := drops.blankFor(lvl.Index()); b != nil {
+			if blank, err = lh.NewSharedTile(b); err != nil {
+				return fmt.Errorf("level %d: %w", lvl.Index(), err)
+			}
+		}
 
 		// Drain the reorder buffer concurrently with the submit loop. The
 		// buffer is bounded (capacity ~1024); without a concurrent drainer,
@@ -918,6 +964,19 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		for i := 0; i < grid.X*grid.Y; i++ {
 			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
 			tx, ty := int(x), int(y)
+			if blank != nil && drops.dropped(lvl.Index(), tx, ty) {
+				if err := lh.WriteSharedTile(x, y, blank); err != nil {
+					lh.Abort(err)
+					<-drainErr
+					return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
+				}
+				if err := bar.Tick(); err != nil {
+					lh.Abort(err)
+					<-drainErr
+					return err
+				}
+				continue
+			}
 			n, err := lvl.TileInto(tx, ty, buf)
 			if err != nil {
 				lh.Abort(err)
