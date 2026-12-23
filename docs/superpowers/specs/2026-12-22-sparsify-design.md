@@ -23,7 +23,7 @@ shared blank tile, or left empty where the format allows it.
 | Tissue detector (port of OpenScope's) | `internal/tissue` | (BIF, #13) |
 | Tile decisions, tuned on the fixture pool | `internal/sparsify`, `scripts/qa/sparsify-plan` | #165, #166 |
 | The command's plan, `--dry-run` and `--json` | `cmd/wsitools/sparsify*.go` | #167 |
-| Writing the TIFF family, provenance, `info` | `cmd/wsitools/sparsify_write.go` | this PR |
+| Writing the TIFF family, provenance, `info` | `cmd/wsitools/sparsify_write.go` | #169 |
 
 The survey put the savings at about 14% of stored bytes overall, with a median
 of about 18% per slide and a range of 0–77%. Background tiles are 50–80% of a
