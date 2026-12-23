@@ -36,12 +36,34 @@ func Mask(rgb []byte, w, h int) ([]byte, float64) { return MaskAt(rgb, w, h, 0) 
 // MaskAt is Mask with the ΔE threshold set: a pixel scoring above threshold is
 // tissue. A threshold of 0 or less picks it automatically, as Mask does.
 func MaskAt(rgb []byte, w, h int, threshold float64) ([]byte, float64) {
+	s := Score(rgb, w, h)
+	t := threshold
+	if t <= 0 {
+		t = s.Auto()
+	}
+	return s.Mask(t), t
+}
+
+// Scores are a picture's per-pixel ΔE scores, which Mask thresholds. Score a
+// picture once to make masks at several thresholds.
+type Scores struct {
+	w, h int
+	de   []float64
+	fill []bool
+}
+
+// Score scores packed RGB888 pixels rgb (w x h).
+func Score(rgb []byte, w, h int) *Scores {
 	n := w * h
+	s := &Scores{w: w, h: h, de: make([]float64, n), fill: make([]bool, n)}
 	if n == 0 || len(rgb) < n*3 {
-		return make([]byte, n), 0
+		for i := range s.fill {
+			s.fill[i] = true
+		}
+		return s
 	}
 	lab := make([][3]float64, n)
-	fill := make([]bool, n)
+	fill := s.fill
 	for i := 0; i < n; i++ {
 		r, g, b := rgb[3*i], rgb[3*i+1], rgb[3*i+2]
 		fill[i] = (r == 255 && g == 255 && b == 255) || (r == 0 && g == 0 && b == 0)
@@ -79,7 +101,7 @@ func MaskAt(rgb []byte, w, h int, threshold float64) ([]byte, float64) {
 		gL, ga, gb = sl/float64(cnt), sa/float64(cnt), sb/float64(cnt)
 	}
 
-	de := make([]float64, n)
+	de := s.de
 	for i := 0; i < n; i++ {
 		if fill[i] {
 			continue
@@ -92,25 +114,28 @@ func MaskAt(rgb []byte, w, h int, threshold float64) ([]byte, float64) {
 	for i := range de {
 		de[i] = math.Min(de[i], smooth[i])
 	}
+	return s
+}
 
-	t := threshold
-	if t <= 0 {
-		t = triangleThreshold(de, fill)
-	}
-	m := make([]bool, n)
+// Auto is the automatic threshold: the triangle method, clamped to 3..30 ΔE.
+func (s *Scores) Auto() float64 { return triangleThreshold(s.de, s.fill) }
+
+// Mask is the tissue mask (255 = tissue, 0 = not) at ΔE threshold t.
+func (s *Scores) Mask(t float64) []byte {
+	m := make([]bool, len(s.de))
 	for i := range m {
-		m[i] = de[i] > t
+		m[i] = s.de[i] > t
 	}
-	m = dilate(m, w, h, closeRadius) // closing: grow, then shrink back
-	m = invert(dilate(invert(m), w, h, closeRadius))
+	m = dilate(m, s.w, s.h, closeRadius) // closing: grow, then shrink back
+	m = invert(dilate(invert(m), s.w, s.h, closeRadius))
 
-	out := make([]byte, n)
+	out := make([]byte, len(m))
 	for i, v := range m {
 		if v {
 			out[i] = 255
 		}
 	}
-	return out, t
+	return out
 }
 
 // triangleThreshold finds where the glass's peak in the ΔE histogram ends: the

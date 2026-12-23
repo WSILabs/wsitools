@@ -289,3 +289,72 @@ reported exactly as the real run reports it, exit code and
 - `would_overwrite` is true when the output exists and `--force` was given.
 
 Without `--json`, `--dry-run` prints the same as a summary.
+
+## Sparsify dry run
+
+`wsitools sparsify --dry-run --json -o OUT SLIDE` makes the tile plan, with
+every check the real run makes, then prints on stdout what it would write. It
+writes nothing. A refusal (several regions or planes, a format it can't
+write, tiles it would have to re-encode, an existing output without `--force`)
+is reported exactly as the real run reports it. `sparsify` is hidden from
+`--help` until it writes its output; this document is the contract it will
+keep.
+
+```json
+{
+  "schema": 1,
+  "dry_run": true,
+  "input": "slide.svs",
+  "output": "sparse.svs",
+  "target": "svs",
+  "storage": "shared",
+  "would_overwrite": false,
+  "background": [243, 243, 243],
+  "mask": {"source": "detector", "threshold": 8, "detector_size": {"w": 2048, "h": 1465}, "fallback": false},
+  "margin": 0,
+  "check": "all",
+  "min_object_um2": 40,
+  "min_object_px": 161,
+  "levels": [
+    {"index": 0, "size": {"w": 46000, "h": 32914}, "tile_size": {"w": 240, "h": 240},
+     "grid": {"w": 192, "h": 138}, "kept": 5639, "dropped": 17581}
+  ],
+  "checked": 17800,
+  "rescued": [
+    {"x": 12, "y": 40, "rect": {"x": 2880, "y": 9600, "w": 240, "h": 240},
+     "reason": "object", "largest_px": 412, "stained": 0.004}
+  ],
+  "filled": 4,
+  "bytes": {"stored": 176600000, "saved": 46200000},
+  "map": ["mm..mmrm...", "..."]
+}
+```
+
+- `target` is the output format, and `storage` how its dropped tiles are
+  stored: `"shared"` (every dropped slot of a level points at one blank
+  tile: the TIFF family) or `"empty"` (left out: DICOM and IFE, in a later
+  version).
+- `mask` is where the tiles to keep came from. `"detector"`: the tissue
+  detector, at ΔE `threshold`, on a thumbnail of `detector_size`. `fallback`
+  is true when the check rescued more than 10% of the candidates, so the
+  detector's mask at its own lower threshold (`fallback_threshold`) was kept
+  as well.
+- `checked` is how many level-0 tiles the check decoded, and `rescued` the
+  ones it kept, each with its column and row, its area in level-0 pixels,
+  and why: `"stained"` (more than 1% of it stained) or `"object"` (a stained
+  object of at least `min_object_px` pixels; `largest_px` is its largest).
+  `largest_px` is 0 for a tile kept as stained, since objects aren't then
+  measured.
+- `filled` is how many level-0 tiles were kept because they lay in a small
+  hole in the tissue.
+- `levels` lists each level's tiles kept and dropped, level 0 first. A lower
+  level's tile is dropped only if every level-0 tile under it was.
+- `bytes` estimates the stored bytes of every level's tiles and how many the
+  plan saves. It's `null` when the reader can't say where the tiles are
+  stored.
+- `map` is level 0, one string per row of tiles, one character per tile:
+  `m` kept by the mask, `r` rescued by the check, `f` kept by the hole fill,
+  `.` dropped.
+- `would_overwrite` is true when the output exists and `--force` was given.
+
+Without `--json`, `--dry-run` prints the same as a summary.

@@ -103,6 +103,10 @@ type Options struct {
 	MinObject float64
 	// Workers decode candidates in parallel; 0 means one per CPU.
 	Workers int
+	// OnCheck, when set, is called once with the number of candidates the
+	// check will decode, and returns a function called after each one is
+	// judged (never concurrently), for progress reporting.
+	OnCheck func(total int) (judged func())
 }
 
 // Grid is one bit per tile of a level, row-major.
@@ -250,7 +254,11 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 			}
 		}
 	}
-	rescued, passed, err := confirm(ctx, l0, check, NewClasses(plan.Background), plan.MinObjectPx, o.Workers, dropped)
+	var judged func()
+	if o.OnCheck != nil {
+		judged = o.OnCheck(len(check))
+	}
+	rescued, passed, err := confirm(ctx, l0, check, NewClasses(plan.Background), plan.MinObjectPx, o.Workers, dropped, judged)
 	if err != nil {
 		return nil, err
 	}
@@ -343,11 +351,17 @@ func detect(p *wsireader.Plane, threshold float64, plan *Plan) (keep, lower *Gri
 	for y := range h {
 		rgb = append(rgb, img.Pix[y*img.Stride:y*img.Stride+3*w]...)
 	}
-	m, t := tissue.MaskAt(rgb, w, h, threshold)
+	sc := tissue.Score(rgb, w, h)
+	t := threshold
+	if t <= 0 {
+		t = sc.Auto()
+	}
+	m := sc.Mask(t)
 	if threshold <= 0 && t < MinThreshold {
 		lower = toTiles(&p.Levels[0], m, w, h)
 		plan.FallbackThreshold = t
-		m, t = tissue.MaskAt(rgb, w, h, MinThreshold)
+		t = MinThreshold
+		m = sc.Mask(t)
 	}
 	plan.Detected, plan.Threshold, plan.DetectorW, plan.DetectorH = true, t, w, h
 	return toTiles(&p.Levels[0], m, w, h), lower, nil
@@ -385,11 +399,19 @@ func span(a, b, n, m int) (int, int) {
 
 // confirm decodes the candidates at level l and judges each (Judge); it marks
 // the background ones dropped.
-func confirm(ctx context.Context, l *wsireader.Level, cand [][2]int, cls *Classes, minPx, workers int, dropped *Grid) (rescued, passed []TileCheck, err error) {
+func confirm(ctx context.Context, l *wsireader.Level, cand [][2]int, cls *Classes, minPx, workers int, dropped *Grid, judged func()) (rescued, passed []TileCheck, err error) {
 	if workers <= 0 {
 		workers = runtime.NumCPU()
 	}
-	judged := make([]Judgment, len(cand))
+	var mu sync.Mutex
+	done := func() {
+		if judged != nil {
+			mu.Lock()
+			judged()
+			mu.Unlock()
+		}
+	}
+	verdicts := make([]Judgment, len(cand))
 	errs := make([]error, len(cand))
 	var wg sync.WaitGroup
 	next := make(chan int)
@@ -401,13 +423,14 @@ func confirm(ctx context.Context, l *wsireader.Level, cand [][2]int, cls *Classe
 				x, y := cand[i][0], cand[i][1]
 				img, err := l.DecodedTile(x, y, wsireader.WithFormat(decoder.RGB8))
 				if err != nil {
-					if errors.Is(err, wsireader.ErrSparseTile) {
-						continue // already empty: background
+					if !errors.Is(err, wsireader.ErrSparseTile) { // already empty: background
+						errs[i] = err
 					}
-					errs[i] = err
+					done()
 					continue
 				}
-				judged[i] = Judge(l, img, x, y, cls, minPx)
+				verdicts[i] = Judge(l, img, x, y, cls, minPx)
+				done()
 			}
 		}()
 	}
@@ -430,8 +453,8 @@ feed:
 		}
 		r, _ := l.TileContentRect(c[0], c[1])
 		r.Origin = wsireader.Point{X: c[0] * l.TileSize.W, Y: c[1] * l.TileSize.H}
-		tc := TileCheck{X: c[0], Y: c[1], Rect: r, Judgment: judged[i]}
-		if !judged[i].Keep {
+		tc := TileCheck{X: c[0], Y: c[1], Rect: r, Judgment: verdicts[i]}
+		if !verdicts[i].Keep {
 			dropped.Set(c[0], c[1], true)
 			passed = append(passed, tc)
 		} else {
