@@ -154,7 +154,9 @@ func TestSparsifyRefusals(t *testing.T) {
 		{"bad background", []string{"--dry-run", "--background", "1,2", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
 		{"ndpi keeps its format", []string{"--dry-run", "-o", out}, "ndpi/CMU-1.ndpi", "unsupported_operation"},
 		{"ndpi would re-encode", []string{"--dry-run", "--to", "svs", "-o", out}, "ndpi/CMU-1.ndpi", "unsupported_operation"},
-		{"dicom not yet", []string{"--dry-run", "--to", "dicom", "-o", out}, "svs/CMU-1-Small-Region.svs", "unsupported_operation"},
+		{"ife needs 256-pixel tiles", []string{"--dry-run", "--to", "ife", "-o", out}, "svs/CMU-1-Small-Region.svs", "unsupported_operation"},
+		{"dicom would re-encode lzw", []string{"--dry-run", "--to", "dicom", "-o", out}, "svs/590_crop_lzw_imagescope.tif", "unsupported_operation"},
+		{"no format", []string{"--dry-run", "--to", "dzi", "-o", out}, "svs/CMU-1-Small-Region.svs", "unsupported_operation"},
 		{"fluorescence", []string{"--dry-run", "--to", "tiff", "-o", out}, "ome-tiff/LuCa-7color_crop.ome.tiff", "input_unsupported"},
 		{"z-stack", []string{"--dry-run", "--to", "tiff", "-o", out}, "dicom/3DHISTECH-ZSTACK-crop", "unsupported_operation"},
 	} {

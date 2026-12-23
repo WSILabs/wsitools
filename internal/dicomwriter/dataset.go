@@ -103,6 +103,11 @@ type instanceSpec struct {
 	// set when there are several.
 	FocalPlanes              int
 	FocalPlaneSpacingMicrons float64
+
+	// Derivation is the Derivation Description (0008,2111), and the
+	// Contribution Description of a Contributing Equipment item naming
+	// wsitools as the modifying equipment; "" omits both.
+	Derivation string
 }
 
 // perFrameItems builds the Per-Frame Functional Groups Sequence of a
@@ -332,6 +337,7 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.ReferringPhysicianName, []string{}),
 		mk(tag.SeriesDescription, strs(id.SeriesDescription)), // filtered when empty
 		mk(tag.ManufacturerModelName, []string{model}),
+		mk(tag.DerivationDescription, []string{spec.Derivation}), // filtered when empty
 		mk(tag.VolumetricProperties, []string{"VOLUME"}),
 
 		// ---- Patient (group 0010) — no patient identity is carried ----
@@ -343,6 +349,19 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		// ---- Equipment (group 0018) ----
 		mk(tag.DeviceSerialNumber, []string{serial}),
 		mk(tag.SoftwareVersions, []string{writerSoftware}),
+		// Contributing Equipment: wsitools as the modifying equipment, when
+		// the image is derived (filtered out below otherwise).
+		mk(tag.ContributingEquipmentSequence, [][]*dicom.Element{{
+			mk(tag.Manufacturer, []string{writerSoftware}),
+			mk(tag.SoftwareVersions, []string{writerSoftware}),
+			mk(tag.ContributionDateTime, []string{contentDA + contentTM}),
+			mk(tag.ContributionDescription, []string{spec.Derivation}),
+			mk(tag.PurposeOfReferenceCodeSequence, [][]*dicom.Element{{
+				mk(tag.CodeValue, []string{"109103"}),
+				mk(tag.CodingSchemeDesignator, []string{"DCM"}),
+				mk(tag.CodeMeaning, []string{"Modifying Equipment"}),
+			}}),
+		}}),
 
 		// ---- General Study / Series / FrameOfReference (group 0020) ----
 		mk(tag.StudyInstanceUID, []string{uids.Study}),
@@ -454,6 +473,9 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 				continue
 			}
 			if id.SeriesDescription == "" && e.Tag == tag.SeriesDescription {
+				continue
+			}
+			if spec.Derivation == "" && (e.Tag == tag.DerivationDescription || e.Tag == tag.ContributingEquipmentSequence) {
 				continue
 			}
 			if !spec.Lossy && (e.Tag == tag.LossyImageCompressionRatio || e.Tag == tag.LossyImageCompressionMethod) {

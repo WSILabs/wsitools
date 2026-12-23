@@ -54,6 +54,12 @@ type Options struct {
 	// that hold data, each with its Plane Position (Slide) (wsitools#144
 	// scaffolding). One focal plane only. Off: every tile must hold data.
 	EmptyTiles bool
+	// DerivationDescription, when set, is written as Derivation Description
+	// (0008,2111) in every VOLUME instance, with a Contributing Equipment
+	// item naming wsitools as the modifying equipment and the same text as
+	// its Contribution Description: how the image was derived from its
+	// source (sparsify records its provenance here).
+	DerivationDescription string
 }
 
 // FrameCount is the number of VOLUME frames written for src's levels
@@ -486,6 +492,7 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 		Identity:             opts.Identity,
 		FrameTiles:           frameTiles,
 		FocalPlanes:          len(planes),
+		Derivation:           opts.DerivationDescription,
 	}
 	if len(planes) > 1 {
 		spec.FocalPlaneSpacingMicrons = opts.FocalPlaneSpacingMicrons

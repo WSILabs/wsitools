@@ -16,28 +16,45 @@ import (
 	"github.com/wsilabs/wsitools/internal/tileverify"
 )
 
-// TestSparsifyWrites sparsifies a slide into each TIFF-family container and
-// checks the output: every slot holds its source tile or the level's blank
-// tile, as the plan says; the report matches the dry run's; the output
-// validates and records its provenance, which info shows.
+// TestSparsifyWrites sparsifies a slide into each container and checks the
+// output: every slot holds its source tile, or for a dropped tile the level's
+// blank tile (the TIFF family) or nothing (DICOM, IFE), as the plan says; the
+// report matches the dry run's; the output validates and records its
+// provenance, which info shows.
 func TestSparsifyWrites(t *testing.T) {
 	bin := buildOnce(t)
 	td := testdir(t)
-	for _, c := range []struct{ name, fixture, to, ext string }{
-		{"svs", "svs/CMU-1-Small-Region.svs", "", ".svs"},
-		{"svs to tiff", "svs/CMU-1-Small-Region.svs", "tiff", ".tiff"},
-		{"svs to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff"},
-		{"svs to cog-wsi", "svs/CMU-1-Small-Region.svs", "cog-wsi", ".tiff"},
-		{"lzw svs", "svs/590_crop_lzw_imagescope.tif", "", ".svs"},
-		{"lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff"},
-		{"uncompressed to cog-wsi", "svs/590_crop_none_imagescope.tif", "cog-wsi", ".tiff"},
-		{"cog-wsi", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "", ".tiff"},
-		{"ome-tiff", "ome-tiff/CMU-1-Small-Region.ome.tiff", "", ".ome.tiff"},
+	for _, c := range []struct {
+		name, fixture, to, ext string
+		// ife converts the fixture to IFE first (there is no IFE fixture
+		// in CI): IFE copies only 256-pixel JPEG or AVIF tiles.
+		ife bool
+	}{
+		{"svs", "svs/CMU-1-Small-Region.svs", "", ".svs", false},
+		{"svs to tiff", "svs/CMU-1-Small-Region.svs", "tiff", ".tiff", false},
+		{"svs to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false},
+		{"svs to cog-wsi", "svs/CMU-1-Small-Region.svs", "cog-wsi", ".tiff", false},
+		{"lzw svs", "svs/590_crop_lzw_imagescope.tif", "", ".svs", false},
+		{"lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff", false},
+		{"uncompressed to cog-wsi", "svs/590_crop_none_imagescope.tif", "cog-wsi", ".tiff", false},
+		{"cog-wsi", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "", ".tiff", false},
+		{"ome-tiff", "ome-tiff/CMU-1-Small-Region.ome.tiff", "", ".ome.tiff", false},
+		{"svs to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false},
+		{"jpeg 2000 svs to dicom", "svs/590_crop_jp2k_imagescope.svs", "dicom", "", false},
+		{"dicom", "dicom/scan_621_grundium_dicom", "", "", false},
+		{"ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := filepath.Join(td, c.fixture)
 			if _, err := os.Stat(src); err != nil {
 				t.Skipf("%s: fixture missing", c.fixture)
+			}
+			if c.ife {
+				conv := filepath.Join(t.TempDir(), "source.iris")
+				if b, err := exec.Command(bin, "convert", "--to", "ife", "-o", conv, src).CombinedOutput(); err != nil {
+					t.Fatalf("convert --to ife: %v\n%s", err, b)
+				}
+				src = conv
 			}
 			out := filepath.Join(t.TempDir(), "sparse"+c.ext)
 			args := []string{"sparsify", "--json", "-o", out}
@@ -101,11 +118,16 @@ func TestSparsifyWrites(t *testing.T) {
 			dropped := 0
 			for i, l := range v.Levels {
 				rl := rep.Levels[i]
-				n := l.Counts[tileverify.Copied] + l.Counts[tileverify.Reframed] + l.Counts[tileverify.Blank]
-				blank := l.Counts[tileverify.Blank]
-				// A dropped tile whose source was already flat reads as a copy.
-				if n != rl.Kept+rl.Dropped || blank > rl.Dropped || n-blank < rl.Kept {
+				n := l.Counts[tileverify.Copied] + l.Counts[tileverify.Reframed] + l.Counts[tileverify.Blank] + l.Counts[tileverify.Empty]
+				switch blank, empty := l.Counts[tileverify.Blank], l.Counts[tileverify.Empty]; {
+				case n != rl.Kept+rl.Dropped:
 					t.Errorf("level %d: %v; planned %d kept, %d dropped", i, l.Counts, rl.Kept, rl.Dropped)
+				case rep.Storage == "shared" && (empty > 0 || blank > rl.Dropped || n-blank < rl.Kept):
+					// A dropped tile whose source was already flat reads as a copy.
+					t.Errorf("level %d: %v; planned %d kept, %d dropped as blank tiles", i, l.Counts, rl.Kept, rl.Dropped)
+				case rep.Storage == "empty" && (blank > 0 || empty < rl.Dropped):
+					// A kept tile the source already leaves out is empty too.
+					t.Errorf("level %d: %v; planned %d kept, %d left out", i, l.Counts, rl.Kept, rl.Dropped)
 				}
 				for _, col := range l.Colors {
 					for k := range 3 {

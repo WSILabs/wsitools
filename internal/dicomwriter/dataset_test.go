@@ -505,3 +505,60 @@ func TestAssembleWSMDatasetEDF(t *testing.T) {
 		})
 	}
 }
+
+// TestAssembleWSMDatasetDerivation: Derivation Description and the
+// Contributing Equipment item are written when set, and left out otherwise.
+func TestAssembleWSMDatasetDerivation(t *testing.T) {
+	dir := os.Getenv("WSI_TOOLS_TESTDIR")
+	if dir == "" {
+		dir = "../../sample_files"
+	}
+	p := filepath.Join(dir, "dicom", "scan_621_grundium_dicom")
+	if _, err := os.Stat(p); err != nil {
+		t.Skip("no dicom fixture")
+	}
+	src, err := source.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	lvl := src.Levels()[0]
+	for _, want := range []string{"", "wsitools/test sparsify mask=detector"} {
+		uids := UIDSet{SOP: NewUID(), Study: NewUID(), Series: NewUID(), FrameOfReference: NewUID(), DimensionOrg: NewUID()}
+		ds, err := assembleWSMDataset(src, uids, instanceSpec{
+			Size: lvl.Size(), TileSize: lvl.TileSize(), NumFrames: lvl.Grid().X * lvl.Grid().Y,
+			ImageType:            []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
+			SpecimenLabelInImage: "NO", InstanceNumber: 1,
+			ImageDescriptor: ImageDescriptor{TransferSyntax: jpegBaselineTS, Photometric: "YBR_FULL_422", SamplesPerPixel: 3, Lossy: true, LossyMethod: "ISO_10918_1", LossyRatio: 10},
+			Derivation:      want,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, cerr := ds.FindElementByTag(tag.ContributingEquipmentSequence)
+		if (cerr == nil) != (want != "") {
+			t.Errorf("derivation %q: Contributing Equipment Sequence present %v", want, cerr == nil)
+		}
+		if want != "" {
+			if c, err := ds.FindElementByTagNested(tag.ContributionDescription); err != nil {
+				t.Errorf("Contribution Description missing: %v", err)
+			} else if v := c.Value.GetValue().([]string); len(v) != 1 || v[0] != want {
+				t.Errorf("Contribution Description %v, want %q", v, want)
+			}
+			if c, err := ds.FindElementByTagNested(tag.CodeValue); err != nil || c.Value.GetValue().([]string)[0] != "109103" {
+				t.Errorf("Purpose of Reference code: %v", err)
+			}
+		}
+		e, err := ds.FindElementByTag(tag.DerivationDescription)
+		switch {
+		case want == "" && err == nil:
+			t.Errorf("Derivation Description %v written, none set", e.Value.GetValue())
+		case want != "" && err != nil:
+			t.Errorf("Derivation Description missing: %v", err)
+		case want != "":
+			if v := e.Value.GetValue().([]string); len(v) != 1 || v[0] != want {
+				t.Errorf("Derivation Description %v, want %q", v, want)
+			}
+		}
+	}
+}

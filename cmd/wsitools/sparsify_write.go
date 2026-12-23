@@ -7,10 +7,13 @@ import (
 	"strings"
 
 	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/decoder"
 	"github.com/wsilabs/wsireader/tileorder"
 
 	"github.com/wsilabs/wsitools/internal/blanktile"
 	"github.com/wsilabs/wsitools/internal/codec"
+	"github.com/wsilabs/wsitools/internal/dicomedit"
+	"github.com/wsilabs/wsitools/internal/dicomwriter"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/sparsify"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
@@ -55,9 +58,9 @@ func checkBlankable(p *wsireader.Plane) error {
 }
 
 // newTileDrops builds the drops of plan for src, the slide plan was made
-// for: each level's dropped tiles and a blank tile of color bg framed like
-// the level's own tiles (internal/blanktile).
-func newTileDrops(src source.Source, plan *sparsify.Plan, srcRawJP2K uint16) (*tileDrops, error) {
+// for: each level's dropped tiles and, with blanks, a blank tile of color bg
+// framed like the level's own tiles (internal/blanktile).
+func newTileDrops(src source.Source, plan *sparsify.Plan, srcRawJP2K uint16, blanks bool) (*tileDrops, error) {
 	levels := src.Levels()
 	if len(levels) != len(plan.Levels) {
 		return nil, fmt.Errorf("sparsify: the plan has %d levels, the slide %d", len(plan.Levels), len(levels))
@@ -69,7 +72,7 @@ func newTileDrops(src source.Source, plan *sparsify.Plan, srcRawJP2K uint16) (*t
 			return nil, fmt.Errorf("sparsify: level %d is %dx%d tiles, the plan %dx%d", i, lvl.Grid().X, lvl.Grid().Y, g.W, g.H)
 		}
 		d.grids = append(d.grids, g)
-		if g.Count() == 0 {
+		if !blanks || g.Count() == 0 {
 			continue
 		}
 		b, err := blankTileFor(lvl, srcRawJP2K, plan.Background)
@@ -127,6 +130,23 @@ func sparsifyProvenance(p *sparsify.Plan) string {
 	return b.String()
 }
 
+// ifeSparsifyAttribute is the IFE free-text attribute holding the
+// provenance; wsireader shows it as the property "iris.wsitools-sparsify".
+const ifeSparsifyAttribute = "wsitools-sparsify"
+
+// sparsifiedOf is the sparsify provenance src, opened from path, records, or
+// "": in a DICOM series' Derivation Description, an IFE attribute, or the
+// TIFF family's level-0 description.
+func sparsifiedOf(src source.Source, path string) string {
+	switch wsireader.Format(src.Format()) {
+	case wsireader.FormatDICOM:
+		return sparsifiedBy(dicomedit.DerivationDescription(path))
+	case wsireader.FormatIFE:
+		return sparsifiedBy(src.Metadata().Properties["iris."+ifeSparsifyAttribute])
+	}
+	return sparsifiedBy(src.SourceImageDescription())
+}
+
 // sparsifiedRE finds sparsifyProvenance's string in a description.
 var sparsifiedRE = regexp.MustCompile(`wsitools/[^\s<>"]+ sparsify [^|<\r\n]*`)
 
@@ -155,8 +175,46 @@ func withOMEProvenance(xml, prov string) string {
 	return xml
 }
 
+// droppedSource is a source whose dropped tiles read as empty
+// (wsireader.ErrSparseTile), as a sparse source's do: the DICOM and IFE
+// writers then leave them out.
+type droppedSource struct {
+	source.Source
+	drops *tileDrops
+}
+
+func (s droppedSource) Levels() []source.Level {
+	ls := s.Source.Levels()
+	out := make([]source.Level, len(ls))
+	for i, l := range ls {
+		out[i] = droppedLevel{Level: l, i: i, drops: s.drops}
+	}
+	return out
+}
+
+type droppedLevel struct {
+	source.Level
+	i     int
+	drops *tileDrops
+}
+
+func (l droppedLevel) TileInto(x, y int, dst []byte) (int, error) {
+	if l.drops.dropped(l.i, x, y) {
+		return 0, &wsireader.TileError{Level: l.i, X: x, Y: y, Err: wsireader.ErrSparseTile}
+	}
+	return l.Level.TileInto(x, y, dst)
+}
+
+func (l droppedLevel) DecodedTile(x, y int) (*decoder.Image, error) {
+	if l.drops.dropped(l.i, x, y) {
+		return nil, &wsireader.TileError{Level: l.i, X: x, Y: y, Err: wsireader.ErrSparseTile}
+	}
+	return l.Level.DecodedTile(x, y)
+}
+
 // writeSparsified writes r's output: a tile copy of the input with the
-// plan's dropped tiles stored as each level's shared blank tile.
+// plan's dropped tiles stored as each level's shared blank tile (the TIFF
+// family) or left out (DICOM, IFE).
 func writeSparsified(r *sparsifyRun) error {
 	src, err := source.Open(r.args.Input)
 	if err != nil {
@@ -164,11 +222,30 @@ func writeSparsified(r *sparsifyRun) error {
 	}
 	defer src.Close()
 	rawJP2K := rawJP2KTileCopyTag(r.args.Input, src)
-	drops, err := newTileDrops(src, r.plan, rawJP2K)
+	drops, err := newTileDrops(src, r.plan, rawJP2K, r.storage == "shared")
 	if err != nil {
 		return err
 	}
 	prov := sparsifyProvenance(r.plan)
+	switch r.target {
+	case "dicom":
+		md := src.Metadata()
+		return emitDICOM(droppedSource{src, drops}, dicomwriter.Options{
+			Associated:            !r.args.NoAssociated,
+			L0ImageType:           []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
+			Identity:              dicomIdentity(md, r.args.Input),
+			EmptyTiles:            true,
+			DerivationDescription: prov,
+		}, r.args.Output, r.args.Force)
+	case "ife":
+		md := r.slide.Metadata()
+		_, err := copyIFE(droppedSource{src, drops}, r.args.Output, ifeCopyOpts{
+			order: tileorder.RowMajor, mpp: md.MPP.X, mag: md.Magnification,
+			emptyTiles: true, noAssociated: r.args.NoAssociated,
+			attrs: map[string]string{ifeSparsifyAttribute: prov},
+		})
+		return err
+	}
 	if r.target != "cog-wsi" {
 		return tiffTileCopy(src, r.args.Input, tiffCopyParams{
 			Output: r.args.Output, Target: r.target, BigTIFF: "auto", TileOrder: "row-major",

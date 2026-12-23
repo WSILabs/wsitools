@@ -393,10 +393,15 @@ wsitools crop --rect 20000,15000,8192,8192 --lossless --dry-run --json -o region
 
 ### `sparsify`
 Shrink a slide by keeping only the tiles that hold tissue. Tissue tiles are
-copied as stored, byte for byte. Every background tile of a level points at one
-shared blank tile of the background color, which readers show as plain glass.
-The output is always a new file in the TIFF family: SVS, generic TIFF, OME-TIFF
-or COG-WSI (DICOM and IFE come later).
+copied as stored, byte for byte. The output is always new, in the input's
+format or the one `--to` names:
+
+- **SVS, generic TIFF, OME-TIFF, COG-WSI:** every background tile of a level
+  points at one shared blank tile of the background color, which readers show
+  as plain glass.
+- **DICOM** (a directory, as `convert --to dicom` writes) **and IFE:**
+  background tiles are left out. DICOM levels with dropped tiles are written
+  `TILED_SPARSE`. IFE copies only 256-pixel JPEG or AVIF tiles.
 
 How tiles are chosen:
 
@@ -413,21 +418,25 @@ How tiles are chosen:
 - A lower level's tile is dropped only if every level-0 tile under it was.
 - `--margin N` keeps N more level-0 tiles around the tissue.
 
-The output records how it was made (`info` shows it as `Sparsified`).
+The output records how it was made (`info` shows it as `Sparsified`). DICOM
+records it in the Derivation Description and a Contributing Equipment item,
+IFE in the attribute `wsitools-sparsify`.
 `--dry-run` reports what would be dropped and writes nothing; `--json` prints
 the report as JSON for a dry run or a real one (see
 [machine-interface.md](machine-interface.md#sparsify-dry-run)).
 
 Refused in this version, before any work: slides of several scanned regions,
 focal planes or channels; MRXS and BIF (their tiles overlap); a source whose
-tiles would have to be re-encoded (NDPI); and JPEG 2000 or other codecs it
-can't yet make a matching blank tile for
-([#168](https://github.com/WSILabs/wsitools/issues/168)).
+tiles would have to be re-encoded (NDPI, or LZW tiles to DICOM); and, for the
+TIFF family, JPEG 2000 or other codecs it can't yet make a matching blank tile
+for ([#168](https://github.com/WSILabs/wsitools/issues/168)). DICOM and IFE
+need no blank tile, so a JPEG 2000 slide can be sparsified to DICOM.
 
 ```sh
 wsitools sparsify -o sparse.svs slide.svs
 wsitools sparsify --dry-run -o sparse.svs slide.svs
 wsitools sparsify --to cog-wsi --min-object 10 -o sparse.tiff cytology.svs
+wsitools sparsify --to dicom -o sparse-dicom slide.svs
 ```
 
 ---

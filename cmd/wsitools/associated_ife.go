@@ -114,7 +114,7 @@ func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 	}
 
 	// Copy pyramid tiles verbatim (byte-identical).
-	if err := writeIFEVerbatim(w, src, order); err != nil {
+	if err := writeIFEVerbatim(w, src, order, false); err != nil {
 		w.Abort()
 		os.Remove(tmpPath)
 		return err

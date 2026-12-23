@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -358,6 +359,26 @@ func ifeVerbatimEligible(src source.Source, codecOverride string, factor, target
 // are the source L0 size (no downsample/padding). Metadata assembly
 // (ICC/associated/attributes) is shared with the engine path.
 func writeIFEFromVerbatim(src source.Source, slide *wsireader.Slide, output string, order tileorder.OrderStrategy) (int, error) {
+	md := slide.Metadata()
+	return copyIFE(src, output, ifeCopyOpts{order: order, mpp: md.MPP.X, mag: md.Magnification, noAssociated: cvNoAssociated})
+}
+
+// ifeCopyOpts are a verbatim IFE copy's settings.
+type ifeCopyOpts struct {
+	order    tileorder.OrderStrategy
+	mpp, mag float64
+	// emptyTiles leaves out a tile whose read reports wsireader.ErrSparseTile
+	// (IFE stores it absent) instead of failing.
+	emptyTiles   bool
+	noAssociated bool
+	// attrs are free-text attributes set over the source's.
+	attrs map[string]string
+}
+
+// copyIFE writes the IFE at output from src's compressed pyramid tiles, byte
+// for byte, and returns its level count.
+func copyIFE(src source.Source, output string, o ifeCopyOpts) (int, error) {
+	order := o.order
 	srcLevels := src.Levels()
 	// Encoding byte from the source L0 codec → wsitools codec name → IFE encoding.
 	var srcCodecName string
@@ -373,26 +394,25 @@ func writeIFEFromVerbatim(src source.Source, slide *wsireader.Slide, output stri
 	}
 
 	l0 := srcLevels[0].Size()
-	md := slide.Metadata()
 	w, err := ife.Create(output, ife.Options{
 		Encoding:      encByte,
 		XExtent:       uint32(l0.X),
 		YExtent:       uint32(l0.Y),
-		MPP:           md.MPP.X,
-		Magnification: md.Magnification,
+		MPP:           o.mpp,
+		Magnification: o.mag,
 		Order:         order,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("create ife: %w", err)
 	}
 
-	if err := writeIFEVerbatim(w, src, order); err != nil {
+	if err := writeIFEVerbatim(w, src, order, o.emptyTiles); err != nil {
 		w.Abort()
 		return 0, err
 	}
 
 	// Metadata sub-blocks: ICC, associated images, free-text attributes.
-	assembleIFEMetadata(w, src, ifeEditPlan{})
+	assembleIFEMetadataWith(w, src, ifeEditPlan{}, o.noAssociated, o.attrs)
 
 	if err := w.Finalize(); err != nil {
 		return 0, fmt.Errorf("finalize ife: %w", err)
@@ -405,8 +425,9 @@ func writeIFEFromVerbatim(src source.Source, slide *wsireader.Slide, output stri
 // engine's convention).
 //
 // Tiles are read in order (the writer's tile order, as passed to ife.Create), so
-// none has to wait in the writer.
-func writeIFEVerbatim(w *ife.Writer, src source.Source, order tileorder.OrderStrategy) error {
+// none has to wait in the writer. With emptyTiles, a tile whose read reports
+// wsireader.ErrSparseTile is skipped (left absent) instead of failing.
+func writeIFEVerbatim(w *ife.Writer, src source.Source, order tileorder.OrderStrategy, emptyTiles bool) error {
 	for _, lvl := range src.Levels() {
 		grid := lvl.Grid()
 		w.AddLevel(uint32(grid.X), uint32(grid.Y)) // native-first; matches engine ordering
@@ -415,6 +436,12 @@ func writeIFEVerbatim(w *ife.Writer, src source.Source, order tileorder.OrderStr
 			c, r := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
 			col, row := int(c), int(r)
 			n, err := lvl.TileInto(col, row, buf)
+			if err != nil && emptyTiles && errors.Is(err, wsireader.ErrSparseTile) {
+				if err := w.SkipTile(lvl.Index(), col, row); err != nil {
+					return fmt.Errorf("ife verbatim: level %d tile %d,%d: %w", lvl.Index(), col, row, err)
+				}
+				continue
+			}
 			if err != nil {
 				return fmt.Errorf("ife verbatim: level %d tile %d,%d: %w", lvl.Index(), col, row, err)
 			}
@@ -458,12 +485,18 @@ func encodeAssocPNG(di *decoder.Image) (blob []byte, w, h uint32, err error) {
 // verbatim pyramid paths. plan optionally removes or replaces one associated
 // image type; pass ifeEditPlan{} for a no-op.
 func assembleIFEMetadata(w *ife.Writer, src source.Source, plan ifeEditPlan) {
+	assembleIFEMetadataWith(w, src, plan, cvNoAssociated, nil)
+}
+
+// assembleIFEMetadataWith is assembleIFEMetadata with the associated images
+// left out by noAssociated, and attrs set over the source's attributes.
+func assembleIFEMetadataWith(w *ife.Writer, src source.Source, plan ifeEditPlan, noAssociated bool, attrs map[string]string) {
 	smd := src.Metadata()
 	w.SetICCProfile(smd.ICCProfile) // nil-safe; Writer skips empty
-	if !cvNoAssociated {
+	if !noAssociated {
 		addIFEAssociated(w, src, plan)
 	}
-	w.SetAttributes(buildIFEAttributes(smd, src.Format()))
+	w.SetAttributes(buildIFEAttributes(smd, src.Format(), attrs))
 }
 
 // addIFEAssociated copies the source's associated images into the IFE writer's
@@ -565,7 +598,7 @@ func tightIFERGB(di *decoder.Image) []byte {
 // buildIFEAttributes assembles the free-text attribute key/value pairs (sorted by
 // key for deterministic output) from the source Raw map plus synthesized
 // provenance keys (wsitools version, source format, scanner make/model/etc.).
-func buildIFEAttributes(md source.Metadata, srcFormat string) [][2]string {
+func buildIFEAttributes(md source.Metadata, srcFormat string, extra map[string]string) [][2]string {
 	kvs := map[string]string{}
 	for k, v := range md.Raw {
 		kvs[k] = v
@@ -583,6 +616,9 @@ func buildIFEAttributes(md source.Metadata, srcFormat string) [][2]string {
 	}
 	if md.SerialNumber != "" {
 		kvs["scanner-serial-number"] = md.SerialNumber
+	}
+	for k, v := range extra {
+		kvs[k] = v
 	}
 	keys := make([]string, 0, len(kvs))
 	for k := range kvs {

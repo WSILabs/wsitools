@@ -177,7 +177,7 @@ func init() {
 	rootCmd.AddCommand(validateCmd)
 }
 
-// probeUndecodableL0 opens the slide and decodes the L0 (0,0) tile of every
+// probeUndecodableL0 opens the slide and decodes the first stored L0 tile of every
 // plane (each pyramid, channel and focal plane) as a readability probe. One
 // small tile per plane is cheap and is the definitive "readable by this tool"
 // signal (#43); probing every plane catches a Z-stack or multi-image file
@@ -204,8 +204,8 @@ func probeUndecodableL0(path string) (int, []validateFinding) {
 			var msg string
 			if len(pl.Levels) == 0 {
 				msg = "no pyramid levels to decode"
-			} else if _, err := pl.Levels[0].DecodedTile(0, 0); err != nil {
-				msg = fmt.Sprintf("L0 tile (0,0) is not decodable (unsupported/unregistered tile codec?): %v", err)
+			} else if x, y, err := probeFirstTile(&pl.Levels[0]); err != nil {
+				msg = fmt.Sprintf("L0 tile (%d,%d) is not decodable (unsupported/unregistered tile codec?): %v", x, y, err)
 			} else {
 				decoded++
 				continue
@@ -232,6 +232,22 @@ func probeUndecodableL0(path string) (int, []validateFinding) {
 		findings = append(findings, undecodable(nil, "no pyramid levels to decode", 1))
 	}
 	return decoded, findings
+}
+
+// probeFirstTile decodes level l's first tile in row-major order that holds
+// data: a sparse slide (MRXS, a sparsified DICOM or IFE) can leave out tile
+// (0,0). It returns the tile it decoded, or the one that failed. A level of
+// only empty tiles fails at (0,0).
+func probeFirstTile(l *wsireader.Level) (x, y int, err error) {
+	for y := range l.Grid.H {
+		for x := range l.Grid.W {
+			_, err := l.DecodedTile(x, y)
+			if !errors.Is(err, wsireader.ErrSparseTile) {
+				return x, y, err
+			}
+		}
+	}
+	return 0, 0, errors.New("every tile is empty")
 }
 
 // undecodable is an undecodable-tile error finding at pyramid (nil for the

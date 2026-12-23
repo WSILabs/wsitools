@@ -24,6 +24,7 @@ shared blank tile, or left empty where the format allows it.
 | Tile decisions, tuned on the fixture pool | `internal/sparsify`, `scripts/qa/sparsify-plan` | #165, #166 |
 | The command's plan, `--dry-run` and `--json` | `cmd/wsitools/sparsify*.go` | #167 |
 | Writing the TIFF family, provenance, `info` | `cmd/wsitools/sparsify_write.go` | #169 |
+| Writing DICOM and IFE (empty tiles) | `cmd/wsitools/sparsify_write.go`, `internal/ife` (`SkipTile`), `internal/dicomwriter` (`DerivationDescription`) | this PR |
 
 The survey put the savings at about 14% of stored bytes overall, with a median
 of about 18% per slide and a range of 0–77%. Background tiles are 50–80% of a
@@ -292,8 +293,14 @@ integration tests run it on every target.
 - Provenance: SVS adds the property `WSITools Sparsify`, OME-TIFF a
   `CommentAnnotation` (namespace `wsitools/sparsify`), and generic TIFF and
   COG-WSI append to the provenance string in the ImageDescription. The eight
-  private tags 65080–65087 were all in use. Every format records the same
-  string, `wsitools/<version> sparsify ...`.
+  private tags 65080–65087 were all in use. DICOM writes it as the Derivation
+  Description and as the Contribution Description of a Contributing
+  Equipment item (purpose: DCM 109103, Modifying Equipment). IFE adds the
+  attribute `wsitools-sparsify`. Every format records the same string,
+  `wsitools/<version> sparsify ...`.
+- DICOM output takes JPEG, JPEG 2000, HTJ2K and JPEG XL tiles as stored; IFE
+  only 256-pixel JPEG or AVIF tiles, one codec for the whole pyramid. Other
+  sources are refused: sparsify never re-encodes tissue.
 - RGB brightfield, 8-bit, a single plane and a single region. Fluorescence,
   Z-stacks and multi-region slides are refused with the usual unsupported-input
   error. The mask is 2D in level-0 x/y, so Z-stacks can later apply one mask to
