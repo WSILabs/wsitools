@@ -3,6 +3,7 @@ package sparsify
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,6 +12,8 @@ import (
 	"github.com/wsilabs/wsireader/decoder"
 	_ "github.com/wsilabs/wsireader/decoder/all"
 	_ "github.com/wsilabs/wsireader/formats/all"
+
+	"github.com/wsilabs/wsitools/internal/tissue"
 )
 
 func fixture(t *testing.T, rel string) *wsireader.Slide {
@@ -99,29 +102,31 @@ func TestParseCheck(t *testing.T) {
 	}
 }
 
-// contents decodes every tile of level l and returns its content against bg.
-func contents(t *testing.T, l *wsireader.Level, bg [3]uint8) []float64 {
+// judgeAll decodes and judges every tile of level l against bg.
+func judgeAll(t *testing.T, l *wsireader.Level, bg [3]uint8) []Judgment {
 	t.Helper()
-	c := make([]float64, l.Grid.W*l.Grid.H)
+	minPx := MinPixels(l, MinObject)
+	cls := NewClasses(bg)
+	c := make([]Judgment, l.Grid.W*l.Grid.H)
 	for y := range l.Grid.H {
 		for x := range l.Grid.W {
 			img, err := l.DecodedTile(x, y, wsireader.WithFormat(decoder.RGB8))
 			if err != nil {
 				t.Fatal(err)
 			}
-			c[y*l.Grid.W+x] = Content(l, img, x, y, bg)
+			c[y*l.Grid.W+x] = Judge(l, img, x, y, cls, minPx)
 		}
 	}
 	return c
 }
 
 // TestSmallCrop runs the detector on CMU-1-Small-Region, a 2220x2967 crop.
-// Its thumbnail is near full resolution, where JPEG noise on the glass scores
-// above the detector's lowest threshold, so the detector keeps everything:
-// safe, with no savings.
+// Its thumbnail is near full resolution, where JPEG noise on the glass would
+// score above the detector's lowest automatic threshold; MinThreshold keeps
+// the detector working there, so the plan still drops the empty glass.
 func TestSmallCrop(t *testing.T) {
 	p := fixture(t, "svs/CMU-1-Small-Region.svs").Default()
-	plan, err := Make(context.Background(), p, Options{Margin: 1, Check: CheckAll})
+	plan, err := Make(context.Background(), p, Options{Check: CheckAll})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,11 +156,11 @@ func TestCheckRescues(t *testing.T) {
 	}
 	d := plan.Levels[0].Dropped
 	nr := 0
-	for i, c := range contents(t, l, bg) {
-		if d.Bits[i] != (c <= MaxContent) {
-			t.Errorf("tile %d,%d: content %.3f, dropped %v", i%d.W, i/d.W, c, d.Bits[i])
+	for i, c := range judgeAll(t, l, bg) {
+		if d.Bits[i] != !c.Keep {
+			t.Errorf("tile %d,%d: %+v, dropped %v", i%d.W, i/d.W, c, d.Bits[i])
 		}
-		if c > MaxContent {
+		if c.Keep {
 			nr++
 		}
 	}
@@ -181,7 +186,7 @@ func TestCheckNear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := contents(t, l, bg)
+	c := judgeAll(t, l, bg)
 	keep := NewGrid(l.Grid.W, l.Grid.H)
 	keep.Set(0, 0, true)
 	plan, err := Make(context.Background(), p, Options{Keep: keep, Check: CheckNear, Background: &bg})
@@ -192,24 +197,25 @@ func TestCheckNear(t *testing.T) {
 	for y := range d.H {
 		for x := range d.W {
 			near := x <= NearTiles && y <= NearTiles
-			tissue := c[y*d.W+x] > MaxContent
+			tissue := c[y*d.W+x].Keep
 			want := !(x == 0 && y == 0) && (!near || !tissue)
 			if d.At(x, y) != want {
-				t.Errorf("tile %d,%d (near %v, content %.3f): dropped %v, want %v", x, y, near, c[y*d.W+x], d.At(x, y), want)
+				t.Errorf("tile %d,%d (near %v, %+v): dropped %v, want %v", x, y, near, c[y*d.W+x], d.At(x, y), want)
 			}
 		}
 	}
 }
 
 // TestPyramid sparsifies CMU-1 (three levels, 4x apart) with the detector
-// and checks that every dropped tile, at every level, is background in its
-// own pixels.
+// and checks the dropped tiles in their own pixels: at level 0, none holds a
+// stained object the check would keep; at every level, none is more than
+// MaxStained stained. (A lower level can merge dust specks into one object.)
 func TestPyramid(t *testing.T) {
 	if testing.Short() {
 		t.Skip("decodes CMU-1's level 0")
 	}
 	p := fixture(t, "svs/CMU-1.svs").Default()
-	plan, err := Make(context.Background(), p, Options{Margin: 1, Check: CheckAll})
+	plan, err := Make(context.Background(), p, Options{Check: CheckAll})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,9 +224,13 @@ func TestPyramid(t *testing.T) {
 	}
 	t.Logf("background %v, threshold %.1f on %dx%d; checked %d, rescued %d",
 		plan.Background, plan.Threshold, plan.DetectorW, plan.DetectorH, plan.Checked, len(plan.Rescued))
-	if !plan.Detected || plan.Threshold < 3 || plan.Threshold > 30 {
+	if !plan.Detected || plan.Threshold < MinThreshold || plan.Threshold > 30 {
 		t.Errorf("detected %v, threshold %v", plan.Detected, plan.Threshold)
 	}
+	if plan.Fallback {
+		t.Errorf("fell back to threshold %.1f on a clean slide (rescued %d of %d)", plan.FallbackThreshold, len(plan.Rescued), plan.Checked)
+	}
+	cls := NewClasses(plan.Background)
 	for i := range p.Levels {
 		l := &p.Levels[i]
 		d := plan.Levels[i].Dropped
@@ -228,6 +238,7 @@ func TestPyramid(t *testing.T) {
 			t.Fatalf("level %d: plan is %dx%d, grid %dx%d", i, d.W, d.H, l.Grid.W, l.Grid.H)
 		}
 		worst := 0.0
+		minPx := MinPixels(l, plan.MinObject)
 		for y := range d.H {
 			for x := range d.W {
 				if !d.At(x, y) {
@@ -237,12 +248,136 @@ func TestPyramid(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				worst = max(worst, Content(l, img, x, y, plan.Background))
+				j := Judge(l, img, x, y, cls, minPx)
+				if i == 0 && j.Keep {
+					t.Errorf("level 0 tile %d,%d dropped: %+v", x, y, j)
+				}
+				worst = max(worst, j.Stained)
 			}
 		}
-		t.Logf("level %d: dropped %d of %d, worst content %.4f", i, d.Count(), len(d.Bits), worst)
-		if d.Count() == 0 || worst > MaxContent {
-			t.Errorf("level %d: dropped %d, worst content %.4f", i, d.Count(), worst)
+		t.Logf("level %d: dropped %d of %d, most stained %.4f", i, d.Count(), len(d.Bits), worst)
+		if d.Count() == 0 || worst > MaxStained {
+			t.Errorf("level %d: dropped %d, most stained %.4f", i, d.Count(), worst)
 		}
+	}
+}
+
+func TestLargestObject(t *testing.T) {
+	// 6x5: a 2x2 object inside, and a 2-pixel diagonal touching the edge,
+	// which counts double.
+	m := []bool{
+		false, false, false, false, false, true,
+		false, true, true, false, true, false,
+		false, true, true, false, false, false,
+		false, false, false, false, false, false,
+		false, false, false, false, false, false,
+	}
+	if got := largestObject(m, 6, 5); got != 4 {
+		t.Errorf("largestObject = %d, want 4", got)
+	}
+	m[3*6+3] = true // joins the square diagonally: 5 pixels, inside
+	if got := largestObject(m, 6, 5); got != 5 {
+		t.Errorf("largestObject = %d, want 5", got)
+	}
+}
+
+// TestClasses checks the lookup table against the ΔE it stands for.
+func TestClasses(t *testing.T) {
+	bg := [3]uint8{243, 243, 243}
+	cls := NewClasses(bg)
+	gL, ga, gb := tissue.Lab(bg[0], bg[1], bg[2])
+	for i := 0; i < 1<<24; i += 997 {
+		r, g, b := uint8(i>>16), uint8(i>>8), uint8(i)
+		L, a, bb := tissue.Lab(r, g, b)
+		dl := math.Max(0, gL-L)
+		d := math.Sqrt(dl*dl + (a-ga)*(a-ga) + (bb-gb)*(bb-gb))
+		want := uint8(glass)
+		if d > CoreDE {
+			want = core
+		} else if d > StainDE {
+			want = stained
+		}
+		if got := cls.t[i]; got != want {
+			t.Fatalf("%d,%d,%d (ΔE %.2f): class %d, want %d", r, g, b, d, got, want)
+		}
+	}
+	if cls.t[int(bg[0])<<16|int(bg[1])<<8|int(bg[2])] != glass {
+		t.Error("the background isn't glass")
+	}
+}
+
+// TestFillHoles keeps small enclosed groups of dropped tiles and leaves large
+// ones and those reaching the edge dropped.
+func TestFillHoles(t *testing.T) {
+	// 1 dropped, 0 kept. A: a 2-tile hole; B: a 6-tile hole; C: reaches the
+	// edge. Diagonal contact (D) doesn't connect a hole to the outside.
+	rows := []string{
+		"1111111111",
+		"1000000001",
+		"1011000001",
+		"1000011101",
+		"1000011101",
+		"1010000001",
+		"0100000001",
+	}
+	d := NewGrid(len(rows[0]), len(rows))
+	for y, r := range rows {
+		for x, c := range r {
+			d.Set(x, y, c == '1')
+		}
+	}
+	before := d.Count()
+	f := FillHoles(d, 4)
+	want := [][2]int{{2, 2}, {3, 2}, {2, 5}}
+	if f.Count() != len(want) {
+		t.Fatalf("filled %d tiles, want %d", f.Count(), len(want))
+	}
+	for _, w := range want {
+		if !f.At(w[0], w[1]) || d.At(w[0], w[1]) {
+			t.Errorf("tile %v not filled", w)
+		}
+	}
+	if d.Count() != before-len(want) {
+		t.Errorf("dropped %d, want %d", d.Count(), before-len(want))
+	}
+	if !d.At(5, 3) {
+		t.Error("the 6-tile hole was filled")
+	}
+}
+
+// TestFallback runs OS-2.ndpi, a pale IHC section of fatty tissue, where the
+// detector's mask at MinThreshold misses much of the tissue and the check
+// rescues over half the candidates: the plan falls back to the detector's own
+// lower threshold as well, so it drops no more than with the floor alone.
+func TestFallback(t *testing.T) {
+	if testing.Short() {
+		t.Skip("decodes OS-2's level 0")
+	}
+	p := fixture(t, "ndpi/OS-2.ndpi").Default()
+	auto, err := Make(context.Background(), p, Options{Check: CheckAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	floor, err := Make(context.Background(), p, Options{Check: CheckAll, Threshold: MinThreshold})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("auto: threshold %.1f, fallback %v at %.1f, rescued %d of %d, dropped %d; floor alone: dropped %d",
+		auto.Threshold, auto.Fallback, auto.FallbackThreshold, len(auto.Rescued), auto.Checked,
+		auto.Levels[0].DroppedN(), floor.Levels[0].DroppedN())
+	if !auto.Fallback || auto.FallbackThreshold >= MinThreshold {
+		t.Fatalf("no fallback: %v at %.1f", auto.Fallback, auto.FallbackThreshold)
+	}
+	if floor.Fallback {
+		t.Error("fell back with an explicit threshold")
+	}
+	a, f := auto.Levels[0].Dropped, floor.Levels[0].Dropped
+	for i := range a.Bits {
+		if a.Bits[i] && !f.Bits[i] {
+			t.Fatalf("tile %d dropped only with the fallback", i)
+		}
+	}
+	if a.Count() >= f.Count() {
+		t.Errorf("the fallback kept nothing more: %d dropped, %d without", a.Count(), f.Count())
 	}
 }

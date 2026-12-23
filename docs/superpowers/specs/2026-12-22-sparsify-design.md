@@ -1,8 +1,9 @@
 # `wsitools sparsify`: Design
 
 **Status:** settled with the maintainer on 2026-12-21/22, ready to build. The
-confirm test's numbers will be tuned on hard cases (see
-[The confirm test](#the-confirm-test)). This note
+confirm test was tuned on the fixture pool on 2026-12-22 (see
+[The confirm test](#the-confirm-test)); the hard cases (fat, pale IHC, frozen
+sections, cytology, pen marks) are still to be checked. This note
 supersedes the specifics in WSILabs/wsitools#144, which was a preliminary
 sketch.
 
@@ -88,9 +89,10 @@ The flags reuse existing names wherever there's an existing name.
 |---|---|---|
 | `--mask FILE` | — | Polygons that say what to keep (see [The mask](#the-mask)). Used instead of the detector. |
 | `--mask-class NAME` | all classes | Use only the features of one class, e.g. a Tissue outline. |
-| `--margin N` | 1 | Tiles at level 0 kept around the mask. A µm unit can come later. |
-| `--threshold ΔE` | auto | Overrides the detector's own threshold (the triangle method, clamped to 3–30 ΔE). |
+| `--margin N` | 0 | Tiles at level 0 kept around the mask. A µm unit can come later. With `--check` on, the check already keeps any tile at the mask's edge that holds tissue. |
+| `--threshold ΔE` | auto | Overrides the detector's own threshold (the triangle method, clamped to 3–30 ΔE, and raised to at least 8). |
 | `--check all\|near\|off` | `all` | The full-resolution confirm (see [The check](#the-check)). |
+| `--min-object µm²` | 40 | The smallest stained object that keeps a tile in the check (see [The confirm test](#the-confirm-test)). Lower it for cytology. |
 | `--background R,G,B` | estimated | The blank tile's color. Only matters for the TIFF family. |
 
 ### Reporting
@@ -180,11 +182,68 @@ struggled on that slide.
 
 ### The confirm test
 
-A candidate is background if at least 99% of its pixels are within ±20 per
-channel of the background color: the savings survey's rule. It starts there and
-gets tightened if the hard cases lose tissue: fat, pale IHC, frozen sections,
-cytology and pen marks. A "no texture" condition (local variance or edge
-density) is the next step if the color rule alone isn't enough.
+The survey's rule (a tile is background if 99% of its pixels are within ±20
+per channel of the background) proved both too conservative and inconsistent
+across slides: it rescued dust, specks, out-of-focus smudges and JPEG noise on
+the glass. The test is now about the size of what's stained:
+
+- A pixel's distance from the background is its CIELAB ΔE, with lightness
+  counted only when darker, as in the detector: brighter than the glass (a
+  scanner's white fill) isn't stain.
+- A pixel is **stained** above 10 ΔE and **core** above 20 ΔE.
+- An **object** is an 8-connected group of core pixels. One touching the
+  tile's edge counts double, since part of it may lie in the next tile.
+- A tile is kept if its largest object is at least `--min-object` µm² (40 by
+  default, about one lymphocyte nucleus; converted to pixels with the level's
+  resolution, or 0.5 µm/px if it has none), or if more than 1% of its pixels
+  are stained, however small each object is. The stained share is measured
+  on the mean colors of 4x4-pixel blocks: compression noise tints scattered
+  single pixels of bare glass by more than 10 ΔE (on JP2K-33003-1.svs, a
+  JPEG 2000 slide, 5–36% of a blank tile's pixels), and averaging cancels it,
+  while stain spread thin over an area survives.
+
+Dust is a dark dot in a pale blurred ring and a smudge is pale throughout, so
+neither grows a large core; a nucleus is dark throughout. On the review sheets
+(the tiles nearest the cutoff on each side), 10 µm² rescued tiles holding only
+specks of stained grit; 40 µm² drops tiles whose only content is a few red
+cells or a single small cell. Cytology, where single cells matter, wants a
+lower `--min-object`.
+
+**No holes in tissue.** On pale, fatty tissue (OS-2.ndpi, a faint IHC
+section of breast), single tiles of fat with one nucleus, or of faint stroma,
+fall just under any object size, so the check dropped hundreds of tiles
+scattered inside the tissue. So when the detector made the mask and the check
+ran, a group of dropped level-0 tiles (4-connected) that doesn't reach the
+slide's edge and has at most 16 tiles is kept. Holes that small save little;
+a large enclosed area, such as a vessel's lumen, is still dropped. With
+`--mask` the mask's holes are honored, and with `--check off` exactly the mask
+is kept, so neither fills holes. The dry run reports the tiles kept this way.
+
+The detector's automatic threshold is also raised to at least 8 ΔE: at the
+triangle method's floor of 3, JPEG noise and faint glass texture joined the
+mask, so the check was asked about tiles the detector should have dropped
+itself. With the check on by default, the margin's default is 0.
+
+**Falling back when the check disagrees.** The floor can cost pale tissue: on
+OS-2.ndpi the mask at 8 missed most of the fatty tissue, which the check then
+had to rescue tile by tile. So when the floor raised the threshold and the
+check rescues more than 10% of the candidates, the detector's mask at its own
+lower threshold is kept as well. Both masks come from the same thumbnail. On
+the fixture pool, 21 slides rescue 0–8% and keep the floor's savings; four
+fall back, rescuing 12–53% (OS-2.ndpi, Hamamatsu-1.ndpi and both Leica SCN
+slides, whose black canvas edges count as rescues). The fallback only keeps more tiles. The
+dry run reports it.
+
+**Known limit.** A fat lobule with almost no nuclei, outside the detector's
+mask (even at its lower threshold) and larger than 16 tiles, can still be
+dropped: its membranes are barely above 10 ΔE and too thin to grow an object.
+A few such patches remain on OS-2.ndpi. `--mask` covers such slides; a trained
+tissue model on the thumbnail, as an optional detector, would be the real fix.
+
+**Cost.** Each pixel's class is looked up in a table of all 16.7 million RGB
+colors, built once per slide against its background (16 MB, about 0.2 s). The
+stained share is measured first, on the 4x4 blocks; a tile it already keeps
+isn't searched for objects. So the check costs little more than decoding.
 
 ### The background color
 
