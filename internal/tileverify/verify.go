@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"runtime"
 	"sort"
 	"sync"
@@ -57,6 +58,9 @@ type Options struct {
 	MaxContent float64
 	// Workers decode tiles in parallel. Default runtime.NumCPU().
 	Workers int
+	// Window, when set, is the crop the output was cut to (sparsify --rect):
+	// each output level is the source level's tiles inside it.
+	Window *sparsify.Window
 	// MaxProblems caps the slots listed per level (counts stay exact).
 	// Default 20.
 	MaxProblems int
@@ -125,11 +129,20 @@ func Verify(ctx context.Context, src, out *wsireader.Slide, o Options) (*Report,
 	if len(sp.Levels) != len(op.Levels) {
 		return nil, fmt.Errorf("%w: %d levels, source %d", ErrNotTileCopy, len(op.Levels), len(sp.Levels))
 	}
+	if o.Window != nil && len(o.Window.Levels) != len(sp.Levels) {
+		return nil, fmt.Errorf("tileverify: the window has %d levels, the source %d", len(o.Window.Levels), len(sp.Levels))
+	}
+	offs := make([]image.Point, len(sp.Levels))
 	for i := range sp.Levels {
 		s, d := &sp.Levels[i], &op.Levels[i]
-		if s.Size != d.Size || s.TileSize != d.TileSize || s.Grid != d.Grid {
-			return nil, fmt.Errorf("%w: level %d is %v in %v tiles, source %v in %v", ErrNotTileCopy,
-				i, d.Size, d.TileSize, s.Size, s.TileSize)
+		size, grid := s.Size, s.Grid
+		if o.Window != nil {
+			wl := o.Window.Levels[i]
+			size, grid, offs[i] = wl.Size, wsireader.Size{W: wl.Tiles.Dx(), H: wl.Tiles.Dy()}, wl.Tiles.Min
+		}
+		if size != d.Size || s.TileSize != d.TileSize || grid != d.Grid {
+			return nil, fmt.Errorf("%w: level %d is %v in %v tiles, want %v in %v", ErrNotTileCopy,
+				i, d.Size, d.TileSize, size, s.TileSize)
 		}
 	}
 	r := &Report{}
@@ -143,7 +156,7 @@ func Verify(ctx context.Context, src, out *wsireader.Slide, o Options) (*Report,
 		r.Background = bg
 	}
 	for i := range sp.Levels {
-		l, err := verifyLevel(ctx, &sp.Levels[i], &op.Levels[i], r.Background, o)
+		l, err := verifyLevel(ctx, &sp.Levels[i], &op.Levels[i], offs[i], r.Background, o)
 		if err != nil {
 			return nil, err
 		}
@@ -152,7 +165,8 @@ func Verify(ctx context.Context, src, out *wsireader.Slide, o Options) (*Report,
 	return r, nil
 }
 
-func verifyLevel(ctx context.Context, sl, ol *wsireader.Level, bg [3]uint8, o Options) (Level, error) {
+// verifyLevel checks each slot of ol against sl's tile off from it.
+func verifyLevel(ctx context.Context, sl, ol *wsireader.Level, off image.Point, bg [3]uint8, o Options) (Level, error) {
 	lv := Level{Index: sl.Index, colorCounts: map[[3]uint8]int{}}
 	type job struct{ x, y int }
 	type result struct {
@@ -167,15 +181,15 @@ func verifyLevel(ctx context.Context, sl, ol *wsireader.Level, bg [3]uint8, o Op
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
-				s, c := checkSlot(sl, ol, j.x, j.y, bg, o)
+				s, c := checkSlot(sl, ol, j.x, j.y, off, bg, o)
 				results <- result{s, c}
 			}
 		}()
 	}
 	go func() {
 		defer close(jobs)
-		for y := range sl.Grid.H {
-			for x := range sl.Grid.W {
+		for y := range ol.Grid.H {
+			for x := range ol.Grid.W {
 				select {
 				case jobs <- job{x, y}:
 				case <-ctx.Done():
@@ -225,13 +239,18 @@ func verifyLevel(ctx context.Context, sl, ol *wsireader.Level, bg [3]uint8, o Op
 	return lv, nil
 }
 
-func checkSlot(sl, ol *wsireader.Level, x, y int, bg [3]uint8, o Options) (Slot, [3]uint8) {
+// checkSlot checks ol's slot x, y against sl's tile at off from it. Areas
+// are measured in the source's coordinates, where the crop's edge tiles are
+// the source's own.
+func checkSlot(sl, ol *wsireader.Level, x, y int, off image.Point, bg [3]uint8, o Options) (Slot, [3]uint8) {
 	s := Slot{X: x, Y: y}
+	ox, oy := x, y
+	x, y = x+off.X, y+off.Y
 	fail := func(k Kind, err error) (Slot, [3]uint8) {
 		s.Kind, s.Detail = k, err.Error()
 		return s, [3]uint8{}
 	}
-	ob, err := ol.Tile(x, y)
+	ob, err := ol.Tile(ox, oy)
 	if errors.Is(err, wsireader.ErrSparseTile) {
 		s.Kind = Empty
 		img, err := sl.DecodedTile(x, y, wsireader.WithFormat(decoder.RGB8))
@@ -252,7 +271,7 @@ func checkSlot(sl, ol *wsireader.Level, x, y int, bg [3]uint8, o Options) (Slot,
 		s.Kind = Copied
 		return s, [3]uint8{}
 	}
-	oimg, err := ol.DecodedTile(x, y, wsireader.WithFormat(decoder.RGB8))
+	oimg, err := ol.DecodedTile(ox, oy, wsireader.WithFormat(decoder.RGB8))
 	if err != nil {
 		return fail(Failed, err)
 	}

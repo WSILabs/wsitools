@@ -418,6 +418,15 @@ How tiles are chosen:
 - A lower level's tile is dropped only if every level-0 tile under it was.
 - `--margin N` keeps N more level-0 tiles around the tissue.
 
+`--rect X,Y,W,H` (level-0 pixels, as in `crop`) crops and sparsifies in one
+pass. So that every level is still copied as stored, the rectangle is snapped
+outward to the coarsest level's tile grid: with levels 4× apart and 256-pixel
+tiles, a three-level slide snaps to multiples of 4,096 pixels. The report
+gives both rectangles, and the provenance the snapped one. Only the tiles
+inside it are checked, and the thumbnail is made again from the crop; the
+label and macro are kept. A slide whose levels aren't level 0 reduced by a
+whole factor is refused, and so is a rectangle with no tissue in it.
+
 The output records how it was made (`info` shows it as `Sparsified`). DICOM
 records it in the Derivation Description and a Contributing Equipment item,
 IFE in the attribute `wsitools-sparsify`.
@@ -437,6 +446,7 @@ wsitools sparsify -o sparse.svs slide.svs
 wsitools sparsify --dry-run -o sparse.svs slide.svs
 wsitools sparsify --to cog-wsi --min-object 10 -o sparse.tiff cytology.svs
 wsitools sparsify --to dicom -o sparse-dicom slide.svs
+wsitools sparsify --rect 20000,10000,8000,6000 -o tumor.svs slide.svs
 ```
 
 ---

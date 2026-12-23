@@ -11,7 +11,6 @@ import (
 	"github.com/wsilabs/wsireader/tileorder"
 
 	"github.com/wsilabs/wsitools/internal/blanktile"
-	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/dicomedit"
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
 	"github.com/wsilabs/wsitools/internal/source"
@@ -100,8 +99,7 @@ func blankTileFor(lvl source.Level, srcRawJP2K uint16, bg [3]uint8) ([]byte, err
 					continue // a sparse source tile: try the next
 				}
 				sample := buf[:n]
-				rgb := jpegTilePhotometric(sample) == codec.PhotometricRGB
-				return blanktile.JPEG(sample, nil, rgb, blanktile.RGB(bg))
+				return blanktile.JPEG(sample, nil, jpegDecodesRGB(sample), blanktile.RGB(bg))
 			}
 		}
 		return nil, errors.New("no tile to frame the blank tile on")
@@ -110,6 +108,62 @@ func blankTileFor(lvl source.Level, srcRawJP2K uint16, bg [3]uint8) ([]byte, err
 		return blanktile.Raw(tileCopyLevelCompression(lvl.Compression(), srcRawJP2K), int(source.LevelPredictor(lvl)), ts.X, ts.Y, blanktile.RGB(bg))
 	}
 	return nil, fmt.Errorf("%w %s tiles yet (WSILabs/wsitools#168)", errNoBlankTile, lvl.Compression())
+}
+
+// jpegDecodesRGB reports whether a decoder reads the components of the JPEG
+// tile as R, G, B rather than Y, Cb, Cr, by libjpeg's rule: a JFIF marker
+// means YCbCr; else an Adobe APP14 marker's transform (0 is RGB); else
+// component IDs 'R', 'G', 'B' mean RGB, and anything else YCbCr. The blank
+// tile must decode as the copied tiles beside it do. (jpegTilePhotometric,
+// which picks a TIFF tag, takes a stream with none of these as RGB, as
+// Aperio's are: wsireader then adds the APP14 marker when it splices the
+// level's JPEGTables, and TileInto returns it.)
+func jpegDecodesRGB(tile []byte) bool {
+	jfif, adobe := false, -1
+	var ids []byte
+	for i := 0; i+3 < len(tile); {
+		if tile[i] != 0xFF {
+			i++
+			continue
+		}
+		m := tile[i+1]
+		switch {
+		case m == 0xFF:
+			i++
+			continue
+		case m == 0xD8 || m == 0x01 || (m >= 0xD0 && m <= 0xD7):
+			i += 2
+			continue
+		case m == 0xDA || m == 0xD9:
+			i = len(tile)
+			continue
+		}
+		n := int(tile[i+2])<<8 | int(tile[i+3])
+		if n < 2 || i+2+n > len(tile) {
+			break
+		}
+		seg := tile[i+4 : i+2+n]
+		switch {
+		case m == 0xE0 && len(seg) >= 5 && string(seg[:5]) == "JFIF\x00":
+			jfif = true
+		case m == 0xEE && len(seg) >= 12 && string(seg[:5]) == "Adobe":
+			adobe = int(seg[11])
+		case m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC && len(seg) >= 6:
+			for c := range int(seg[5]) {
+				if 6+3*c < len(seg) {
+					ids = append(ids, seg[6+3*c])
+				}
+			}
+		}
+		i += 2 + n
+	}
+	switch {
+	case jfif:
+		return false
+	case adobe >= 0:
+		return adobe == 0
+	}
+	return string(ids) == "RGB"
 }
 
 // sparsifyProvenance is what a sparsified output records about how it was
@@ -127,6 +181,9 @@ func sparsifyProvenance(p *sparsify.Plan) string {
 	}
 	fmt.Fprintf(&b, " margin=%d check=%s min-object=%gum2 background=%d,%d,%d",
 		p.Margin, p.Check, p.MinObject, p.Background[0], p.Background[1], p.Background[2])
+	if w := p.Window; w != nil {
+		fmt.Fprintf(&b, " rect=%d,%d,%d,%d", w.Rect.Origin.X, w.Rect.Origin.Y, w.Rect.Size.W, w.Rect.Size.H)
+	}
 	return b.String()
 }
 
@@ -216,12 +273,18 @@ func (l droppedLevel) DecodedTile(x, y int) (*decoder.Image, error) {
 // plan's dropped tiles stored as each level's shared blank tile (the TIFF
 // family) or left out (DICOM, IFE).
 func writeSparsified(r *sparsifyRun) error {
-	src, err := source.Open(r.args.Input)
+	opened, err := source.Open(r.args.Input)
 	if err != nil {
 		return source.OpenFailed(r.args.Input, err)
 	}
-	defer src.Close()
-	rawJP2K := rawJP2KTileCopyTag(r.args.Input, src)
+	defer opened.Close()
+	rawJP2K := rawJP2KTileCopyTag(r.args.Input, opened)
+	src := opened
+	if r.cropped {
+		if src, err = cropSource(opened, r.slide, r.window, r.target == "svs" && !r.args.NoAssociated); err != nil {
+			return err
+		}
+	}
 	drops, err := newTileDrops(src, r.plan, rawJP2K, r.storage == "shared")
 	if err != nil {
 		return err

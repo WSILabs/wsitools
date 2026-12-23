@@ -22,7 +22,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
     `Sparsified` (`metadata.sparsified` in JSON).
   - `--dry-run` reports what would be dropped. `--json` prints the report
     for a dry run or a real one (docs/machine-interface.md).
-  - Not yet supported: `--mask`, `--rect`, and, for the TIFF family, blank
+  - `--rect X,Y,W,H` crops and sparsifies in one pass. The rectangle is
+    snapped outward to the coarsest level's tile grid, so that every level
+    is still copied as stored.
+  - Not yet supported: `--mask`, and, for the TIFF family, blank
     tiles for JPEG 2000 and other codecs (wsitools#168). Multi-region,
     Z-stack and fluorescence slides are refused.
 - The DICOM writer can record how an image was derived (Derivation

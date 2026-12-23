@@ -21,7 +21,12 @@ type sparsifyReport struct {
 	DryRun  bool   `json:"dry_run"`
 	Target  string `json:"target"`
 	Storage string `json:"storage"`
-	Mask    struct {
+	Crop    *struct {
+		Requested planRect `json:"requested"`
+		Rect      planRect `json:"rect"`
+		Whole     bool     `json:"whole"`
+	} `json:"crop"`
+	Mask struct {
 		Source    string  `json:"source"`
 		Threshold float64 `json:"threshold"`
 	} `json:"mask"`
@@ -42,6 +47,14 @@ type sparsifyReport struct {
 		Stored, Saved int64
 	} `json:"bytes"`
 	Map []string `json:"map"`
+}
+
+// planRect is a rectangle in the report, in level-0 pixels.
+type planRect struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	W int `json:"w"`
+	H int `json:"h"`
 }
 
 // TestSparsifyDryRun: sparsify --dry-run --json writes nothing and reports
@@ -159,6 +172,9 @@ func TestSparsifyRefusals(t *testing.T) {
 		{"no format", []string{"--dry-run", "--to", "dzi", "-o", out}, "svs/CMU-1-Small-Region.svs", "unsupported_operation"},
 		{"fluorescence", []string{"--dry-run", "--to", "tiff", "-o", out}, "ome-tiff/LuCa-7color_crop.ome.tiff", "input_unsupported"},
 		{"z-stack", []string{"--dry-run", "--to", "tiff", "-o", out}, "dicom/3DHISTECH-ZSTACK-crop", "unsupported_operation"},
+		{"rect outside the slide", []string{"--dry-run", "--rect", "5000,5000,10,10", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
+		{"rect over glass", []string{"--dry-run", "--rect", "240,0,1,1", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
+		{"bad rect", []string{"--dry-run", "--rect", "1,2,3", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := filepath.Join(td, c.fixture)

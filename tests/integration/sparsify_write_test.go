@@ -6,13 +6,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/wsilabs/wsireader"
 
+	"github.com/wsilabs/wsitools/internal/sparsify"
 	"github.com/wsilabs/wsitools/internal/tileverify"
 )
 
@@ -29,20 +32,29 @@ func TestSparsifyWrites(t *testing.T) {
 		// ife converts the fixture to IFE first (there is no IFE fixture
 		// in CI): IFE copies only 256-pixel JPEG or AVIF tiles.
 		ife bool
+		// rect is --rect, or "".
+		rect string
 	}{
-		{"svs", "svs/CMU-1-Small-Region.svs", "", ".svs", false},
-		{"svs to tiff", "svs/CMU-1-Small-Region.svs", "tiff", ".tiff", false},
-		{"svs to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false},
-		{"svs to cog-wsi", "svs/CMU-1-Small-Region.svs", "cog-wsi", ".tiff", false},
-		{"lzw svs", "svs/590_crop_lzw_imagescope.tif", "", ".svs", false},
-		{"lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff", false},
-		{"uncompressed to cog-wsi", "svs/590_crop_none_imagescope.tif", "cog-wsi", ".tiff", false},
-		{"cog-wsi", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "", ".tiff", false},
-		{"ome-tiff", "ome-tiff/CMU-1-Small-Region.ome.tiff", "", ".ome.tiff", false},
-		{"svs to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false},
-		{"jpeg 2000 svs to dicom", "svs/590_crop_jp2k_imagescope.svs", "dicom", "", false},
-		{"dicom", "dicom/scan_621_grundium_dicom", "", "", false},
-		{"ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true},
+		{"svs", "svs/CMU-1-Small-Region.svs", "", ".svs", false, ""},
+		{"svs to tiff", "svs/CMU-1-Small-Region.svs", "tiff", ".tiff", false, ""},
+		{"svs to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false, ""},
+		{"svs to cog-wsi", "svs/CMU-1-Small-Region.svs", "cog-wsi", ".tiff", false, ""},
+		{"lzw svs", "svs/590_crop_lzw_imagescope.tif", "", ".svs", false, ""},
+		{"lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff", false, ""},
+		{"uncompressed to cog-wsi", "svs/590_crop_none_imagescope.tif", "cog-wsi", ".tiff", false, ""},
+		{"cog-wsi", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "", ".tiff", false, ""},
+		{"ome-tiff", "ome-tiff/CMU-1-Small-Region.ome.tiff", "", ".ome.tiff", false, ""},
+		{"svs to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, ""},
+		{"jpeg 2000 svs to dicom", "svs/590_crop_jp2k_imagescope.svs", "dicom", "", false, ""},
+		{"dicom", "dicom/scan_621_grundium_dicom", "", "", false, ""},
+		{"ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true, ""},
+		{"rect", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "500,700,1000,1000"},
+		{"rect to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false, "500,700,1000,1000"},
+		{"rect to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, "500,700,1000,1000"},
+		{"rect dicom pyramid", "dicom/scan_621_grundium_dicom", "", "", false, "20000,20000,10000,10000"},
+		{"rect dicom pyramid to svs", "dicom/scan_621_grundium_dicom", "svs", ".svs", false, "20000,20000,10000,10000"},
+		// The coarsest level's tile is wider than the slide: the whole slide.
+		{"rect ife whole", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "500,700,1000,1000"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := filepath.Join(td, c.fixture)
@@ -60,6 +72,9 @@ func TestSparsifyWrites(t *testing.T) {
 			args := []string{"sparsify", "--json", "-o", out}
 			if c.to != "" {
 				args = append(args, "--to", c.to)
+			}
+			if c.rect != "" {
+				args = append(args, "--rect", c.rect)
 			}
 			dry, err := exec.Command(bin, append(append(append([]string{}, args...), "--dry-run"), src)...).Output()
 			if err != nil {
@@ -108,7 +123,8 @@ func TestSparsifyWrites(t *testing.T) {
 				t.Fatalf("open output: %v", err)
 			}
 			defer os_.Close()
-			v, err := tileverify.Verify(context.Background(), ss, os_, tileverify.Options{})
+			window := checkCrop(t, ss, os_, c.rect, rep, prov)
+			v, err := tileverify.Verify(context.Background(), ss, os_, tileverify.Options{Window: window})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -162,4 +178,43 @@ func TestSparsifyWrites(t *testing.T) {
 			}
 		})
 	}
+}
+
+// checkCrop checks a --rect run's report and output against sparsify.Snap
+// and returns the window the output was cut to, or nil when it wasn't cut.
+func checkCrop(t *testing.T, src, out *wsireader.Slide, rect string, rep sparsifyReport, prov string) *sparsify.Window {
+	t.Helper()
+	if rect == "" {
+		if rep.Crop != nil || strings.Contains(prov, "rect=") {
+			t.Errorf("no --rect, but crop %+v, provenance %q", rep.Crop, prov)
+		}
+		return nil
+	}
+	var x, y, w, h int
+	if _, err := fmt.Sscanf(rect, "%d,%d,%d,%d", &x, &y, &w, &h); err != nil {
+		t.Fatal(err)
+	}
+	win, err := sparsify.Snap(src.Default(), wsireader.Region{Origin: wsireader.Point{X: x, Y: y}, Size: wsireader.Size{W: w, H: h}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := rep.Crop
+	r := win.Rect
+	want := planRect{r.Origin.X, r.Origin.Y, r.Size.W, r.Size.H}
+	if c == nil || c.Requested != (planRect{x, y, w, h}) || c.Rect != want || c.Whole != win.Whole(src.Default()) {
+		t.Fatalf("crop %+v; want requested %v, rect %v, whole %v", c, rect, want, win.Whole(src.Default()))
+	}
+	if c.Whole {
+		if strings.Contains(prov, "rect=") {
+			t.Errorf("uncropped, but the provenance has a rect: %q", prov)
+		}
+		return nil
+	}
+	if !strings.Contains(prov, fmt.Sprintf("rect=%d,%d,%d,%d", r.Origin.X, r.Origin.Y, r.Size.W, r.Size.H)) {
+		t.Errorf("provenance %q doesn't record the crop", prov)
+	}
+	if got := out.Default().Levels[0].Size; got != r.Size {
+		t.Errorf("output level 0 is %v, the crop %v", got, r.Size)
+	}
+	return win
 }

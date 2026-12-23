@@ -25,6 +25,7 @@ shared blank tile, or left empty where the format allows it.
 | The command's plan, `--dry-run` and `--json` | `cmd/wsitools/sparsify*.go` | #167 |
 | Writing the TIFF family, provenance, `info` | `cmd/wsitools/sparsify_write.go` | #169 |
 | Writing DICOM and IFE (empty tiles) | `cmd/wsitools/sparsify_write.go`, `internal/ife` (`SkipTile`), `internal/dicomwriter` (`DerivationDescription`) | #170 |
+| `--rect`: crop and sparsify in one pass | `internal/sparsify` (`Snap`, `Options.Window`), `cmd/wsitools/sparsify_crop.go`, `internal/tileverify` (`Options.Window`) | — |
 
 The survey put the savings at about 14% of stored bytes overall, with a median
 of about 18% per slide and a range of 0–77%. Background tiles are 50–80% of a
@@ -84,7 +85,7 @@ The flags reuse existing names wherever there's an existing name.
 | `-o, --output` | required | Never the input path, even with `--force`. |
 | `-f, --force` | off | Overwrite an existing output. |
 | `--to` | the input's format | The TIFF family, DICOM, IFE. Required when the input's format can't be written. A path that would re-encode tissue is refused. For example, NDPI → SVS re-encodes: the verifier found pixel differences of up to 8. |
-| `--rect` | — | Crop and sparsify in one pass, snapped outward to the tile grid. |
+| `--rect` | — | Crop and sparsify in one pass, snapped outward to the coarsest level's tile grid so every level is copied as stored. |
 | `--no-associated` | off | As in `convert`. |
 
 ### What gets dropped
@@ -306,6 +307,21 @@ integration tests run it on every target.
   error. The mask is 2D in level-0 x/y, so Z-stacks can later apply one mask to
   every plane.
 - Always a new file; the input is never overwritten.
+- `--rect` snaps outward to the coarsest level's tile grid, so no level is
+  re-encoded; re-encoding the lower levels for a tight crop (as `crop
+  --lossless` does) was considered and set aside. The rectangle can grow a
+  lot: 4,096 level-0 pixels on a slide with levels 4× apart and 256-pixel
+  tiles. A slide whose levels aren't level 0 reduced by a whole factor is
+  refused. Only the tiles inside the crop are checked, and a hole the crop's
+  edge cuts through isn't filled, as at the slide's edge. The thumbnail is
+  made again from the crop.
+- COG-WSI: the shared blank tile breaks the ascending tile offsets a COG
+  needs (`validate` warns `block-order-mismatch`; GDAL's validator would
+  reject it), and a copy per slot saves nothing, since the blank tile is
+  about as big as the tiles it replaces. COG-WSI will store background tiles
+  empty instead (offset 0, byte count 0, as GDAL's `SPARSE_OK`), once
+  wsireader reads them as sparse (WSILabs/wsireader#148). GDAL shows them
+  black.
 - Left out: `--codec` and `--quality` (they'd re-encode tissue), `--tile-size`,
   `--factor`, `--crop-to-tissue`, raster (PNG) masks, a standalone
   `wsitools tissue` command (the dry run's JSON carries the mask), and DZI/SZI
