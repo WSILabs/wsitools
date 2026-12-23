@@ -6,9 +6,18 @@
 // supplied (Options.Keep), or the tissue detector's, run on a thumbnail of the
 // whole slide. The mask is grown by Options.Margin tiles. Every other tile is
 // a candidate to drop. Unless Options.Check is CheckOff, each candidate is then
-// decoded at full resolution and dropped only if its own pixels are
-// background; the others are rescued. The check can only keep tiles, never
-// drop more.
+// decoded at full resolution and dropped only if it holds no stained object of
+// at least Options.MinObject µm² (see Judge); the others are rescued. The check
+// can only keep tiles, never drop more.
+//
+// When the detector's threshold was raised to MinThreshold and the check then
+// rescued more than FallbackShare of the candidates, the floor's mask missed
+// tissue, so the detector's mask at its own lower threshold is kept as well.
+//
+// When the detector made the mask and the check ran, a group of dropped tiles
+// enclosed by kept ones and no larger than MaxHole tiles is kept too (see
+// FillHoles): on pale, fatty tissue the check passes single faint tiles inside
+// the tissue, and holes that small save little.
 //
 // A lower level's tile is dropped only if every level-0 tile under it was, so
 // levels can't disagree.
@@ -60,14 +69,19 @@ const (
 	// NearTiles is how close to a kept tile (in level-0 tiles) a candidate
 	// must be for CheckNear to decode it.
 	NearTiles = 4
-	// Tolerance is how far (per channel) a pixel may be from the background
-	// color and still count as background.
-	Tolerance = 20
-	// MaxContent is the largest share of non-background pixels a dropped tile
-	// may have.
-	MaxContent = 0.01
+	// MinThreshold is the lowest ΔE threshold the detector picks on its own.
+	// Its automatic threshold often falls to 3, where dust and specks on the
+	// glass count as tissue; the check, not the detector, guards faint tissue.
+	MinThreshold = 8.0
 	// DetectorSize bounds the thumbnail the tissue detector runs on.
 	DetectorSize = 2048
+	// FallbackShare: when the check rescues more than this share of the
+	// candidates, the detector's mask at MinThreshold missed tissue, and its
+	// mask at its own lower threshold is kept as well.
+	FallbackShare = 0.10
+	// MaxHole is the largest group of dropped level-0 tiles, enclosed by kept
+	// tiles, that FillHoles keeps.
+	MaxHole = 16
 )
 
 // Options set how tiles are decided.
@@ -79,10 +93,14 @@ type Options struct {
 	Margin int
 	// Check is how candidates are confirmed.
 	Check Check
-	// Threshold is the detector's ΔE threshold; 0 picks it automatically.
+	// Threshold is the detector's ΔE threshold; 0 picks it automatically, no
+	// lower than MinThreshold.
 	Threshold float64
 	// Background is the background color; nil estimates it (BackgroundColor).
 	Background *[3]uint8
+	// MinObject is the smallest stained object, in µm², that keeps a tile
+	// (see Judge); 0 means the default, MinObject.
+	MinObject float64
 	// Workers decode candidates in parallel; 0 means one per CPU.
 	Workers int
 }
@@ -121,14 +139,27 @@ type Plan struct {
 	Detected             bool
 	Threshold            float64
 	DetectorW, DetectorH int
-	Margin               int
-	Check                Check
+	// Fallback is true when the check rescued more than FallbackShare of the
+	// candidates and the detector's mask at FallbackThreshold, its own lower
+	// threshold, was kept as well.
+	Fallback          bool
+	FallbackThreshold float64
+	Margin            int
+	Check             Check
+	// MinObject is the smallest stained object that keeps a tile, in µm² and
+	// in level-0 pixels.
+	MinObject   float64
+	MinObjectPx int
 	// Levels holds each level's dropped tiles.
 	Levels []Level
-	// Rescued lists the level-0 candidates the check kept.
-	Rescued []Rescue
+	// Rescued lists the level-0 candidates the check kept, and Passed those it
+	// dropped.
+	Rescued, Passed []TileCheck
 	// Checked is how many candidates the check decoded.
 	Checked int
+	// Filled holds the level-0 tiles kept by FillHoles; nil when it didn't run.
+	// Passed doesn't include them.
+	Filled *Grid
 }
 
 // Level is one level's decision.
@@ -141,13 +172,12 @@ type Level struct {
 func (l Level) Kept() int     { return l.Dropped.W*l.Dropped.H - l.Dropped.Count() }
 func (l Level) DroppedN() int { return l.Dropped.Count() }
 
-// Rescue is a level-0 candidate whose pixels weren't background.
-type Rescue struct {
+// TileCheck is a level-0 candidate the check decoded.
+type TileCheck struct {
 	X, Y int
 	// Rect is the tile's area in level-0 pixels.
 	Rect wsireader.Region
-	// Content is the share of its pixels that aren't background.
-	Content float64
+	Judgment
 }
 
 var (
@@ -174,7 +204,11 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 		return nil, fmt.Errorf("sparsify: negative margin %d", o.Margin)
 	}
 	l0 := &p.Levels[0]
-	plan := &Plan{Margin: o.Margin, Check: o.Check}
+	plan := &Plan{Margin: o.Margin, Check: o.Check, MinObject: o.MinObject}
+	if plan.MinObject <= 0 {
+		plan.MinObject = MinObject
+	}
+	plan.MinObjectPx = MinPixels(l0, plan.MinObject)
 
 	if o.Background != nil {
 		plan.Background = *o.Background
@@ -187,12 +221,13 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 	}
 
 	keep := o.Keep
+	var lower *Grid // the detector's mask below MinThreshold, if it was raised
 	if keep == nil {
-		m, err := detect(p, o.Threshold, plan)
+		m, lo, err := detect(p, o.Threshold, plan)
 		if err != nil {
 			return nil, err
 		}
-		keep = m
+		keep, lower = m, lo
 	} else if keep.W != l0.Grid.W || keep.H != l0.Grid.H || len(keep.Bits) != keep.W*keep.H {
 		return nil, fmt.Errorf("sparsify: the mask is %dx%d tiles; level 0 is %dx%d", keep.W, keep.H, l0.Grid.W, l0.Grid.H)
 	}
@@ -215,11 +250,30 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 			}
 		}
 	}
-	rescued, err := confirm(ctx, l0, check, plan.Background, o.Workers, dropped)
+	rescued, passed, err := confirm(ctx, l0, check, NewClasses(plan.Background), plan.MinObjectPx, o.Workers, dropped)
 	if err != nil {
 		return nil, err
 	}
-	plan.Rescued, plan.Checked = rescued, len(check)
+	plan.Rescued, plan.Passed, plan.Checked = rescued, passed, len(check)
+	if lower != nil && o.Check != CheckOff && float64(len(rescued)) > FallbackShare*float64(len(check)) {
+		lower = Dilate(lower, o.Margin)
+		for i, k := range lower.Bits {
+			if k {
+				dropped.Bits[i] = false
+			}
+		}
+		plan.Fallback = true
+	}
+	if o.Keep == nil && o.Check != CheckOff {
+		plan.Filled = FillHoles(dropped, MaxHole)
+	}
+	still := plan.Passed[:0]
+	for _, t := range plan.Passed {
+		if dropped.At(t.X, t.Y) {
+			still = append(still, t)
+		}
+	}
+	plan.Passed = still
 	if dropped.Count() == len(dropped.Bits) {
 		return nil, ErrNoTissue
 	}
@@ -232,12 +286,57 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 	return plan, nil
 }
 
+// FillHoles keeps every group of dropped tiles (4-connected) that doesn't
+// reach the grid's edge and has at most maxHole tiles: a hole in the tissue,
+// not the glass around it. It clears them in dropped and returns them.
+func FillHoles(dropped *Grid, maxHole int) *Grid {
+	filled := NewGrid(dropped.W, dropped.H)
+	seen := make([]bool, len(dropped.Bits))
+	var group, stack []int
+	for i, d := range dropped.Bits {
+		if !d || seen[i] {
+			continue
+		}
+		group, stack = group[:0], append(stack[:0], i)
+		seen[i] = true
+		edge := false
+		for len(stack) > 0 {
+			p := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			group = append(group, p)
+			x, y := p%dropped.W, p/dropped.W
+			if x == 0 || y == 0 || x == dropped.W-1 || y == dropped.H-1 {
+				edge = true
+			}
+			for _, q := range [4][2]int{{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}} {
+				if q[0] < 0 || q[1] < 0 || q[0] >= dropped.W || q[1] >= dropped.H {
+					continue
+				}
+				j := q[1]*dropped.W + q[0]
+				if dropped.Bits[j] && !seen[j] {
+					seen[j] = true
+					stack = append(stack, j)
+				}
+			}
+		}
+		if edge || len(group) > maxHole {
+			continue
+		}
+		for _, p := range group {
+			dropped.Bits[p] = false
+			filled.Bits[p] = true
+		}
+	}
+	return filled
+}
+
 // detect runs the tissue detector on a thumbnail of p and returns the level-0
-// tiles its mask touches.
-func detect(p *wsireader.Plane, threshold float64, plan *Plan) (*Grid, error) {
+// tiles its mask touches. When its automatic threshold was below
+// MinThreshold and raised to it, lower is the mask at the automatic one.
+func detect(p *wsireader.Plane, threshold float64, plan *Plan) (keep, lower *Grid, err error) {
 	img, err := p.RenderThumbnail(wsireader.Size{W: DetectorSize, H: DetectorSize}, wsireader.WithFormat(decoder.RGB8))
 	if err != nil {
-		return nil, fmt.Errorf("sparsify: rendering the detector's thumbnail: %w", err)
+		return nil, nil, fmt.Errorf("sparsify: rendering the detector's thumbnail: %w", err)
 	}
 	w, h := img.Width, img.Height
 	rgb := make([]byte, 0, w*h*3)
@@ -245,9 +344,18 @@ func detect(p *wsireader.Plane, threshold float64, plan *Plan) (*Grid, error) {
 		rgb = append(rgb, img.Pix[y*img.Stride:y*img.Stride+3*w]...)
 	}
 	m, t := tissue.MaskAt(rgb, w, h, threshold)
+	if threshold <= 0 && t < MinThreshold {
+		lower = toTiles(&p.Levels[0], m, w, h)
+		plan.FallbackThreshold = t
+		m, t = tissue.MaskAt(rgb, w, h, MinThreshold)
+	}
 	plan.Detected, plan.Threshold, plan.DetectorW, plan.DetectorH = true, t, w, h
+	return toTiles(&p.Levels[0], m, w, h), lower, nil
+}
 
-	l0 := &p.Levels[0]
+// toTiles returns the level-0 tiles that mask m (w x h, over the whole level)
+// touches.
+func toTiles(l0 *wsireader.Level, m []uint8, w, h int) *Grid {
 	keep := NewGrid(l0.Grid.W, l0.Grid.H)
 	for ty := range keep.H {
 		y0, y1 := span(ty*l0.TileSize.H, min((ty+1)*l0.TileSize.H, l0.Size.H), l0.Size.H, h)
@@ -264,7 +372,7 @@ func detect(p *wsireader.Plane, threshold float64, plan *Plan) (*Grid, error) {
 			}
 		}
 	}
-	return keep, nil
+	return keep
 }
 
 // span maps [a, b) of an axis n long onto an axis m long, rounding outward, so
@@ -275,13 +383,13 @@ func span(a, b, n, m int) (int, int) {
 	return min(lo, m-1), max(min(hi, m), lo+1)
 }
 
-// confirm decodes the candidates at level l and clears dropped for those
-// that aren't background; it marks the rest dropped.
-func confirm(ctx context.Context, l *wsireader.Level, cand [][2]int, bg [3]uint8, workers int, dropped *Grid) ([]Rescue, error) {
+// confirm decodes the candidates at level l and judges each (Judge); it marks
+// the background ones dropped.
+func confirm(ctx context.Context, l *wsireader.Level, cand [][2]int, cls *Classes, minPx, workers int, dropped *Grid) (rescued, passed []TileCheck, err error) {
 	if workers <= 0 {
 		workers = runtime.NumCPU()
 	}
-	content := make([]float64, len(cand))
+	judged := make([]Judgment, len(cand))
 	errs := make([]error, len(cand))
 	var wg sync.WaitGroup
 	next := make(chan int)
@@ -294,13 +402,12 @@ func confirm(ctx context.Context, l *wsireader.Level, cand [][2]int, bg [3]uint8
 				img, err := l.DecodedTile(x, y, wsireader.WithFormat(decoder.RGB8))
 				if err != nil {
 					if errors.Is(err, wsireader.ErrSparseTile) {
-						content[i] = 0 // already empty: background
-						continue
+						continue // already empty: background
 					}
 					errs[i] = err
 					continue
 				}
-				content[i] = Content(l, img, x, y, bg)
+				judged[i] = Judge(l, img, x, y, cls, minPx)
 			}
 		}()
 	}
@@ -315,41 +422,23 @@ feed:
 	close(next)
 	wg.Wait()
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var rescued []Rescue
 	for i, c := range cand {
 		if errs[i] != nil {
-			return nil, fmt.Errorf("sparsify: decoding level %d tile %d,%d: %w", l.Index, c[0], c[1], errs[i])
-		}
-		if content[i] <= MaxContent {
-			dropped.Set(c[0], c[1], true)
-			continue
+			return nil, nil, fmt.Errorf("sparsify: decoding level %d tile %d,%d: %w", l.Index, c[0], c[1], errs[i])
 		}
 		r, _ := l.TileContentRect(c[0], c[1])
 		r.Origin = wsireader.Point{X: c[0] * l.TileSize.W, Y: c[1] * l.TileSize.H}
-		rescued = append(rescued, Rescue{X: c[0], Y: c[1], Rect: r, Content: content[i]})
-	}
-	return rescued, nil
-}
-
-// Content is the share of the decoded tile (x, y)'s pixels, within the level,
-// more than Tolerance from bg in some channel.
-func Content(l *wsireader.Level, img *decoder.Image, x, y int, bg [3]uint8) float64 {
-	w, h := cell(l, img, x, y)
-	off := 0
-	for yy := range h {
-		row := img.Pix[yy*img.Stride : yy*img.Stride+3*w]
-		for i := 0; i < len(row); i += 3 {
-			for k := range 3 {
-				if d := int(row[i+k]) - int(bg[k]); d > Tolerance || d < -Tolerance {
-					off++
-					break
-				}
-			}
+		tc := TileCheck{X: c[0], Y: c[1], Rect: r, Judgment: judged[i]}
+		if !judged[i].Keep {
+			dropped.Set(c[0], c[1], true)
+			passed = append(passed, tc)
+		} else {
+			rescued = append(rescued, tc)
 		}
 	}
-	return float64(off) / float64(w*h)
+	return rescued, passed, nil
 }
 
 // cell is the part of a decoded tile that lies within the level.

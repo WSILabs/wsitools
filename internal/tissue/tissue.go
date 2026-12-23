@@ -166,6 +166,9 @@ func init() {
 	}
 }
 
+// Lab converts an sRGB color to CIELAB (D65), as the detector scores pixels.
+func Lab(r, g, b uint8) (L, a, bb float64) { return toLab(r, g, b) }
+
 // toLab converts sRGB to CIELAB (D65).
 func toLab(r, g, b uint8) (L, a, bb float64) {
 	R, G, B := linear[r], linear[g], linear[b]
