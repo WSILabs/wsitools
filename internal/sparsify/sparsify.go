@@ -29,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"runtime"
 	"sync"
 
@@ -103,6 +104,10 @@ type Options struct {
 	MinObject float64
 	// Workers decode candidates in parallel; 0 means one per CPU.
 	Workers int
+	// Window, when set, crops the output to it (Snap): the plan covers only
+	// the tiles inside it, in the window's own grids, and only they are
+	// checked.
+	Window *Window
 	// OnCheck, when set, is called once with the number of candidates the
 	// check will decode, and returns a function called after each one is
 	// judged (never concurrently), for progress reporting.
@@ -164,6 +169,10 @@ type Plan struct {
 	// Filled holds the level-0 tiles kept by FillHoles; nil when it didn't run.
 	// Passed doesn't include them.
 	Filled *Grid
+	// Window is the crop, or nil. With one, Levels, Rescued, Passed and
+	// Filled are all in the window's coordinates: its own tile grids, and
+	// level-0 pixels from its corner.
+	Window *Window
 }
 
 // Level is one level's decision.
@@ -189,6 +198,8 @@ var (
 	ErrUnsupported = errors.New("sparsify: unsupported input")
 	// ErrNoTissue is returned when every level-0 tile would be dropped.
 	ErrNoTissue = errors.New("sparsify: no tissue found; every tile would be dropped")
+	// ErrNoTissueInWindow is ErrNoTissue inside Options.Window.
+	ErrNoTissueInWindow = errors.New("sparsify: no tissue inside the crop; every tile would be dropped")
 )
 
 // Make decides which tiles of plane p to drop.
@@ -241,11 +252,19 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 	if o.Check == CheckNear {
 		near = Dilate(keep, NearTiles)
 	}
+	if w := o.Window; w != nil && len(w.Levels) != len(p.Levels) {
+		return nil, fmt.Errorf("sparsify: the window has %d levels; the plane %d", len(w.Levels), len(p.Levels))
+	}
+	inside := func(x, y int) bool {
+		return o.Window == nil || image.Pt(x, y).In(o.Window.Levels[0].Tiles)
+	}
 	dropped := NewGrid(l0.Grid.W, l0.Grid.H)
 	var check [][2]int
 	for y := range dropped.H {
 		for x := range dropped.W {
 			switch {
+			case !inside(x, y):
+				dropped.Set(x, y, true) // outside the crop: not written
 			case keep.At(x, y):
 			case o.Check == CheckOff, o.Check == CheckNear && !near.At(x, y):
 				dropped.Set(x, y, true)
@@ -283,6 +302,9 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 	}
 	plan.Passed = still
 	if dropped.Count() == len(dropped.Bits) {
+		if o.Window != nil {
+			return nil, ErrNoTissueInWindow
+		}
 		return nil, ErrNoTissue
 	}
 
@@ -291,7 +313,34 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 		l := &p.Levels[i]
 		plan.Levels = append(plan.Levels, Level{Index: i, Dropped: Inherit(dropped, l0.Size, l0.TileSize, l.Size, l.TileSize)})
 	}
+	if o.Window != nil {
+		plan.crop(o.Window, l0.TileSize)
+	}
 	return plan, nil
+}
+
+// crop moves plan, made for a whole plane, into w's coordinates. Tiles
+// outside w are dropped already, so a hole the crop's edge cuts through
+// isn't filled, as at the slide's edge.
+func (plan *Plan) crop(w *Window, tile0 wsireader.Size) {
+	plan.Window = w
+	for i := range plan.Levels {
+		plan.Levels[i].Dropped = plan.Levels[i].Dropped.crop(w.Levels[i].Tiles)
+	}
+	if plan.Filled != nil {
+		plan.Filled = plan.Filled.crop(w.Levels[0].Tiles)
+	}
+	o := w.Levels[0].Tiles.Min
+	shift := func(ts []TileCheck) {
+		for i := range ts {
+			ts[i].X -= o.X
+			ts[i].Y -= o.Y
+			ts[i].Rect.Origin.X -= o.X * tile0.W
+			ts[i].Rect.Origin.Y -= o.Y * tile0.H
+		}
+	}
+	shift(plan.Rescued)
+	shift(plan.Passed)
 }
 
 // FillHoles keeps every group of dropped tiles (4-connected) that doesn't

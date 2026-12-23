@@ -6,6 +6,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/wsilabs/wsireader"
+
 	"github.com/wsilabs/wsitools/internal/sparsify"
 )
 
@@ -22,6 +24,10 @@ type sparsifyReport struct {
 	Target         string `json:"target"`
 	Storage        string `json:"storage"` // "shared" or "empty"
 	WouldOverwrite bool   `json:"would_overwrite"`
+	// Crop is --rect's: the rectangle asked for and the one written, in the
+	// source's level-0 pixels. With it, every other position in the report
+	// is the output's: add rect's origin for the source's.
+	Crop *sparsifyReportCrop `json:"crop,omitempty"`
 
 	Background [3]uint8           `json:"background"`
 	Mask       sparsifyReportMask `json:"mask"`
@@ -43,6 +49,14 @@ type sparsifyReport struct {
 	// "m" kept by the mask, "r" rescued by the check, "f" kept by the hole
 	// fill, "." dropped.
 	Map []string `json:"map"`
+}
+
+type sparsifyReportCrop struct {
+	Requested planRect `json:"requested"`
+	Rect      planRect `json:"rect"`
+	// Whole is true when the snapped rectangle is the whole slide, which is
+	// then written uncropped.
+	Whole bool `json:"whole"`
 }
 
 type sparsifyReportMask struct {
@@ -99,12 +113,19 @@ func newSparsifyReport(r *sparsifyRun, dryRun bool) sparsifyReport {
 			rep.Mask.FallbackThreshold = p.FallbackThreshold
 		}
 	}
+	if w := r.window; w != nil {
+		rep.Crop = &sparsifyReportCrop{Requested: toPlanRect(w.Requested), Rect: toPlanRect(w.Rect), Whole: !r.cropped}
+	}
 	for i, lp := range p.Levels {
 		l := &r.plane.Levels[i]
+		size := l.Size
+		if p.Window != nil {
+			size = p.Window.Levels[i].Size
+		}
 		rep.Levels = append(rep.Levels, sparsifyReportLevel{
-			Index: i, Size: planSize{l.Size.W, l.Size.H},
+			Index: i, Size: planSize{size.W, size.H},
 			TileSize: planSize{l.TileSize.W, l.TileSize.H},
-			Grid:     planSize{l.Grid.W, l.Grid.H},
+			Grid:     planSize{lp.Dropped.W, lp.Dropped.H},
 			Kept:     lp.Kept(), Dropped: lp.DroppedN(),
 		})
 	}
@@ -115,7 +136,7 @@ func newSparsifyReport(r *sparsifyRun, dryRun bool) sparsifyReport {
 		}
 		rep.Rescued = append(rep.Rescued, sparsifyReportTile{
 			X: t.X, Y: t.Y,
-			Rect:   planRect{t.Rect.Origin.X, t.Rect.Origin.Y, t.Rect.Size.W, t.Rect.Size.H},
+			Rect:   toPlanRect(t.Rect),
 			Reason: reason, Largest: t.Largest, Stained: t.Stained,
 		})
 	}
@@ -127,6 +148,10 @@ func newSparsifyReport(r *sparsifyRun, dryRun bool) sparsifyReport {
 	}
 	rep.Map = sparsifyMap(p)
 	return rep
+}
+
+func toPlanRect(r wsireader.Region) planRect {
+	return planRect{r.Origin.X, r.Origin.Y, r.Size.W, r.Size.H}
 }
 
 // sparsifyMap draws level 0's decisions, one string per row of tiles.
@@ -179,6 +204,14 @@ func writeSparsifySummary(w io.Writer, rep sparsifyReport) {
 		fmt.Fprint(w, ", would be overwritten")
 	}
 	fmt.Fprintln(w)
+	if c := rep.Crop; c != nil {
+		q, s := c.Requested, c.Rect
+		fmt.Fprintf(w, "crop:       %d,%d %dx%d, snapped to the tile grid: %d,%d %dx%d", q.X, q.Y, q.W, q.H, s.X, s.Y, s.W, s.H)
+		if c.Whole {
+			fmt.Fprint(w, " (the whole slide: not cropped)")
+		}
+		fmt.Fprintln(w)
+	}
 	m := rep.Mask
 	fmt.Fprintf(w, "mask:       %s, threshold %.1f on %dx%d", m.Source, m.Threshold, m.DetectorSize.W, m.DetectorSize.H)
 	if m.Fallback {

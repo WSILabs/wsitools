@@ -362,5 +362,12 @@ two documents for every container.
   `m` kept by the mask, `r` rescued by the check, `f` kept by the hole fill,
   `.` dropped.
 - `would_overwrite` is true when the output exists and `--force` was given.
+- `crop` is present only with `--rect`: `requested` is the rectangle given
+  and `rect` the one written, snapped outward to the coarsest level's tile
+  grid, both in the source's level-0 pixels (`{"x", "y", "w", "h"}`).
+  `whole` is true when `rect` is the whole slide, which is then written
+  uncropped. With a crop, every other position (`levels`, `map`, and each
+  rescued tile's column, row and `rect`) is the output's: add `rect`'s
+  origin for the source's.
 
 Without `--json`, `--dry-run` prints the same as a summary.

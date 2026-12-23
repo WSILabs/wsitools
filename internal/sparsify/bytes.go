@@ -28,15 +28,20 @@ type LevelBytes struct {
 
 // Bytes estimates what plan saves on plane p, which it was made for. A tile
 // the source already leaves out (ErrSparseTile) counts as stored in 0 bytes.
+// With a window, Stored counts only the tiles inside it.
 func (plan *Plan) Bytes(p *wsireader.Plane, shared bool) Bytes {
 	b := Bytes{Known: true}
 	for i, lp := range plan.Levels {
 		l := &p.Levels[i]
 		var lb LevelBytes
 		var one int64
-		for y := range l.Grid.H {
-			for x := range l.Grid.W {
-				loc, err := l.TileLocation(x, y)
+		var ox, oy int
+		if plan.Window != nil {
+			ox, oy = plan.Window.Levels[i].Tiles.Min.X, plan.Window.Levels[i].Tiles.Min.Y
+		}
+		for y := range lp.Dropped.H {
+			for x := range lp.Dropped.W {
+				loc, err := l.TileLocation(ox+x, oy+y)
 				if err != nil {
 					if errors.Is(err, wsireader.ErrSparseTile) {
 						continue

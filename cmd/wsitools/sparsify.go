@@ -28,6 +28,7 @@ var (
 	sparsifyOutput    string
 	sparsifyForce     bool
 	sparsifyTo        string
+	sparsifyRect      string
 	sparsifyMargin    int
 	sparsifyThreshold float64
 	sparsifyCheck     string
@@ -59,13 +60,17 @@ The output records how it was made (in the SVS ImageDescription, the OME-XML,
 the TIFF and COG-WSI provenance string, the DICOM Derivation Description, or
 an IFE attribute); info shows it. A DICOM output is a directory.
 
+--rect X,Y,W,H (level-0 pixels) crops and sparsifies in one pass. The
+rectangle is snapped outward to the coarsest level's tile grid, so that every
+level is still copied as stored; the report gives both.
+
 --dry-run reports what would be dropped and writes nothing. --json prints the
 report as JSON, for a dry run or a real one.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
 		o := sparsifyArgs{
-			Input: args[0], Output: sparsifyOutput, Force: sparsifyForce, To: sparsifyTo,
+			Input: args[0], Output: sparsifyOutput, Force: sparsifyForce, To: sparsifyTo, Rect: sparsifyRect,
 			Margin: sparsifyMargin, Threshold: sparsifyThreshold, Check: sparsifyCheck,
 			MinObject: sparsifyMinObject, Background: sparsifyBG, Workers: sparsifyWorkers,
 			NoAssociated: sparsifyNoAssoc,
@@ -104,6 +109,7 @@ func init() {
 	f.StringVarP(&sparsifyOutput, "output", "o", "", "output path (required; never the input)")
 	f.BoolVarP(&sparsifyForce, "force", "f", false, "overwrite an existing output")
 	f.StringVar(&sparsifyTo, "to", "", "output format: "+sparsifyTargetList+" (default: the input's)")
+	f.StringVar(&sparsifyRect, "rect", "", "crop to X,Y,W,H (level-0 pixels), snapped outward to the coarsest level's tile grid")
 	f.IntVar(&sparsifyMargin, "margin", 0, "level-0 tiles kept around the tissue mask")
 	f.Float64Var(&sparsifyThreshold, "threshold", 0, "the detector's ΔE threshold (default: automatic, at least 8)")
 	f.StringVar(&sparsifyCheck, "check", "all", "full-resolution check of the tiles to drop: all, near or off")
@@ -121,6 +127,7 @@ type sparsifyArgs struct {
 	Input, Output string
 	Force         bool
 	To            string
+	Rect          string // X,Y,W,H in level-0 pixels, or ""
 	Margin        int
 	Threshold     float64
 	Check         string
@@ -150,6 +157,10 @@ type sparsifyRun struct {
 	slide     *wsireader.Slide
 	plane     *wsireader.Plane
 	plan      *sparsify.Plan
+	// window is --rect's crop, or nil; cropped is false when it is the
+	// whole slide, which is then written uncropped.
+	window  *sparsify.Window
+	cropped bool
 }
 
 // planSparsify resolves and checks o and makes the plan: every check the real
@@ -173,6 +184,14 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 	}
 	if o.MinObject <= 0 {
 		return nil, withCode(codeUsage, "", fmt.Errorf("--min-object %v: must be more than 0", o.MinObject))
+	}
+	var rect *wsireader.Region
+	if o.Rect != "" {
+		x, y, w, h, err := parseRect(o.Rect)
+		if err != nil {
+			return nil, withCode(codeUsage, "", err)
+		}
+		rect = &wsireader.Region{Origin: wsireader.Point{X: x, Y: y}, Size: wsireader.Size{W: w, H: h}}
 	}
 	var bg *[3]uint8
 	if o.Background != "" {
@@ -241,10 +260,23 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 			return nil, err
 		}
 	}
+	if rect != nil {
+		w, err := sparsify.Snap(r.plane, *rect)
+		switch {
+		case errors.Is(err, sparsify.ErrUncroppable):
+			return nil, unsupportedOp(fmt.Errorf("--rect: %w", err))
+		case err != nil:
+			return nil, withCode(codeUsage, "", fmt.Errorf("--rect: %w", err))
+		}
+		r.window, r.cropped = w, !w.Whole(r.plane)
+	}
 
 	opts := sparsify.Options{
 		Margin: o.Margin, Check: check, Threshold: o.Threshold, Background: bg,
 		MinObject: o.MinObject, Workers: o.Workers,
+	}
+	if r.cropped {
+		opts.Window = r.window
 	}
 	var bar *progressBar
 	opts.OnCheck = func(total int) func() {
@@ -259,6 +291,8 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 	switch {
 	case errors.Is(err, sparsify.ErrUnsupported):
 		return nil, unsupportedOp(err)
+	case errors.Is(err, sparsify.ErrNoTissueInWindow):
+		return nil, withCode(codeUsage, "", fmt.Errorf("--rect %s: %w", o.Rect, err))
 	case errors.Is(err, context.Canceled):
 		return nil, err
 	case err != nil:

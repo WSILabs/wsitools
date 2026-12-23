@@ -36,3 +36,38 @@ func TestSparsifyMap(t *testing.T) {
 		t.Errorf("map %q, want %q", got, want)
 	}
 }
+
+// TestJPEGDecodesRGB follows libjpeg's colorspace rule for a 3-component
+// stream: JFIF, then Adobe APP14, then the component IDs.
+func TestJPEGDecodesRGB(t *testing.T) {
+	sof := func(a, b, c byte) []byte {
+		return []byte{0xFF, 0xC0, 0, 17, 8, 0, 16, 0, 16, 3, a, 0x11, 0, b, 0x11, 0, c, 0x11, 0}
+	}
+	jfif := []byte{0xFF, 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0}
+	adobe := func(tr byte) []byte {
+		return []byte{0xFF, 0xEE, 0, 14, 'A', 'd', 'o', 'b', 'e', 0, 100, 0, 0, 0, 0, tr}
+	}
+	stream := func(parts ...[]byte) []byte {
+		b := []byte{0xFF, 0xD8}
+		for _, p := range parts {
+			b = append(b, p...)
+		}
+		return append(b, 0xFF, 0xDA, 0, 2)
+	}
+	for _, c := range []struct {
+		name string
+		tile []byte
+		rgb  bool
+	}{
+		{"ids 0,1,2 (Grundium DICOM)", stream(sof(0, 1, 2)), false},
+		{"ids 1,2,3", stream(sof(1, 2, 3)), false},
+		{"ids R,G,B", stream(sof('R', 'G', 'B')), true},
+		{"Adobe transform 0 (Aperio)", stream(adobe(0), sof(0, 1, 2)), true},
+		{"Adobe transform 1", stream(adobe(1), sof('R', 'G', 'B')), false},
+		{"JFIF over Adobe", stream(jfif, adobe(0), sof(0, 1, 2)), false},
+	} {
+		if got := jpegDecodesRGB(c.tile); got != c.rgb {
+			t.Errorf("%s: rgb %v, want %v", c.name, got, c.rgb)
+		}
+	}
+}
