@@ -35,6 +35,10 @@ type sparsifyReport struct {
 	Rescued []sparsifyReportTile  `json:"rescued"`
 	Filled  int                   `json:"filled"`
 	Bytes   *sparsifyReportBytes  `json:"bytes"`
+	// OutputBytes is the written output's size, and Provenance what it
+	// records about how it was made; both absent from a dry run.
+	OutputBytes int64  `json:"output_bytes,omitempty"`
+	Provenance  string `json:"provenance,omitempty"`
 	// Map is level 0, one string per row of tiles, one character per tile:
 	// "m" kept by the mask, "r" rescued by the check, "f" kept by the hole
 	// fill, "." dropped.
@@ -153,10 +157,8 @@ func sparsifyMap(p *sparsify.Plan) []string {
 	return rows
 }
 
-// reportSparsify prints r's report: JSON with asJSON, else a summary.
-func reportSparsify(w io.Writer, r *sparsifyRun, asJSON bool) error {
-	defer r.slide.Close()
-	rep := newSparsifyReport(r, true)
+// writeSparsifyReport prints rep: JSON with asJSON, else a summary.
+func writeSparsifyReport(w io.Writer, rep sparsifyReport, asJSON bool) error {
 	if asJSON {
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
@@ -192,6 +194,9 @@ func writeSparsifySummary(w io.Writer, rep sparsifyReport) {
 			l.Index, l.Size.W, l.Size.H, l.Dropped, l.Kept+l.Dropped, 100*float64(l.Dropped)/float64(max(1, l.Kept+l.Dropped))))
 	}
 	fmt.Fprintf(w, "levels:\n%s\n", strings.Join(lv, "\n"))
+	if rep.OutputBytes > 0 {
+		fmt.Fprintf(w, "wrote:      %s (%s)\n", rep.Output, formatBytes(rep.OutputBytes))
+	}
 	if b := rep.Bytes; b != nil && b.Stored > 0 {
 		fmt.Fprintf(w, "saved:      about %.1f%% of the tile bytes (%.1f of %.1f MB)\n",
 			100*float64(b.Saved)/float64(b.Stored), float64(b.Saved)/1e6, float64(b.Stored)/1e6)

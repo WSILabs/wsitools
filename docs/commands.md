@@ -391,6 +391,45 @@ wsitools crop --rect 20000,15000,8192,8192 --lossless -o region.svs slide.svs
 wsitools crop --rect 20000,15000,8192,8192 --lossless --dry-run --json -o region.svs slide.svs
 ```
 
+### `sparsify`
+Shrink a slide by keeping only the tiles that hold tissue. Tissue tiles are
+copied as stored, byte for byte. Every background tile of a level points at one
+shared blank tile of the background color, which readers show as plain glass.
+The output is always a new file in the TIFF family: SVS, generic TIFF, OME-TIFF
+or COG-WSI (DICOM and IFE come later).
+
+How tiles are chosen:
+
+- A tissue detector picks the tiles to keep from a thumbnail of the whole
+  slide. `--threshold ΔE` overrides its threshold (by default automatic, and at
+  least 8).
+- With `--check all` (the default), every other level-0 tile is decoded at full
+  resolution. It's kept anyway if it holds a stained object of at least
+  `--min-object` µm² (default 40, about one lymphocyte nucleus), or if more
+  than 1% of it is stained. `--check near` decodes only the tiles near the
+  tissue; `--check off` trusts the detector.
+- A small hole in the tissue (at most 16 tiles) is kept. If the check rescues
+  many tiles, the detector's mask at its own lower threshold is kept as well.
+- A lower level's tile is dropped only if every level-0 tile under it was.
+- `--margin N` keeps N more level-0 tiles around the tissue.
+
+The output records how it was made (`info` shows it as `Sparsified`).
+`--dry-run` reports what would be dropped and writes nothing; `--json` prints
+the report as JSON for a dry run or a real one (see
+[machine-interface.md](machine-interface.md#sparsify-dry-run)).
+
+Refused in this version, before any work: slides of several scanned regions,
+focal planes or channels; MRXS and BIF (their tiles overlap); a source whose
+tiles would have to be re-encoded (NDPI); and JPEG 2000 or other codecs it
+can't yet make a matching blank tile for
+([#168](https://github.com/WSILabs/wsitools/issues/168)).
+
+```sh
+wsitools sparsify -o sparse.svs slide.svs
+wsitools sparsify --dry-run -o sparse.svs slide.svs
+wsitools sparsify --to cog-wsi --min-object 10 -o sparse.tiff cytology.svs
+```
+
 ---
 
 ## DICOM output

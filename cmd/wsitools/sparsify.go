@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/wsilabs/wsireader"
@@ -19,8 +22,7 @@ import (
 // sparsify: keep only the tiles that hold tissue (WSILabs/wsitools#144; the
 // design is docs/superpowers/specs/2026-12-22-sparsify-design.md). The tile
 // decisions are internal/sparsify's; this file resolves the command's
-// arguments, makes the plan and reports it. Writing the output comes in a
-// later version, so the command is hidden and only --dry-run runs.
+// arguments, makes the plan and reports it, and sparsify_write.go writes it.
 
 var (
 	sparsifyOutput    string
@@ -34,6 +36,7 @@ var (
 	sparsifyDryRun    bool
 	sparsifyJSON      bool
 	sparsifyWorkers   int
+	sparsifyNoAssoc   bool
 )
 
 var sparsifyCmd = &cobra.Command{
@@ -50,26 +53,47 @@ and kept anyway if it holds a stained object of at least --min-object µm², or
 more than 1% stained pixels. A lower level's tile is dropped only if every
 level-0 tile under it was.
 
---dry-run reports what would be dropped and writes nothing; --json prints the
-report as JSON.`,
-	Hidden: true, // until it writes its output
-	Args:   cobra.ExactArgs(1),
+The output records how it was made (in the SVS ImageDescription, the OME-XML,
+or the TIFF and COG-WSI provenance string); info shows it.
+
+--dry-run reports what would be dropped and writes nothing. --json prints the
+report as JSON, for a dry run or a real one.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
-		if !sparsifyDryRun {
-			return unsupportedOp(errors.New("sparsify: writing the output isn't implemented yet; use --dry-run"))
-		}
 		o := sparsifyArgs{
 			Input: args[0], Output: sparsifyOutput, Force: sparsifyForce, To: sparsifyTo,
 			Margin: sparsifyMargin, Threshold: sparsifyThreshold, Check: sparsifyCheck,
 			MinObject: sparsifyMinObject, Background: sparsifyBG, Workers: sparsifyWorkers,
+			NoAssociated: sparsifyNoAssoc,
 		}
-		r, err := planSparsify(cmd.Context(), o)
-		if err != nil {
+		return runSparsify(cmd.Context(), cmd.OutOrStdout(), o, sparsifyDryRun, sparsifyJSON)
+	},
+}
+
+// runSparsify plans o and, unless dryRun, writes the output; then reports.
+func runSparsify(ctx context.Context, w io.Writer, o sparsifyArgs, dryRun, asJSON bool) error {
+	start := time.Now()
+	r, err := planSparsify(ctx, o)
+	if err != nil {
+		return err
+	}
+	defer r.slide.Close()
+	if !dryRun {
+		if err := writeSparsified(r); err != nil {
 			return err
 		}
-		return reportSparsify(cmd.OutOrStdout(), r, sparsifyJSON)
-	},
+	}
+	rep := newSparsifyReport(r, dryRun)
+	if !dryRun {
+		if st, err := os.Stat(o.Output); err == nil {
+			rep.OutputBytes = st.Size()
+		}
+		rep.Provenance = sparsifyProvenance(r.plan)
+		slog.Info("sparsify complete", "output", o.Output, "size", formatBytes(rep.OutputBytes),
+			"elapsed", time.Since(start).Round(time.Millisecond))
+	}
+	return writeSparsifyReport(w, rep, asJSON)
 }
 
 func init() {
@@ -85,6 +109,7 @@ func init() {
 	f.BoolVar(&sparsifyDryRun, "dry-run", false, "report what would be dropped and write nothing")
 	f.BoolVar(&sparsifyJSON, "json", false, "print the report as JSON")
 	f.IntVar(&sparsifyWorkers, "workers", 0, "decode workers for the check (default: NumCPU)")
+	f.BoolVar(&sparsifyNoAssoc, "no-associated", false, "leave out the label, macro, thumbnail and overview")
 	rootCmd.AddCommand(sparsifyCmd)
 }
 
@@ -99,6 +124,7 @@ type sparsifyArgs struct {
 	MinObject     float64
 	Background    string
 	Workers       int
+	NoAssociated  bool
 }
 
 // sparsifyTargets are the formats sparsify writes, with how a dropped tile is
@@ -200,10 +226,14 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 	if r.storage == "" {
 		return nil, unsupportedOp(fmt.Errorf("sparsify doesn't write %s yet; use svs, tiff, ome-tiff or cog-wsi", r.target))
 	}
-	l0 := &r.plane.Levels[0]
-	comp := source.CompressionOf(l0.Compression)
-	if !nativelyTiled(string(s.Format())) || !targetAcceptsCodec(r.target, comp) {
-		return nil, unsupportedOp(fmt.Errorf("sparsify: %s's %s tiles can't be copied into %s as stored; sparsify never re-encodes tissue", s.Format(), comp, r.target))
+	for i := range r.plane.Levels {
+		comp := source.CompressionOf(r.plane.Levels[i].Compression)
+		if !nativelyTiled(string(s.Format())) || !targetAcceptsCodec(r.target, comp) {
+			return nil, unsupportedOp(fmt.Errorf("sparsify: %s's %s tiles can't be copied into %s as stored; sparsify never re-encodes tissue", s.Format(), comp, r.target))
+		}
+	}
+	if err := checkBlankable(r.plane); err != nil {
+		return nil, err
 	}
 
 	opts := sparsify.Options{

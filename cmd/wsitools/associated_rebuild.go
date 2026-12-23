@@ -27,7 +27,7 @@ type assocEditPlan struct {
 // writeCOGWSI copies the source pyramid (verbatim tiles) into w and writes its
 // associated images per plan. It does NOT Abort/Close w — the caller owns the
 // writer lifecycle. Pyramid tile bytes are copied unmodified (no re-encode).
-func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan) error {
+func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan, drops *tileDrops) error {
 	levels := src.Levels()
 	var total int64
 	for _, l := range levels {
@@ -65,6 +65,12 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		if err != nil {
 			return fmt.Errorf("add level %d: %w", lvl.Index(), err)
 		}
+		var blank *cogwsiwriter.SharedTile
+		if b := drops.blankFor(lvl.Index()); b != nil {
+			if blank, err = h.NewSharedTile(b); err != nil {
+				return fmt.Errorf("level %d: %w", lvl.Index(), err)
+			}
+		}
 		buf := make([]byte, lvl.TileMaxSize())
 		grid := lvl.Grid()
 		// Read in the file's tile order, so the finalize reads the spool back
@@ -74,6 +80,15 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		for i := 0; i < grid.X*grid.Y; i++ {
 			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
 			tx, ty := int(x), int(y)
+			if blank != nil && drops.dropped(lvl.Index(), tx, ty) {
+				if err := h.WriteSharedTile(x, y, blank); err != nil {
+					return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
+				}
+				if err := bar.Tick(); err != nil {
+					return err
+				}
+				continue
+			}
 			n, err := lvl.TileInto(tx, ty, buf)
 			if err != nil {
 				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
@@ -186,7 +201,7 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
-	if err := writeCOGWSI(w, src, 0, plan); err != nil {
+	if err := writeCOGWSI(w, src, 0, plan, nil); err != nil {
 		w.Abort()
 		os.Remove(tmp)
 		return err

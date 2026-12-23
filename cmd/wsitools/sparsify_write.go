@@ -1,0 +1,203 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/wsilabs/wsireader"
+	"github.com/wsilabs/wsireader/tileorder"
+
+	"github.com/wsilabs/wsitools/internal/blanktile"
+	"github.com/wsilabs/wsitools/internal/codec"
+	"github.com/wsilabs/wsitools/internal/source"
+	"github.com/wsilabs/wsitools/internal/sparsify"
+	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
+)
+
+// tileDrops names the tiles a tile copy stores as its level's shared blank
+// tile instead of copying (sparsify). A nil *tileDrops drops nothing.
+type tileDrops struct {
+	grids  []*sparsify.Grid // per level, level 0 first
+	blanks [][]byte         // per level; nil where the level drops nothing
+}
+
+// blankFor is level i's blank tile, or nil when it drops nothing.
+func (d *tileDrops) blankFor(i int) []byte {
+	if d == nil || i >= len(d.blanks) {
+		return nil
+	}
+	return d.blanks[i]
+}
+
+// dropped reports whether level i's tile (x, y) is dropped.
+func (d *tileDrops) dropped(i, x, y int) bool {
+	return d != nil && i < len(d.grids) && d.grids[i].At(x, y)
+}
+
+// errNoBlankTile reports a level whose tiles sparsify can't make a matching
+// blank tile for yet.
+var errNoBlankTile = errors.New("sparsify can't make a blank tile matching")
+
+// checkBlankable refuses a plane with a level whose codec sparsify can't make
+// a blank tile for (WSILabs/wsitools#168): the dry run's check and the real
+// run's.
+func checkBlankable(p *wsireader.Plane) error {
+	for i := range p.Levels {
+		switch c := source.CompressionOf(p.Levels[i].Compression); c {
+		case source.CompressionJPEG, source.CompressionNone, source.CompressionLZW, source.CompressionDeflate:
+		default:
+			return unsupportedOp(fmt.Errorf("%w %s tiles yet (level %d; WSILabs/wsitools#168)", errNoBlankTile, c, i))
+		}
+	}
+	return nil
+}
+
+// newTileDrops builds the drops of plan for src, the slide plan was made
+// for: each level's dropped tiles and a blank tile of color bg framed like
+// the level's own tiles (internal/blanktile).
+func newTileDrops(src source.Source, plan *sparsify.Plan, srcRawJP2K uint16) (*tileDrops, error) {
+	levels := src.Levels()
+	if len(levels) != len(plan.Levels) {
+		return nil, fmt.Errorf("sparsify: the plan has %d levels, the slide %d", len(plan.Levels), len(levels))
+	}
+	d := &tileDrops{blanks: make([][]byte, len(levels))}
+	for i, lvl := range levels {
+		g := plan.Levels[i].Dropped
+		if lvl.Grid().X != g.W || lvl.Grid().Y != g.H {
+			return nil, fmt.Errorf("sparsify: level %d is %dx%d tiles, the plan %dx%d", i, lvl.Grid().X, lvl.Grid().Y, g.W, g.H)
+		}
+		d.grids = append(d.grids, g)
+		if g.Count() == 0 {
+			continue
+		}
+		b, err := blankTileFor(lvl, srcRawJP2K, plan.Background)
+		if err != nil {
+			return nil, fmt.Errorf("level %d: %w", i, err)
+		}
+		d.blanks[i] = b
+	}
+	return d, nil
+}
+
+// blankTileFor is a tile of color bg framed like lvl's tiles as a tile copy
+// writes them: a JPEG level's from one of its own tiles, as TileInto returns
+// it; an uncompressed, LZW or Deflate level's encoded with its compression and
+// predictor.
+func blankTileFor(lvl source.Level, srcRawJP2K uint16, bg [3]uint8) ([]byte, error) {
+	switch lvl.Compression() {
+	case source.CompressionJPEG:
+		buf := make([]byte, lvl.TileMaxSize())
+		g := lvl.Grid()
+		for y := range g.Y {
+			for x := range g.X {
+				n, err := lvl.TileInto(x, y, buf)
+				if err != nil {
+					continue // a sparse source tile: try the next
+				}
+				sample := buf[:n]
+				rgb := jpegTilePhotometric(sample) == codec.PhotometricRGB
+				return blanktile.JPEG(sample, nil, rgb, blanktile.RGB(bg))
+			}
+		}
+		return nil, errors.New("no tile to frame the blank tile on")
+	case source.CompressionNone, source.CompressionLZW, source.CompressionDeflate:
+		ts := lvl.TileSize()
+		return blanktile.Raw(tileCopyLevelCompression(lvl.Compression(), srcRawJP2K), int(source.LevelPredictor(lvl)), ts.X, ts.Y, blanktile.RGB(bg))
+	}
+	return nil, fmt.Errorf("%w %s tiles yet (WSILabs/wsitools#168)", errNoBlankTile, lvl.Compression())
+}
+
+// sparsifyProvenance is what a sparsified output records about how it was
+// made. Every format carries this one string (sparsifiedBy finds it).
+func sparsifyProvenance(p *sparsify.Plan) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "wsitools/%s sparsify", Version)
+	if p.Detected {
+		fmt.Fprintf(&b, " mask=detector threshold=%.1f", p.Threshold)
+		if p.Fallback {
+			fmt.Fprintf(&b, " fallback=%.1f", p.FallbackThreshold)
+		}
+	} else {
+		b.WriteString(" mask=supplied")
+	}
+	fmt.Fprintf(&b, " margin=%d check=%s min-object=%gum2 background=%d,%d,%d",
+		p.Margin, p.Check, p.MinObject, p.Background[0], p.Background[1], p.Background[2])
+	return b.String()
+}
+
+// sparsifiedRE finds sparsifyProvenance's string in a description.
+var sparsifiedRE = regexp.MustCompile(`wsitools/[^\s<>"]+ sparsify [^|<\r\n]*`)
+
+// sparsifiedBy is the sparsify provenance recorded in a level-0 description,
+// or "" if it has none.
+func sparsifiedBy(desc string) string {
+	return strings.TrimSpace(sparsifiedRE.FindString(desc))
+}
+
+// withAperioProvenance adds the provenance to an Aperio ImageDescription as
+// the property "WSITools Sparsify".
+func withAperioProvenance(desc, prov string) string {
+	return desc + "|WSITools Sparsify = " + prov
+}
+
+// withOMEProvenance adds the provenance to an OME-XML document as a
+// CommentAnnotation in its StructuredAnnotations.
+func withOMEProvenance(xml, prov string) string {
+	ann := `<CommentAnnotation ID="Annotation:wsitools-sparsify" Namespace="wsitools/sparsify"><Value>` + xmlEscape(prov) + `</Value></CommentAnnotation>`
+	if i := strings.LastIndex(xml, "</StructuredAnnotations>"); i >= 0 {
+		return xml[:i] + ann + xml[i:]
+	}
+	if i := strings.LastIndex(xml, "</OME>"); i >= 0 {
+		return xml[:i] + "<StructuredAnnotations>" + ann + "</StructuredAnnotations>" + xml[i:]
+	}
+	return xml
+}
+
+// writeSparsified writes r's output: a tile copy of the input with the
+// plan's dropped tiles stored as each level's shared blank tile.
+func writeSparsified(r *sparsifyRun) error {
+	src, err := source.Open(r.args.Input)
+	if err != nil {
+		return source.OpenFailed(r.args.Input, err)
+	}
+	defer src.Close()
+	rawJP2K := rawJP2KTileCopyTag(r.args.Input, src)
+	drops, err := newTileDrops(src, r.plan, rawJP2K)
+	if err != nil {
+		return err
+	}
+	prov := sparsifyProvenance(r.plan)
+	if r.target != "cog-wsi" {
+		return tiffTileCopy(src, r.args.Input, tiffCopyParams{
+			Output: r.args.Output, Target: r.target, BigTIFF: "auto", TileOrder: "row-major",
+			NoAssociated: r.args.NoAssociated, Drops: drops, Provenance: prov,
+		})
+	}
+
+	md := src.Metadata()
+	w, err := cogwsiwriter.Create(r.args.Output, cogwsiwriter.Options{
+		BigTIFF:      cogwsiwriter.BigTIFFAuto,
+		ToolsVersion: Version,
+		DefaultOrder: tileorder.RowMajor,
+		Metadata: cogwsiwriter.Metadata{
+			MPPX: md.MPPX, MPPY: md.MPPY, Magnification: md.Magnification,
+			ICCProfile: md.ICCProfile, Make: md.Make, Model: md.Model, Software: md.Software,
+			AcquisitionDateTime: md.AcquisitionDateTime,
+			SourceFormat:        src.Format(),
+			SourceImageDesc:     fmt.Sprintf("source=%s; %s", src.Format(), prov),
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("create output: %w", err)
+	}
+	if err := writeCOGWSI(w, src, rawJP2K, assocEditPlan{dropAll: r.args.NoAssociated}, drops); err != nil {
+		w.Abort()
+		return err
+	}
+	if err := closeCOGWSI(w); err != nil {
+		return fmt.Errorf("close output: %w", err)
+	}
+	return nil
+}

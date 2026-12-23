@@ -51,7 +51,6 @@ func TestSparsifyDryRun(t *testing.T) {
 	td := testdir(t)
 	for _, c := range []struct{ fixture, target string }{
 		{"svs/CMU-1-Small-Region.svs", "svs"},
-		{"svs/590_crop_jp2k_imagescope.svs", "svs"},
 		{"svs/590_crop_lzw_imagescope.tif", "svs"}, // an ImageScope TIFF, read as SVS,
 		{"cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "cog-wsi"},
 		{"ome-tiff/CMU-1-Small-Region.ome.tiff", "ome-tiff"},
@@ -147,7 +146,8 @@ func TestSparsifyRefusals(t *testing.T) {
 		fixture string
 		code    string
 	}{
-		{"no dry run", []string{"-o", out}, "svs/CMU-1-Small-Region.svs", "unsupported_operation"},
+		{"jpeg 2000 blank tile", []string{"--dry-run", "-o", out}, "svs/590_crop_jp2k_imagescope.svs", "unsupported_operation"},
+		{"jpeg 2000 blank tile, real run", []string{"-o", out}, "svs/590_crop_jp2k_imagescope.svs", "unsupported_operation"},
 		{"output exists", []string{"--dry-run", "-o", exists}, "svs/CMU-1-Small-Region.svs", "output_exists"},
 		{"output is input", []string{"--dry-run", "--force", "-o", small}, "svs/CMU-1-Small-Region.svs", "usage"},
 		{"bad check", []string{"--dry-run", "--check", "some", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},

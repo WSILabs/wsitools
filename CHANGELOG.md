@@ -4,6 +4,27 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- **`sparsify`** (wsitools#144): shrink a slide by keeping only the tiles
+  that hold tissue. Tissue tiles are copied as stored, byte for byte. Each
+  level's background tiles point at one shared blank tile of the
+  background color. The output is SVS, generic TIFF, OME-TIFF or COG-WSI.
+  - A tissue detector picks the tiles to keep from a thumbnail. Every other
+    level-0 tile is then checked at full resolution (`--check all`) and kept
+    if it holds a stained object of at least `--min-object` µm² (default 40)
+    or is more than 1% stained.
+  - In the tuning runs over 19 full-size fixture slides, its plans dropped
+    2.5 of 15.0 GB of tiles (16.6%), from under 1% to 77% per slide
+    (`scripts/qa/sparsify-plan`).
+  - The output records how it was made, and `info` shows it as
+    `Sparsified` (`metadata.sparsified` in JSON).
+  - `--dry-run` reports what would be dropped. `--json` prints the report
+    for a dry run or a real one (docs/machine-interface.md).
+  - Not yet supported: DICOM and IFE output, `--mask`, `--rect`, and blank
+    tiles for JPEG 2000 and other codecs (wsitools#168). Multi-region,
+    Z-stack and fluorescence slides are refused.
+
 ## [0.44.0] - 2026-12-21
 
 ### Added

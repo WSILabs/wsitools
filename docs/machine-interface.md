@@ -295,10 +295,15 @@ Without `--json`, `--dry-run` prints the same as a summary.
 `wsitools sparsify --dry-run --json -o OUT SLIDE` makes the tile plan, with
 every check the real run makes, then prints on stdout what it would write. It
 writes nothing. A refusal (several regions or planes, a format it can't
-write, tiles it would have to re-encode, an existing output without `--force`)
-is reported exactly as the real run reports it. `sparsify` is hidden from
-`--help` until it writes its output; this document is the contract it will
-keep.
+write, tiles it would have to re-encode or can't match with a blank tile, an
+existing output without `--force`) is reported exactly as the real run
+reports it.
+
+The real run (`--json` without `--dry-run`) prints the same document, from the
+same code, with `"dry_run": false` and two more fields: `output_bytes`, the
+output's size, and `provenance`, what the output records about how it was
+made (`info --json` reports it as `metadata.sparsified`). Tests compare the
+two documents for every container.
 
 ```json
 {

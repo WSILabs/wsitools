@@ -253,7 +253,7 @@ func runConvertOMEZ(cmd *cobra.Command, input string, start time.Time) error {
 		noop := func(int) error { return nil }
 		writePlane = func(w *streamwriter.Writer, gi, z, series int) error {
 			v := views[gi][z]
-			return copyTIFFLevels(w, v, rawJP2KTileCopyTag(input, v), "ome-tiff", "", series, false, bar, noop)
+			return copyTIFFLevels(w, v, rawJP2KTileCopyTag(input, v), "ome-tiff", "", series, false, bar, nil, noop)
 		}
 	} else {
 		fac, knobs, err := omeZEncoder(slide, l0.Compression())
