@@ -12,7 +12,7 @@ require (
 
 require github.com/wsilabs/wsireader v0.94.0
 
-require github.com/wsilabs/wsiannotations v0.1.3
+require github.com/wsilabs/wsiannotations v0.1.4
 
 require (
 	github.com/VividCortex/ewma v1.2.0 // indirect
