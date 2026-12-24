@@ -393,7 +393,7 @@ wsitools crop --rect 20000,15000,8192,8192 --lossless --dry-run --json -o region
 
 ### `sparsify`
 Shrink a slide by keeping only the tiles that hold tissue. Tissue tiles are
-copied as stored, byte for byte. The output is always new, in the input's
+copied as stored, byte for byte (with `--rect`, level 0's; see below). The output is always new, in the input's
 format or the one `--to` names:
 
 - **SVS, generic TIFF, OME-TIFF, COG-WSI:** every background tile of a level
@@ -419,13 +419,16 @@ How tiles are chosen:
 - `--margin N` keeps N more level-0 tiles around the tissue.
 
 `--rect X,Y,W,H` (level-0 pixels, as in `crop`) crops and sparsifies in one
-pass. So that every level is still copied as stored, the rectangle is snapped
-outward to the coarsest level's tile grid: with levels 4× apart and 256-pixel
-tiles, a three-level slide snaps to multiples of 4,096 pixels. The report
-gives both rectangles, and the provenance the snapped one. Only the tiles
-inside it are checked, and the thumbnail is made again from the crop; the
-label and macro are kept. A slide whose levels aren't level 0 reduced by a
-whole factor is refused, and so is a rectangle with no tissue in it.
+pass, cutting the same crop as `crop --lossless`: the rectangle is snapped
+outward to level 0's tile grid, level 0's tiles are copied as stored, and the
+smaller levels are rebuilt from them, each half the one above. They're encoded
+in the source's codec where the target holds it (LZW stays LZW in a TIFF,
+OME-TIFF or COG-WSI), else in JPEG, at quality 85 or the source's own if
+higher. The report gives both rectangles and the rebuilt levels' codec, and the
+provenance the snapped rectangle. Only level 0's tiles inside it are checked;
+a rebuilt level's tile is dropped only if every level-0 tile under it was. The
+thumbnail is made again from the crop; the label and macro are kept. A
+rectangle with no tissue in it is refused.
 
 The output records how it was made (`info` shows it as `Sparsified`). DICOM
 records it in the Derivation Description and a Contributing Equipment item,

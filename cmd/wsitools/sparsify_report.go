@@ -57,6 +57,9 @@ type sparsifyReportCrop struct {
 	// Whole is true when the snapped rectangle is the whole slide, which is
 	// then written uncropped.
 	Whole bool `json:"whole"`
+	// RebuiltCodec is the codec the levels below level 0 are rebuilt in;
+	// empty when there are none.
+	RebuiltCodec string `json:"rebuilt_codec,omitempty"`
 }
 
 type sparsifyReportMask struct {
@@ -85,6 +88,9 @@ type sparsifyReportTile struct {
 	Stained float64  `json:"stained"`
 }
 
+// sparsifyReportBytes is from where the source stores its tiles; with a
+// crop, level 0's alone, as the rebuilt levels' size isn't known until
+// they're encoded.
 type sparsifyReportBytes struct {
 	Stored int64 `json:"stored"`
 	Saved  int64 `json:"saved"`
@@ -115,16 +121,20 @@ func newSparsifyReport(r *sparsifyRun, dryRun bool) sparsifyReport {
 	}
 	if w := r.window; w != nil {
 		rep.Crop = &sparsifyReportCrop{Requested: toPlanRect(w.Requested), Rect: toPlanRect(w.Rect), Whole: !r.cropped}
+		if r.rebuild.fac != nil {
+			rep.Crop.RebuiltCodec = r.rebuild.fac.Name()
+		}
 	}
 	for i, lp := range p.Levels {
-		l := &r.plane.Levels[i]
-		size := l.Size
+		var size, tile wsireader.Size
 		if p.Window != nil {
-			size = p.Window.Levels[i].Size
+			size, tile = p.Window.Levels[i].Size, p.Window.Levels[i].TileSize
+		} else {
+			size, tile = r.plane.Levels[i].Size, r.plane.Levels[i].TileSize
 		}
 		rep.Levels = append(rep.Levels, sparsifyReportLevel{
 			Index: i, Size: planSize{size.W, size.H},
-			TileSize: planSize{l.TileSize.W, l.TileSize.H},
+			TileSize: planSize{tile.W, tile.H},
 			Grid:     planSize{lp.Dropped.W, lp.Dropped.H},
 			Kept:     lp.Kept(), Dropped: lp.DroppedN(),
 		})
@@ -211,6 +221,9 @@ func writeSparsifySummary(w io.Writer, rep sparsifyReport) {
 			fmt.Fprint(w, " (the whole slide: not cropped)")
 		}
 		fmt.Fprintln(w)
+		if c.RebuiltCodec != "" {
+			fmt.Fprintf(w, "            level 0 copied; levels 1-%d rebuilt from it in %s\n", len(rep.Levels)-1, c.RebuiltCodec)
+		}
 	}
 	m := rep.Mask
 	fmt.Fprintf(w, "mask:       %s, threshold %.1f on %dx%d", m.Source, m.Threshold, m.DetectorSize.W, m.DetectorSize.H)
@@ -231,8 +244,12 @@ func writeSparsifySummary(w io.Writer, rep sparsifyReport) {
 		fmt.Fprintf(w, "wrote:      %s (%s)\n", rep.Output, formatBytes(rep.OutputBytes))
 	}
 	if b := rep.Bytes; b != nil && b.Stored > 0 {
-		fmt.Fprintf(w, "saved:      about %.1f%% of the tile bytes (%.1f of %.1f MB)\n",
-			100*float64(b.Saved)/float64(b.Stored), float64(b.Saved)/1e6, float64(b.Stored)/1e6)
+		of := "the tile bytes"
+		if rep.Crop != nil && rep.Crop.RebuiltCodec != "" {
+			of = "level 0's tile bytes"
+		}
+		fmt.Fprintf(w, "saved:      about %.1f%% of %s (%.1f of %.1f MB)\n",
+			100*float64(b.Saved)/float64(b.Stored), of, float64(b.Saved)/1e6, float64(b.Stored)/1e6)
 	} else {
 		fmt.Fprintln(w, "saved:      unknown (the reader can't say where this slide's tiles are stored)")
 	}

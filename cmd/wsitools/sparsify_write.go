@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/wsilabs/wsireader"
@@ -272,7 +274,7 @@ func (l droppedLevel) DecodedTile(x, y int) (*decoder.Image, error) {
 // writeSparsified writes r's output: a tile copy of the input with the
 // plan's dropped tiles stored as each level's shared blank tile (the TIFF
 // family) or left out (DICOM, IFE).
-func writeSparsified(r *sparsifyRun) error {
+func writeSparsified(ctx context.Context, r *sparsifyRun) error {
 	opened, err := source.Open(r.args.Input)
 	if err != nil {
 		return source.OpenFailed(r.args.Input, err)
@@ -281,7 +283,12 @@ func writeSparsified(r *sparsifyRun) error {
 	rawJP2K := rawJP2KTileCopyTag(r.args.Input, opened)
 	src := opened
 	if r.cropped {
-		if src, err = cropSource(opened, r.slide, r.window, r.target == "svs" && !r.args.NoAssociated); err != nil {
+		svs := r.target == "svs" && !r.args.NoAssociated
+		workers := r.args.Workers
+		if workers <= 0 {
+			workers = runtime.NumCPU()
+		}
+		if src, err = cropSource(ctx, opened, r.slide, &r.plane.Levels[0], r.window, r.rebuild, svs, workers); err != nil {
 			return err
 		}
 	}

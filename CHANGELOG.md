@@ -22,9 +22,9 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
     `Sparsified` (`metadata.sparsified` in JSON).
   - `--dry-run` reports what would be dropped. `--json` prints the report
     for a dry run or a real one (docs/machine-interface.md).
-  - `--rect X,Y,W,H` crops and sparsifies in one pass. The rectangle is
-    snapped outward to the coarsest level's tile grid, so that every level
-    is still copied as stored.
+  - `--rect X,Y,W,H` crops and sparsifies in one pass, cutting the same
+    crop as `crop --lossless`: snapped outward to level 0's tile grid, level
+    0 copied as stored, the smaller levels rebuilt from it.
   - Not yet supported: `--mask`, and, for the TIFF family, blank
     tiles for JPEG 2000 and other codecs (wsitools#168). Multi-region,
     Z-stack and fluorescence slides are refused.

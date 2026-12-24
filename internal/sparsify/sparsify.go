@@ -105,8 +105,8 @@ type Options struct {
 	// Workers decode candidates in parallel; 0 means one per CPU.
 	Workers int
 	// Window, when set, crops the output to it (Snap): the plan covers only
-	// the tiles inside it, in the window's own grids, and only they are
-	// checked.
+	// level 0's tiles inside it, and only they are checked; the levels
+	// below are the window's rebuilt ones.
 	Window *Window
 	// OnCheck, when set, is called once with the number of candidates the
 	// check will decode, and returns a function called after each one is
@@ -169,9 +169,9 @@ type Plan struct {
 	// Filled holds the level-0 tiles kept by FillHoles; nil when it didn't run.
 	// Passed doesn't include them.
 	Filled *Grid
-	// Window is the crop, or nil. With one, Levels, Rescued, Passed and
-	// Filled are all in the window's coordinates: its own tile grids, and
-	// level-0 pixels from its corner.
+	// Window is the crop, or nil. With one, Levels are the window's levels,
+	// and Levels, Rescued, Passed and Filled are all in its coordinates: its
+	// own tile grids, and level-0 pixels from its corner.
 	Window *Window
 }
 
@@ -252,8 +252,8 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 	if o.Check == CheckNear {
 		near = Dilate(keep, NearTiles)
 	}
-	if w := o.Window; w != nil && len(w.Levels) != len(p.Levels) {
-		return nil, fmt.Errorf("sparsify: the window has %d levels; the plane %d", len(w.Levels), len(p.Levels))
+	if w := o.Window; w != nil && len(w.Levels) == 0 {
+		return nil, errors.New("sparsify: the window has no levels")
 	}
 	inside := func(x, y int) bool {
 		return o.Window == nil || image.Pt(x, y).In(o.Window.Levels[0].Tiles)
@@ -309,24 +309,28 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 	}
 
 	plan.Levels = append(plan.Levels, Level{Index: 0, Dropped: dropped})
+	if w := o.Window; w != nil {
+		plan.crop(w, l0.TileSize)
+		d0, w0 := plan.Levels[0].Dropped, w.Levels[0]
+		for i := 1; i < len(w.Levels); i++ {
+			wl := w.Levels[i]
+			plan.Levels = append(plan.Levels, Level{Index: i, Dropped: Inherit(d0, w0.Size, w0.TileSize, wl.Size, wl.TileSize)})
+		}
+		return plan, nil
+	}
 	for i := 1; i < len(p.Levels); i++ {
 		l := &p.Levels[i]
 		plan.Levels = append(plan.Levels, Level{Index: i, Dropped: Inherit(dropped, l0.Size, l0.TileSize, l.Size, l.TileSize)})
 	}
-	if o.Window != nil {
-		plan.crop(o.Window, l0.TileSize)
-	}
 	return plan, nil
 }
 
-// crop moves plan, made for a whole plane, into w's coordinates. Tiles
-// outside w are dropped already, so a hole the crop's edge cuts through
-// isn't filled, as at the slide's edge.
+// crop moves plan's level 0, decided for a whole plane, into w's
+// coordinates. Tiles outside w are dropped already, so a hole the crop's edge
+// cuts through isn't filled, as at the slide's edge.
 func (plan *Plan) crop(w *Window, tile0 wsireader.Size) {
 	plan.Window = w
-	for i := range plan.Levels {
-		plan.Levels[i].Dropped = plan.Levels[i].Dropped.crop(w.Levels[i].Tiles)
-	}
+	plan.Levels[0].Dropped = plan.Levels[0].Dropped.crop(w.Levels[0].Tiles)
 	if plan.Filled != nil {
 		plan.Filled = plan.Filled.crop(w.Levels[0].Tiles)
 	}

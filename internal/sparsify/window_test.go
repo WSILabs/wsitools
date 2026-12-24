@@ -27,25 +27,24 @@ func region(x, y, w, h int) wsireader.Region {
 }
 
 func TestSnap(t *testing.T) {
-	// 10000x8000, levels 4x apart with 256-pixel tiles: the coarsest level's
-	// tile is 4096 level-0 pixels.
+	// 10000x8000 with 256-pixel tiles; the levels below don't matter, since
+	// the crop's are rebuilt.
 	p := plane(256, [2]int{10000, 8000}, [2]int{2500, 2000}, [2]int{625, 500})
 	for _, c := range []struct {
 		name  string
 		r     wsireader.Region
 		want  wsireader.Region
-		tiles []image.Rectangle
+		tiles image.Rectangle
 		sizes [][2]int
 	}{
-		{"inside", region(5000, 100, 100, 100), region(4096, 0, 4096, 4096),
-			[]image.Rectangle{image.Rect(16, 0, 32, 16), image.Rect(4, 0, 8, 4), image.Rect(1, 0, 2, 1)},
-			[][2]int{{4096, 4096}, {1024, 1024}, {256, 256}}},
-		{"to the edge", region(9000, 7000, 5000, 5000), region(8192, 4096, 1808, 3904),
-			[]image.Rectangle{image.Rect(32, 16, 40, 32), image.Rect(8, 4, 10, 8), image.Rect(2, 1, 3, 2)},
-			[][2]int{{1808, 3904}, {452, 976}, {113, 244}}},
-		{"whole", region(0, 0, 10000, 8000), region(0, 0, 10000, 8000),
-			[]image.Rectangle{image.Rect(0, 0, 40, 32), image.Rect(0, 0, 10, 8), image.Rect(0, 0, 3, 2)},
-			[][2]int{{10000, 8000}, {2500, 2000}, {625, 500}}},
+		{"inside", region(5000, 100, 100, 100), region(4864, 0, 256, 256), image.Rect(19, 0, 20, 1),
+			[][2]int{{256, 256}}},
+		{"to the edge", region(9000, 7000, 5000, 5000), region(8960, 6912, 1040, 1088), image.Rect(35, 27, 40, 32),
+			[][2]int{{1040, 1088}, {520, 544}, {260, 272}, {130, 136}}},
+		{"aligned", region(512, 256, 512, 768), region(512, 256, 512, 768), image.Rect(2, 1, 4, 4),
+			[][2]int{{512, 768}, {256, 384}}},
+		{"whole", region(0, 0, 10000, 8000), region(0, 0, 10000, 8000), image.Rect(0, 0, 40, 32),
+			[][2]int{{10000, 8000}, {5000, 4000}, {2500, 2000}, {1250, 1000}, {625, 500}, {312, 250}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w, err := Snap(p, c.r)
@@ -55,9 +54,17 @@ func TestSnap(t *testing.T) {
 			if w.Rect != c.want {
 				t.Errorf("rect %+v, want %+v", w.Rect, c.want)
 			}
+			if w.Levels[0].Tiles != c.tiles {
+				t.Errorf("level 0 tiles %v, want %v", w.Levels[0].Tiles, c.tiles)
+			}
+			if len(w.Levels) != len(c.sizes) {
+				t.Fatalf("%d levels, want %d", len(w.Levels), len(c.sizes))
+			}
 			for i, l := range w.Levels {
-				if l.Tiles != c.tiles[i] || l.Size != (wsireader.Size{W: c.sizes[i][0], H: c.sizes[i][1]}) {
-					t.Errorf("level %d: tiles %v size %v; want %v, %v", i, l.Tiles, l.Size, c.tiles[i], c.sizes[i])
+				size := wsireader.Size{W: c.sizes[i][0], H: c.sizes[i][1]}
+				grid := image.Rect(0, 0, (size.W+255)/256, (size.H+255)/256)
+				if l.Size != size || l.TileSize != (wsireader.Size{W: 256, H: 256}) || (i > 0 && l.Tiles != grid) {
+					t.Errorf("level %d: %+v; want size %v, grid %v", i, l, size, grid)
 				}
 			}
 			if w.Whole(p) != (c.name == "whole") {
@@ -66,12 +73,9 @@ func TestSnap(t *testing.T) {
 		})
 	}
 
-	// A level rounded up: 1001 / 2 = 500.5, stored as 501.
-	if _, err := Snap(plane(100, [2]int{1001, 1001}, [2]int{501, 501}), region(0, 0, 10, 10)); err != nil {
-		t.Errorf("rounded-up level: %v", err)
-	}
-	if _, err := Snap(plane(100, [2]int{1000, 1000}, [2]int{300, 300}), region(0, 0, 10, 10)); !errors.Is(err, ErrUncroppable) {
-		t.Errorf("a 3.33x level: err %v, want ErrUncroppable", err)
+	// Levels that aren't level 0 halved don't matter.
+	if _, err := Snap(plane(100, [2]int{1000, 1000}, [2]int{300, 300}), region(0, 0, 10, 10)); err != nil {
+		t.Errorf("a 3.33x level: %v", err)
 	}
 	for _, r := range []wsireader.Region{region(20000, 0, 10, 10), region(0, 0, 0, 10), region(-50, -50, 40, 40)} {
 		if _, err := Snap(p, r); err == nil {
@@ -114,7 +118,17 @@ func TestWindowPlan(t *testing.T) {
 			t.Errorf("rescue %+v: not in the window's coordinates", r)
 		}
 	}
-	if b := plan.Bytes(p, true); !b.Known || b.Stored >= whole.Bytes(p, true).Stored {
+	if len(plan.Levels) != len(w.Levels) {
+		t.Fatalf("%d levels planned, the window has %d", len(plan.Levels), len(w.Levels))
+	}
+	for i := 1; i < len(w.Levels); i++ {
+		wl := w.Levels[i]
+		want := Inherit(plan.Levels[0].Dropped, w.Levels[0].Size, w.Levels[0].TileSize, wl.Size, wl.TileSize)
+		if g := plan.Levels[i].Dropped; g.W != wl.Tiles.Dx() || g.H != wl.Tiles.Dy() || !equal(g, want) {
+			t.Errorf("level %d: dropped %v, want %v", i, g, want)
+		}
+	}
+	if b := plan.Bytes(p, true); !b.Known || len(b.Levels) != 1 || b.Stored >= whole.Bytes(p, true).Stored {
 		t.Errorf("bytes %+v: should count only the window", b)
 	}
 

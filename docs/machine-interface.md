@@ -363,11 +363,14 @@ two documents for every container.
   `.` dropped.
 - `would_overwrite` is true when the output exists and `--force` was given.
 - `crop` is present only with `--rect`: `requested` is the rectangle given
-  and `rect` the one written, snapped outward to the coarsest level's tile
-  grid, both in the source's level-0 pixels (`{"x", "y", "w", "h"}`).
-  `whole` is true when `rect` is the whole slide, which is then written
-  uncropped. With a crop, every other position (`levels`, `map`, and each
-  rescued tile's column, row and `rect`) is the output's: add `rect`'s
-  origin for the source's.
+  and `rect` the one written, snapped outward to level 0's tile grid, both
+  in the source's level-0 pixels (`{"x", "y", "w", "h"}`). `whole` is true
+  when `rect` is the whole slide, which is then written uncropped.
+  `rebuilt_codec` is the codec the levels below level 0 are rebuilt in
+  (`jpeg`, `lzw`, `deflate` or `none`), absent when the crop has only level
+  0. With a crop, `levels` are the output's pyramid (level 0 copied, each
+  level below half the one above), every other position (`levels`, `map`,
+  and each rescued tile's column, row and `rect`) is the output's (add
+  `rect`'s origin for the source's), and `bytes` counts level 0 alone.
 
 Without `--json`, `--dry-run` prints the same as a summary.
