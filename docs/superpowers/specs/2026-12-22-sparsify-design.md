@@ -113,13 +113,14 @@ The flags reuse existing names wherever there's an existing name.
 `--mask` gives the tiles to keep. When it's given, the detector doesn't run.
 
 **Format.** GeoJSON only: a FeatureCollection, a single Feature, or a bare
-geometry. That covers plain GeoJSON, QuPath's GeoJSON, and wsi-annotations'
+geometry. That covers plain GeoJSON, QuPath's GeoJSON, and wsiannotations'
 canonical JSON, which stores GeoJSON geometry in level-0 pixels. Other formats
 (Aperio XML, NDPA, HALO and so on) aren't read: whoever needs one converts it
-to GeoJSON with wsi-annotations first.
+to GeoJSON with wsiannotations first.
 
-**Library.** wsitools links `libwsiannotations` (WSILabs/wsi-annotations,
-pinned to a release) to read the GeoJSON and do the geometry: the union, holes,
+**Library.** wsitools links `libwsiannotations` (WSILabs/wsiannotations,
+pinned to a release, through its Go module, whose cgo build compiles the
+library's sources: `internal/maskfile`) to read the GeoJSON and do the geometry: the union, holes,
 repair, and the margin. Clipper2 then does the polygon work, as it does for
 OpenScope, so a mask reviewed in OpenScope keeps exactly the same tiles here.
 wsitools already links C libraries for its codecs; this one is C++, so builds
@@ -141,7 +142,7 @@ tissue.
   dropped as background unless, say, a tumor polygon is drawn across it.
 - Overlapping and nested polygons merge into the outer outline.
 - Duplicates, slivers and self-intersecting polygons are fixed during the
-  union, by wsi-annotations' repair.
+  union, by wsiannotations' repair.
 - Points and lines are ignored, and the report counts them.
 - Exclusion regions that some formats mark (e.g. Aperio's negative regions) are
   treated as ordinary polygons in the first version, so they keep tiles.
@@ -149,10 +150,14 @@ tissue.
 - Parts of polygons outside the slide are clipped. A polygon entirely outside
   the slide is a warning.
 
-**Which tiles are kept.** A tile is kept if any polygon, grown by the margin,
-touches its rectangle. The test uses exact geometry, so a sliver of tissue in
-the tile's corner still keeps it. Each polygon is tested only against the tiles
-in its bounding box, so thousands of polygons are cheap.
+**Which tiles are kept.** A tile is kept if the merged mask overlaps its
+rectangle; the margin then keeps `--margin` more tiles around those. A tile
+the mask only touches along an edge isn't kept, so a polygon drawn on the
+tile grid keeps exactly the tiles inside it. The test uses exact geometry, so
+a sliver of tissue in the tile's corner still keeps it. The merged mask is
+clipped to halves of the tile range in turn: a part that misses a range, or
+covers it so nearly that no tile can be left out, settles every tile in it
+at once, so only the tiles along the mask's edges are clipped one by one.
 
 **Refused:**
 - a mask with no area features at all, since it would drop every tile;

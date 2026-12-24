@@ -15,7 +15,10 @@ Linux, and Windows.
 
 - **Go 1.26+** (see [go.dev/dl](https://go.dev/dl/)). cgo must be enabled
   (`CGO_ENABLED=1`, the default).
-- A C/C++ toolchain (clang or gcc) and **pkg-config**.
+- A C/C++ toolchain (clang or gcc) and **pkg-config**. The C++ compiler also
+  builds the wsiannotations library (for `sparsify --mask`) from its Go
+  module's own sources, so it needs no package; `-tags nowsiannotations`
+  leaves it out, and `--mask` then says it isn't built in.
 - Codec libraries (provide these `pkg-config` modules):
 
   | Codec | pkg-config module(s) | Required? | Opt-out build tag |

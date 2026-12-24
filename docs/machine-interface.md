@@ -344,7 +344,13 @@ two documents for every container.
   detector, at ΔE `threshold`, on a thumbnail of `detector_size`. `fallback`
   is true when the check rescued more than 10% of the candidates, so the
   detector's mask at its own lower threshold (`fallback_threshold`) was kept
-  as well.
+  as well. `"file"`: `--mask`, with its `file`, `class` (absent without
+  `--mask-class`), `polygons` (the polygons it kept tiles by), `left_out`
+  (its points and lines), `outside` (its polygons wholly outside the slide),
+  `pieces` (the merged mask's separate pieces) and `fragmented` (true when
+  more than 50 pieces, most smaller than a tile: tissue between them could be
+  dropped). The counts are absent when 0, and `threshold` and
+  `detector_size` are absent with a file.
 - `checked` is how many level-0 tiles the check decoded, and `rescued` the
   ones it kept, each with its column and row, its area in level-0 pixels,
   and why: `"stained"` (more than 1% of it stained) or `"object"` (a stained

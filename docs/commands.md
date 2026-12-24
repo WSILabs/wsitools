@@ -408,15 +408,27 @@ How tiles are chosen:
 - A tissue detector picks the tiles to keep from a thumbnail of the whole
   slide. `--threshold ΔE` overrides its threshold (by default automatic, and at
   least 8).
+- Or `--mask FILE` gives them, instead of the detector: GeoJSON polygons
+  (plain, QuPath's, or wsiannotations' canonical JSON) in the slide's level-0
+  pixels, also with `--rect`. Every level-0 tile a polygon overlaps is kept;
+  one it only touches along an edge isn't. The polygons are merged, so
+  overlaps don't matter, and holes are honored: a tile wholly inside a hole
+  is dropped unless another polygon covers it. Points and lines are left out,
+  with a warning. `--mask-class NAME` uses only the features of one class
+  (QuPath's classification), such as a Tissue outline. Other formats (Aperio
+  XML, NDPA, HALO) can be converted to GeoJSON with wsiannotations. A mask of
+  many small pieces, as cell detections would be, is warned about: tissue
+  between them could be dropped.
 - With `--check all` (the default), every other level-0 tile is decoded at full
   resolution. It's kept anyway if it holds a stained object of at least
   `--min-object` µm² (default 40, about one lymphocyte nucleus), or if more
   than 1% of it is stained. `--check near` decodes only the tiles near the
-  tissue; `--check off` trusts the detector.
-- A small hole in the tissue (at most 16 tiles) is kept. If the check rescues
-  many tiles, the detector's mask at its own lower threshold is kept as well.
+  tissue; `--check off` trusts the detector, or keeps exactly the mask.
+- A small hole in the detector's tissue (at most 16 tiles) is kept. If the
+  check rescues many tiles, the detector's mask at its own lower threshold is
+  kept as well.
 - A lower level's tile is dropped only if every level-0 tile under it was.
-- `--margin N` keeps N more level-0 tiles around the tissue.
+- `--margin N` keeps N more level-0 tiles around the tissue or the mask.
 
 `--rect X,Y,W,H` (level-0 pixels, as in `crop`) crops and sparsifies in one
 pass, cutting the same crop as `crop --lossless`: the rectangle is snapped
@@ -428,7 +440,7 @@ higher. The report gives both rectangles and the rebuilt levels' codec, and the
 provenance the snapped rectangle. Only level 0's tiles inside it are checked;
 a rebuilt level's tile is dropped only if every level-0 tile under it was. The
 thumbnail is made again from the crop; the label and macro are kept. A
-rectangle with no tissue in it is refused.
+rectangle with no tissue in it, or none of the mask, is refused.
 
 The output records how it was made (`info` shows it as `Sparsified`). DICOM
 records it in the Derivation Description and a Contributing Equipment item,
@@ -450,6 +462,7 @@ wsitools sparsify --dry-run -o sparse.svs slide.svs
 wsitools sparsify --to cog-wsi --min-object 10 -o sparse.tiff cytology.svs
 wsitools sparsify --to dicom -o sparse-dicom slide.svs
 wsitools sparsify --rect 20000,10000,8000,6000 -o tumor.svs slide.svs
+wsitools sparsify --mask annotations.geojson --mask-class Tissue -o sparse.svs slide.svs
 ```
 
 ---

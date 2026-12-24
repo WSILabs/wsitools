@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/wsilabs/wsireader"
 
+	"github.com/wsilabs/wsitools/internal/maskfile"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/sparsify"
 )
@@ -29,6 +30,8 @@ var (
 	sparsifyForce     bool
 	sparsifyTo        string
 	sparsifyRect      string
+	sparsifyMask      string
+	sparsifyMaskClass string
 	sparsifyMargin    int
 	sparsifyThreshold float64
 	sparsifyCheck     string
@@ -51,7 +54,8 @@ writes TILED_SPARSE instances, and IFE stores them absent, which readers
 show as background.
 
 A tissue detector picks the tiles to keep from a thumbnail of the whole
-slide. With --check all (the default), every other level-0 tile is decoded
+slide, or --mask FILE gives them: GeoJSON polygons in level-0 pixels, merged
+(holes honored), keeping every level-0 tile they overlap. With --check all (the default), every other level-0 tile is decoded
 and kept anyway if it holds a stained object of at least --min-object µm², or
 more than 1% stained pixels. A lower level's tile is dropped only if every
 level-0 tile under it was.
@@ -73,6 +77,7 @@ report as JSON, for a dry run or a real one.`,
 		cmd.SilenceUsage = true
 		o := sparsifyArgs{
 			Input: args[0], Output: sparsifyOutput, Force: sparsifyForce, To: sparsifyTo, Rect: sparsifyRect,
+			Mask: sparsifyMask, MaskClass: sparsifyMaskClass,
 			Margin: sparsifyMargin, Threshold: sparsifyThreshold, Check: sparsifyCheck,
 			MinObject: sparsifyMinObject, Background: sparsifyBG, Workers: sparsifyWorkers,
 			NoAssociated: sparsifyNoAssoc,
@@ -111,8 +116,10 @@ func init() {
 	f.StringVarP(&sparsifyOutput, "output", "o", "", "output path (required; never the input)")
 	f.BoolVarP(&sparsifyForce, "force", "f", false, "overwrite an existing output")
 	f.StringVar(&sparsifyTo, "to", "", "output format: "+sparsifyTargetList+" (default: the input's)")
-	f.StringVar(&sparsifyRect, "rect", "", "crop to X,Y,W,H (level-0 pixels), snapped outward to the coarsest level's tile grid")
-	f.IntVar(&sparsifyMargin, "margin", 0, "level-0 tiles kept around the tissue mask")
+	f.StringVar(&sparsifyRect, "rect", "", "crop to X,Y,W,H (level-0 pixels), snapped outward to level 0's tile grid")
+	f.StringVar(&sparsifyMask, "mask", "", "GeoJSON polygons, in level-0 pixels, of the tiles to keep (instead of the detector)")
+	f.StringVar(&sparsifyMaskClass, "mask-class", "", "use only the --mask features of this class")
+	f.IntVar(&sparsifyMargin, "margin", 0, "level-0 tiles kept around the mask")
 	f.Float64Var(&sparsifyThreshold, "threshold", 0, "the detector's ΔE threshold (default: automatic, at least 8)")
 	f.StringVar(&sparsifyCheck, "check", "all", "full-resolution check of the tiles to drop: all, near or off")
 	f.Float64Var(&sparsifyMinObject, "min-object", sparsify.MinObject, "smallest stained object, in µm², that keeps a tile in the check")
@@ -130,6 +137,8 @@ type sparsifyArgs struct {
 	Force         bool
 	To            string
 	Rect          string // X,Y,W,H in level-0 pixels, or ""
+	Mask          string // a GeoJSON file, or "" for the detector
+	MaskClass     string
 	Margin        int
 	Threshold     float64
 	Check         string
@@ -165,6 +174,8 @@ type sparsifyRun struct {
 	cropped bool
 	// rebuild is the codec a crop's smaller levels are encoded with.
 	rebuild rebuildCodec
+	// mask is --mask's, or nil for the detector.
+	mask *maskfile.Mask
 }
 
 // planSparsify resolves and checks o and makes the plan: every check the real
@@ -188,6 +199,12 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 	}
 	if o.MinObject <= 0 {
 		return nil, withCode(codeUsage, "", fmt.Errorf("--min-object %v: must be more than 0", o.MinObject))
+	}
+	if o.MaskClass != "" && o.Mask == "" {
+		return nil, withCode(codeUsage, "", errors.New("--mask-class needs --mask"))
+	}
+	if o.Mask != "" && o.Threshold != 0 {
+		return nil, withCode(codeUsage, "", errors.New("--threshold is the detector's, which --mask replaces"))
 	}
 	var rect *wsireader.Region
 	if o.Rect != "" {
@@ -281,12 +298,21 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 		}
 	}
 
+	if o.Mask != "" {
+		if r.mask, err = readSparsifyMask(r, o); err != nil {
+			return nil, err
+		}
+	}
+
 	opts := sparsify.Options{
 		Margin: o.Margin, Check: check, Threshold: o.Threshold, Background: bg,
 		MinObject: o.MinObject, Workers: o.Workers,
 	}
 	if r.cropped {
 		opts.Window = r.window
+	}
+	if r.mask != nil {
+		opts.Keep = r.mask.Keep
 	}
 	var bar *progressBar
 	opts.OnCheck = func(total int) func() {
@@ -309,6 +335,45 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 		return nil, fmt.Errorf("sparsify %s: %w", o.Input, err)
 	}
 	return r, nil
+}
+
+// readSparsifyMask reads --mask onto r's level 0, refusing a mask that would
+// keep nothing (in --rect, too) and warning of what it leaves out.
+func readSparsifyMask(r *sparsifyRun, o sparsifyArgs) (*maskfile.Mask, error) {
+	l0 := &r.plane.Levels[0]
+	m, err := maskfile.Read(o.Mask, maskfile.Options{Class: o.MaskClass, Slide: l0.Size, Tile: l0.TileSize})
+	switch {
+	case errors.Is(err, maskfile.ErrNotBuilt):
+		return nil, unsupportedOp(err)
+	case err != nil:
+		return nil, withCode(codeUsage, "", fmt.Errorf("--mask %s: %w", o.Mask, err))
+	}
+	if r.cropped {
+		in := r.window.Levels[0].Tiles
+		keep, found := sparsify.Dilate(m.Keep, o.Margin), false
+		for y := in.Min.Y; y < in.Max.Y && !found; y++ {
+			for x := in.Min.X; x < in.Max.X && !found; x++ {
+				found = keep.At(x, y)
+			}
+		}
+		if !found {
+			return nil, withCode(codeUsage, "", fmt.Errorf("--mask %s keeps nothing inside --rect %s", o.Mask, o.Rect))
+		}
+	}
+	for _, is := range m.Issues {
+		slog.Warn("--mask: "+is, "mask", o.Mask)
+	}
+	if m.Ignored > 0 {
+		slog.Warn("--mask: points and lines left out; only polygons keep tiles", "mask", o.Mask, "left_out", m.Ignored)
+	}
+	if m.Outside > 0 {
+		slog.Warn("--mask: polygons wholly outside the slide", "mask", o.Mask, "outside", m.Outside)
+	}
+	if m.Fragmented() {
+		slog.Warn("--mask is many small pieces, as cell detections would be: tissue between them could be dropped; "+
+			"pick an outline with --mask-class, or keep more with --margin", "mask", o.Mask, "pieces", m.Pieces, "small", m.Small)
+	}
+	return m, nil
 }
 
 // checkSparsifyCopy refuses a plane whose tiles target can't hold as

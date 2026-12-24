@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/wsilabs/wsireader"
 
+	"github.com/wsilabs/wsitools/internal/maskfile"
 	"github.com/wsilabs/wsitools/internal/sparsify"
 )
 
@@ -28,8 +30,14 @@ type sparsifyReport struct {
 		RebuiltCodec string   `json:"rebuilt_codec"`
 	} `json:"crop"`
 	Mask struct {
-		Source    string  `json:"source"`
-		Threshold float64 `json:"threshold"`
+		Source     string  `json:"source"`
+		Threshold  float64 `json:"threshold"`
+		File       string  `json:"file"`
+		Class      string  `json:"class"`
+		Polygons   int     `json:"polygons"`
+		LeftOut    int     `json:"left_out"`
+		Pieces     int     `json:"pieces"`
+		Fragmented bool    `json:"fragmented"`
 	} `json:"mask"`
 	Check  string `json:"check"`
 	Levels []struct {
@@ -154,6 +162,16 @@ func TestSparsifyRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "out.tiff")
+	mask := writeMask(t)
+	writeJSON := func(name, js string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(js), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	points := writeJSON("points.geojson", `{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[5,5]}}`)
+	xml := writeJSON("aperio.xml", `<Annotations><Annotation/></Annotations>`)
 	for _, c := range []struct {
 		name    string
 		args    []string
@@ -176,6 +194,13 @@ func TestSparsifyRefusals(t *testing.T) {
 		{"rect outside the slide", []string{"--dry-run", "--rect", "5000,5000,10,10", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
 		{"rect over glass", []string{"--dry-run", "--rect", "240,0,1,1", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
 		{"bad rect", []string{"--dry-run", "--rect", "1,2,3", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
+		{"mask class without a mask", []string{"--dry-run", "--mask-class", "Tumor", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
+		{"mask and threshold", []string{"--dry-run", "--mask", mask, "--threshold", "10", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
+		{"mask of points", []string{"--dry-run", "--mask", points, "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
+		{"mask not geojson", []string{"--dry-run", "--mask", xml, "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
+		{"mask missing", []string{"--dry-run", "--mask", filepath.Join(dir, "none.geojson"), "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
+		{"no such mask class", []string{"--dry-run", "--mask", mask, "--mask-class", "Stroma", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
+		{"mask outside the rect", []string{"--dry-run", "--mask", mask, "--mask-class", "Tumor", "--rect", "0,0,200,200", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := filepath.Join(td, c.fixture)
@@ -202,5 +227,87 @@ func TestSparsifyRefusals(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("a refused run wrote the output")
+	}
+}
+
+// TestSparsifyMaskDryRun: with --mask, the report is exactly the plan
+// internal/sparsify makes from the tiles internal/maskfile reads.
+func TestSparsifyMaskDryRun(t *testing.T) {
+	bin := buildOnce(t)
+	src := filepath.Join(testdir(t), "svs/CMU-1-Small-Region.svs")
+	if _, err := os.Stat(src); err != nil {
+		t.Skip("CMU-1-Small-Region.svs missing")
+	}
+	mask := writeMask(t)
+	for _, c := range []struct {
+		name, class, check string
+		margin             int
+	}{
+		{"all", "", "all", 0},
+		{"tumor, check off, margin", "Tumor", "off", 1},
+		{"near", "", "near", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "out.svs")
+			args := []string{"sparsify", "--dry-run", "--json", "--mask", mask, "--check", c.check, "--margin", fmt.Sprint(c.margin), "-o", out}
+			if c.class != "" {
+				args = append(args, "--mask-class", c.class)
+			}
+			b, err := exec.Command(bin, append(args, src)...).Output()
+			if err != nil {
+				t.Fatalf("sparsify --dry-run: %v", err)
+			}
+			var r sparsifyReport
+			if err := json.Unmarshal(b, &r); err != nil {
+				t.Fatalf("report: %v\n%s", err, b)
+			}
+
+			s, err := wsireader.OpenFile(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			p := s.Default()
+			l0 := &p.Levels[0]
+			m, err := maskfile.Read(mask, maskfile.Options{Class: c.class, Slide: l0.Size, Tile: l0.TileSize})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check, _ := sparsify.ParseCheck(c.check)
+			plan, err := sparsify.Make(context.Background(), p, sparsify.Options{Keep: m.Keep, Margin: c.margin, Check: check})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantPolygons, wantLeftOut := 2, 1
+			if c.class != "" {
+				wantPolygons, wantLeftOut = 1, 0
+			}
+			if r.Mask.Source != "file" || r.Mask.File != mask || r.Mask.Class != c.class || r.Mask.Polygons != wantPolygons ||
+				r.Mask.LeftOut != wantLeftOut || r.Mask.Pieces != m.Pieces || r.Mask.Fragmented || r.Check != c.check {
+				t.Errorf("report mask %+v, check %q", r.Mask, r.Check)
+			}
+			d0 := plan.Levels[0].Dropped
+			if len(r.Map) != d0.H || r.Checked != plan.Checked || len(r.Rescued) != len(plan.Rescued) {
+				t.Fatalf("map %d rows, checked %d, rescued %d; planned %d, %d, %d", len(r.Map), r.Checked, len(r.Rescued), d0.H, plan.Checked, len(plan.Rescued))
+			}
+			keep := sparsify.Dilate(m.Keep, c.margin)
+			for y, row := range r.Map {
+				for x, ch := range row {
+					want := byte('.')
+					switch {
+					case keep.At(x, y):
+						want = 'm'
+					case !d0.At(x, y):
+						want = 'r'
+					}
+					if byte(ch) != want {
+						t.Fatalf("map %d,%d is %q, want %q", x, y, ch, want)
+					}
+				}
+			}
+			if c.check == "off" && d0.Count() != len(d0.Bits)-keep.Count() {
+				t.Errorf("check off dropped %d of %d; the mask keeps %d", d0.Count(), len(d0.Bits), keep.Count())
+			}
+		})
 	}
 }
