@@ -47,7 +47,7 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 	for _, lvl := range levels {
 		photometric := uint16(2)
 		if compressionTagFor(lvl.Compression()) == tiff.CompressionJPEG {
-			photometric = jpegPhoto
+			photometric = levelJPEGPhotometric(lvl, jpegPhoto)
 		}
 		spec := cogwsiwriter.LevelSpec{
 			ImageWidth:      uint32(lvl.Size().X),

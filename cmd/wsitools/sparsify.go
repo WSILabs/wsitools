@@ -60,9 +60,11 @@ The output records how it was made (in the SVS ImageDescription, the OME-XML,
 the TIFF and COG-WSI provenance string, the DICOM Derivation Description, or
 an IFE attribute); info shows it. A DICOM output is a directory.
 
---rect X,Y,W,H (level-0 pixels) crops and sparsifies in one pass. The
-rectangle is snapped outward to the coarsest level's tile grid, so that every
-level is still copied as stored; the report gives both.
+--rect X,Y,W,H (level-0 pixels) crops and sparsifies in one pass, as crop
+--lossless crops: the rectangle is snapped outward to level 0's tile grid
+(the report gives both), level 0's tiles are copied as stored, and the
+smaller levels are rebuilt from them, each half the one above, in the
+source's codec where the target holds it, else JPEG.
 
 --dry-run reports what would be dropped and writes nothing. --json prints the
 report as JSON, for a dry run or a real one.`,
@@ -88,7 +90,7 @@ func runSparsify(ctx context.Context, w io.Writer, o sparsifyArgs, dryRun, asJSO
 	}
 	defer r.slide.Close()
 	if !dryRun {
-		if err := writeSparsified(r); err != nil {
+		if err := writeSparsified(ctx, r); err != nil {
 			return err
 		}
 	}
@@ -117,7 +119,7 @@ func init() {
 	f.StringVar(&sparsifyBG, "background", "", "background color R,G,B (default: estimated from the slide)")
 	f.BoolVar(&sparsifyDryRun, "dry-run", false, "report what would be dropped and write nothing")
 	f.BoolVar(&sparsifyJSON, "json", false, "print the report as JSON")
-	f.IntVar(&sparsifyWorkers, "workers", 0, "decode workers for the check (default: NumCPU)")
+	f.IntVar(&sparsifyWorkers, "workers", 0, "workers for the check, and for encoding a crop's rebuilt levels (default: NumCPU)")
 	f.BoolVar(&sparsifyNoAssoc, "no-associated", false, "leave out the label, macro, thumbnail and overview")
 	rootCmd.AddCommand(sparsifyCmd)
 }
@@ -161,6 +163,8 @@ type sparsifyRun struct {
 	// whole slide, which is then written uncropped.
 	window  *sparsify.Window
 	cropped bool
+	// rebuild is the codec a crop's smaller levels are encoded with.
+	rebuild rebuildCodec
 }
 
 // planSparsify resolves and checks o and makes the plan: every check the real
@@ -262,13 +266,19 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 	}
 	if rect != nil {
 		w, err := sparsify.Snap(r.plane, *rect)
-		switch {
-		case errors.Is(err, sparsify.ErrUncroppable):
-			return nil, unsupportedOp(fmt.Errorf("--rect: %w", err))
-		case err != nil:
+		if err != nil {
 			return nil, withCode(codeUsage, "", fmt.Errorf("--rect: %w", err))
 		}
 		r.window, r.cropped = w, !w.Whole(r.plane)
+		if r.cropped && len(w.Levels) > 1 {
+			l0 := &r.plane.Levels[0]
+			if r.target == "ife" && source.CompressionOf(l0.Compression) != source.CompressionJPEG {
+				return nil, unsupportedOp(fmt.Errorf("--rect to ife rebuilds the smaller levels in JPEG, which can't sit beside %s level-0 tiles", source.CompressionOf(l0.Compression)))
+			}
+			if r.rebuild, err = sparsifyRebuildCodec(s, l0, r.target); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	opts := sparsify.Options{

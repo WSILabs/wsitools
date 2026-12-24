@@ -85,7 +85,7 @@ The flags reuse existing names wherever there's an existing name.
 | `-o, --output` | required | Never the input path, even with `--force`. |
 | `-f, --force` | off | Overwrite an existing output. |
 | `--to` | the input's format | The TIFF family, DICOM, IFE. Required when the input's format can't be written. A path that would re-encode tissue is refused. For example, NDPI → SVS re-encodes: the verifier found pixel differences of up to 8. |
-| `--rect` | — | Crop and sparsify in one pass, snapped outward to the coarsest level's tile grid so every level is copied as stored. |
+| `--rect` | — | Crop and sparsify in one pass, as `crop --lossless` crops: snapped outward to level 0's tile grid, level 0 copied as stored, the smaller levels rebuilt from it. |
 | `--no-associated` | off | As in `convert`. |
 
 ### What gets dropped
@@ -307,14 +307,16 @@ integration tests run it on every target.
   error. The mask is 2D in level-0 x/y, so Z-stacks can later apply one mask to
   every plane.
 - Always a new file; the input is never overwritten.
-- `--rect` snaps outward to the coarsest level's tile grid, so no level is
-  re-encoded; re-encoding the lower levels for a tight crop (as `crop
-  --lossless` does) was considered and set aside. The rectangle can grow a
-  lot: 4,096 level-0 pixels on a slide with levels 4× apart and 256-pixel
-  tiles. A slide whose levels aren't level 0 reduced by a whole factor is
-  refused. Only the tiles inside the crop are checked, and a hole the crop's
-  edge cuts through isn't filled, as at the slide's edge. The thumbnail is
-  made again from the crop.
+- `--rect` cuts the crop `crop --lossless` cuts: snapped outward to level
+  0's tile grid (at most one tile more per side), level 0 copied as stored,
+  and the smaller levels rebuilt from it, each half the one above, in
+  `crop`'s codec and quality. Snapping to the coarsest level's grid instead,
+  so no level is re-encoded, shipped first and was dropped: the rectangle
+  grew by up to 4,096 level-0 pixels per side on a slide with levels 4×
+  apart and 256-pixel tiles (an 8000×6000 request became 12288×8192 on
+  CMU-1; now 8192×6144). Only level 0's tiles inside the crop are checked,
+  and a hole the crop's edge cuts through isn't filled, as at the slide's
+  edge. The thumbnail is made again from the crop.
 - COG-WSI: the shared blank tile breaks the ascending tile offsets a COG
   needs (`validate` warns `block-order-mismatch`; GDAL's validator would
   reject it), and a copy per slot saves nothing, since the blank tile is

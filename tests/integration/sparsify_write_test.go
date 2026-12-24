@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -51,10 +52,13 @@ func TestSparsifyWrites(t *testing.T) {
 		{"rect", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "500,700,1000,1000"},
 		{"rect to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false, "500,700,1000,1000"},
 		{"rect to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, "500,700,1000,1000"},
-		{"rect dicom pyramid", "dicom/scan_621_grundium_dicom", "", "", false, "20000,20000,10000,10000"},
-		{"rect dicom pyramid to svs", "dicom/scan_621_grundium_dicom", "svs", ".svs", false, "20000,20000,10000,10000"},
-		// The coarsest level's tile is wider than the slide: the whole slide.
-		{"rect ife whole", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "500,700,1000,1000"},
+		{"rect dicom pyramid", "dicom/scan_621_grundium_dicom", "", "", false, "12000,12000,8000,8000"},
+		{"rect dicom pyramid to svs", "dicom/scan_621_grundium_dicom", "svs", ".svs", false, "12000,12000,8000,8000"},
+		{"rect ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "500,700,1000,1000"},
+		{"rect ife whole", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "0,0,2220,2967"},
+		// The smaller levels are rebuilt in LZW for a TIFF, in JPEG for an SVS.
+		{"rect lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff", false, "100,100,600,600"},
+		{"rect lzw", "svs/590_crop_lzw_imagescope.tif", "", ".svs", false, "100,100,600,600"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := filepath.Join(td, c.fixture)
@@ -157,6 +161,9 @@ func TestSparsifyWrites(t *testing.T) {
 			if dropped == 0 {
 				t.Error("nothing dropped: the test doesn't exercise blank tiles")
 			}
+			if window != nil {
+				checkRebuilt(t, os_, rep)
+			}
 
 			if err := exec.Command(bin, "validate", out).Run(); err != nil {
 				t.Errorf("validate: %v", err)
@@ -213,8 +220,53 @@ func checkCrop(t *testing.T, src, out *wsireader.Slide, rect string, rep sparsif
 	if !strings.Contains(prov, fmt.Sprintf("rect=%d,%d,%d,%d", r.Origin.X, r.Origin.Y, r.Size.W, r.Size.H)) {
 		t.Errorf("provenance %q doesn't record the crop", prov)
 	}
-	if got := out.Default().Levels[0].Size; got != r.Size {
-		t.Errorf("output level 0 is %v, the crop %v", got, r.Size)
+	ol := out.Default().Levels
+	if len(ol) != len(win.Levels) {
+		t.Fatalf("the output has %d levels, the crop %d", len(ol), len(win.Levels))
+	}
+	for i, wl := range win.Levels {
+		if ol[i].Size != wl.Size || ol[i].TileSize != wl.TileSize {
+			t.Errorf("output level %d is %v in %v tiles, the crop's %v in %v", i, ol[i].Size, ol[i].TileSize, wl.Size, wl.TileSize)
+		}
+	}
+	if (c.RebuiltCodec != "") != (len(win.Levels) > 1) {
+		t.Errorf("rebuilt codec %q with %d levels", c.RebuiltCodec, len(win.Levels))
 	}
 	return win
+}
+
+// checkRebuilt checks a crop's rebuilt levels, which tileverify can't pair
+// with the source: each holds at least its planned dropped tiles as one
+// shared tile (the TIFF family) or no tile (DICOM, IFE), and every other
+// tile decodes.
+func checkRebuilt(t *testing.T, out *wsireader.Slide, rep sparsifyReport) {
+	t.Helper()
+	ls := out.Default().Levels
+	for i := 1; i < len(ls); i++ {
+		l, rl := &ls[i], rep.Levels[i]
+		empty, same := 0, map[string]int{}
+		for y := range l.Grid.H {
+			for x := range l.Grid.W {
+				b, err := l.Tile(x, y)
+				if errors.Is(err, wsireader.ErrSparseTile) {
+					empty++
+					continue
+				}
+				if err != nil {
+					t.Fatalf("level %d tile %d,%d: %v", i, x, y, err)
+				}
+				if _, err := l.DecodedTile(x, y); err != nil {
+					t.Fatalf("level %d tile %d,%d: decode: %v", i, x, y, err)
+				}
+				same[string(b)]++
+			}
+		}
+		most := 0
+		for _, n := range same {
+			most = max(most, n)
+		}
+		if rep.Storage == "empty" && empty < rl.Dropped || rep.Storage == "shared" && rl.Dropped > 0 && most < rl.Dropped {
+			t.Errorf("level %d: %d empty, %d alike; planned %d dropped (%s)", i, empty, most, rl.Dropped, rep.Storage)
+		}
+	}
 }

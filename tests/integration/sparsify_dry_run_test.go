@@ -22,9 +22,10 @@ type sparsifyReport struct {
 	Target  string `json:"target"`
 	Storage string `json:"storage"`
 	Crop    *struct {
-		Requested planRect `json:"requested"`
-		Rect      planRect `json:"rect"`
-		Whole     bool     `json:"whole"`
+		Requested    planRect `json:"requested"`
+		Rect         planRect `json:"rect"`
+		Whole        bool     `json:"whole"`
+		RebuiltCodec string   `json:"rebuilt_codec"`
 	} `json:"crop"`
 	Mask struct {
 		Source    string  `json:"source"`

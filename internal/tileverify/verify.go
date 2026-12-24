@@ -59,7 +59,9 @@ type Options struct {
 	// Workers decode tiles in parallel. Default runtime.NumCPU().
 	Workers int
 	// Window, when set, is the crop the output was cut to (sparsify --rect):
-	// each output level is the source level's tiles inside it.
+	// output level 0 is the source's tiles inside it. The levels below are
+	// rebuilt, not copied: only their sizes are checked, and the report
+	// holds level 0 alone.
 	Window *sparsify.Window
 	// MaxProblems caps the slots listed per level (counts stay exact).
 	// Default 20.
@@ -126,23 +128,31 @@ func Verify(ctx context.Context, src, out *wsireader.Slide, o Options) (*Report,
 		o.MaxProblems = 20
 	}
 	sp, op := src.Default(), out.Default()
-	if len(sp.Levels) != len(op.Levels) {
+	n := len(sp.Levels) // the levels paired with the source's
+	if w := o.Window; w != nil {
+		if len(w.Levels) != len(op.Levels) {
+			return nil, fmt.Errorf("%w: %d levels, the crop %d", ErrNotTileCopy, len(op.Levels), len(w.Levels))
+		}
+		for i, wl := range w.Levels {
+			d := &op.Levels[i]
+			grid := wsireader.Size{W: wl.Tiles.Dx(), H: wl.Tiles.Dy()}
+			if wl.Size != d.Size || wl.TileSize != d.TileSize || grid != d.Grid {
+				return nil, fmt.Errorf("%w: level %d is %v in %v tiles, want %v in %v", ErrNotTileCopy,
+					i, d.Size, d.TileSize, wl.Size, wl.TileSize)
+			}
+		}
+		n = 1
+	} else if len(sp.Levels) != len(op.Levels) {
 		return nil, fmt.Errorf("%w: %d levels, source %d", ErrNotTileCopy, len(op.Levels), len(sp.Levels))
 	}
-	if o.Window != nil && len(o.Window.Levels) != len(sp.Levels) {
-		return nil, fmt.Errorf("tileverify: the window has %d levels, the source %d", len(o.Window.Levels), len(sp.Levels))
-	}
-	offs := make([]image.Point, len(sp.Levels))
-	for i := range sp.Levels {
+	offs := make([]image.Point, n)
+	for i := range n {
 		s, d := &sp.Levels[i], &op.Levels[i]
-		size, grid := s.Size, s.Grid
 		if o.Window != nil {
-			wl := o.Window.Levels[i]
-			size, grid, offs[i] = wl.Size, wsireader.Size{W: wl.Tiles.Dx(), H: wl.Tiles.Dy()}, wl.Tiles.Min
-		}
-		if size != d.Size || s.TileSize != d.TileSize || grid != d.Grid {
+			offs[i] = o.Window.Levels[i].Tiles.Min
+		} else if s.Size != d.Size || s.TileSize != d.TileSize || s.Grid != d.Grid {
 			return nil, fmt.Errorf("%w: level %d is %v in %v tiles, want %v in %v", ErrNotTileCopy,
-				i, d.Size, d.TileSize, size, s.TileSize)
+				i, d.Size, d.TileSize, s.Size, s.TileSize)
 		}
 	}
 	r := &Report{}
@@ -155,7 +165,7 @@ func Verify(ctx context.Context, src, out *wsireader.Slide, o Options) (*Report,
 		}
 		r.Background = bg
 	}
-	for i := range sp.Levels {
+	for i := range n {
 		l, err := verifyLevel(ctx, &sp.Levels[i], &op.Levels[i], offs[i], r.Background, o)
 		if err != nil {
 			return nil, err

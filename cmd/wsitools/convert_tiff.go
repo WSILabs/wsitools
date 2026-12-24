@@ -869,6 +869,16 @@ func tileCount(src source.Source) int64 {
 	return n
 }
 
+// levelJPEGPhotometric is the photometric for a verbatim copy of lvl's JPEG
+// tiles: a level encoded by wsitools (a crop's rebuilt level) knows its own;
+// a source's levels share their framing, sampled from level 0 as fallback.
+func levelJPEGPhotometric(lvl source.Level, fallback uint16) uint16 {
+	if p, ok := lvl.(interface{ TilePhotometric() uint16 }); ok {
+		return p.TilePhotometric()
+	}
+	return fallback
+}
+
 // copyTIFFLevels copies src's levels verbatim into w as pyramid series
 // series (streamwriter.LevelSpec.Series), ticking bar per tile and calling
 // afterLevel after each level. l0Desc, when set, is the ImageDescription of
@@ -890,7 +900,7 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 	for _, lvl := range levels {
 		photometric := uint16(codec.PhotometricRGB)
 		if compressionTagFor(lvl.Compression()) == tiff.CompressionJPEG {
-			photometric = jpegPhoto
+			photometric = levelJPEGPhotometric(lvl, jpegPhoto)
 		}
 		spec := streamwriter.LevelSpec{
 			ImageWidth:      uint32(lvl.Size().X),
