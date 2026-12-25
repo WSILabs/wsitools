@@ -6,7 +6,9 @@ import (
 )
 
 // boxDownsample2x reduces an RGBImage by 2× in both dimensions via 2×2 box
-// averaging. Odd-dimension sources treat the last row/column as duplicated, so
+// averaging, rounded half up ((a+b+c+d+2)/4), as wsireader's resample.Box
+// rounds: truncating darkened each level by about 0.375 on average, which
+// added up down the pyramid (wsitools#183). Odd-dimension sources treat the last row/column as duplicated, so
 // the output is ceil(srcH/2) × ceil(srcW/2). A large strip is split by rows
 // across the cores: it runs on the one goroutine that feeds the levels, so
 // done serially it held a JPEG re-encode to about two cores (wsitools#143).
@@ -52,9 +54,9 @@ func boxRows(src, dst *RGBImage, y0, y1 int) {
 				i1 = i0
 			}
 			di := 3 * x
-			d[di] = byte((uint32(r0[i0]) + uint32(r0[i1]) + uint32(r1[i0]) + uint32(r1[i1])) / 4)
-			d[di+1] = byte((uint32(r0[i0+1]) + uint32(r0[i1+1]) + uint32(r1[i0+1]) + uint32(r1[i1+1])) / 4)
-			d[di+2] = byte((uint32(r0[i0+2]) + uint32(r0[i1+2]) + uint32(r1[i0+2]) + uint32(r1[i1+2])) / 4)
+			d[di] = byte((uint32(r0[i0]) + uint32(r0[i1]) + uint32(r1[i0]) + uint32(r1[i1]) + 2) / 4)
+			d[di+1] = byte((uint32(r0[i0+1]) + uint32(r0[i1+1]) + uint32(r1[i0+1]) + uint32(r1[i1+1]) + 2) / 4)
+			d[di+2] = byte((uint32(r0[i0+2]) + uint32(r0[i1+2]) + uint32(r1[i0+2]) + uint32(r1[i1+2]) + 2) / 4)
 		}
 	}
 }

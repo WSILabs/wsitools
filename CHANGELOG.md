@@ -4,6 +4,18 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- Pyramid levels built by the retile engine (re-encoding `convert`,
+  `--tile-size`, DZI/SZI, IFE, stitched sources, the DICOM engine,
+  `downsample`'s engine) now round each 2×2 average half up instead of
+  truncating it (wsitools#183). Truncating made each level about 0.375
+  code values darker on average, adding up down the pyramid. Levels built
+  through wsireader's `resample.Box` (such as `crop`'s and
+  `sparsify --rect`'s level 1) already rounded, so the two now agree.
+  Re-encoded levels' pixels change by at most 1 per halving; tile copies
+  don't change.
+
 ## [0.46.0] - 2026-12-25
 
 ### Added

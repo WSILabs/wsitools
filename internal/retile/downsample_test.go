@@ -66,7 +66,7 @@ func boxDownsample2xRef(src *RGBImage) *RGBImage {
 			for c := 0; c < 3; c++ {
 				s := uint32(src.Pix[sy0*src.Stride+sx0*3+c]) + uint32(src.Pix[sy0*src.Stride+sx1*3+c]) +
 					uint32(src.Pix[sy1*src.Stride+sx0*3+c]) + uint32(src.Pix[sy1*src.Stride+sx1*3+c])
-				dst.Pix[y*dst.Stride+x*3+c] = byte(s / 4)
+				dst.Pix[y*dst.Stride+x*3+c] = byte((s + 2) / 4)
 			}
 		}
 	}
@@ -86,5 +86,43 @@ func TestBoxDownsample2xMatchesReference(t *testing.T) {
 		if got.W != want.W || got.H != want.H || !bytes.Equal(got.Pix, want.Pix) {
 			t.Errorf("%dx%d: row-split box average differs from the per-pixel one", sz[0], sz[1])
 		}
+	}
+}
+
+// TestBoxDownsample2xRounds: a 2×2 block averages rounded half up, as
+// wsireader's resample.Box does (wsitools#183), and repeated halving keeps
+// a mean instead of drifting down.
+func TestBoxDownsample2xRounds(t *testing.T) {
+	for _, c := range []struct {
+		px   [4]byte
+		want byte
+	}{
+		{[4]byte{1, 1, 1, 2}, 1}, // 1.25
+		{[4]byte{1, 1, 2, 2}, 2}, // 1.5 rounds up
+		{[4]byte{1, 2, 2, 2}, 2}, // 1.75; truncation gave 1
+		{[4]byte{254, 255, 255, 255}, 255},
+		{[4]byte{0, 0, 0, 1}, 0},
+	} {
+		src := &RGBImage{W: 2, H: 2, Stride: 6, Pix: make([]byte, 12)}
+		for i, v := range c.px {
+			src.Pix[i*3], src.Pix[i*3+1], src.Pix[i*3+2] = v, v, v
+		}
+		got := boxDownsample2x(src).Pix
+		if got[0] != c.want || got[1] != c.want || got[2] != c.want {
+			t.Errorf("%v: got %v, want %d", c.px, got[:3], c.want)
+		}
+	}
+
+	// A 16×16 pattern of 100s and 101s (mean 100.5) halved four times.
+	src := &RGBImage{W: 16, H: 16, Stride: 48, Pix: make([]byte, 16*16*3)}
+	for i := range src.Pix {
+		src.Pix[i] = byte(100 + (i/3)%2)
+	}
+	img := src
+	for range 4 {
+		img = boxDownsample2x(img)
+	}
+	if img.W != 1 || img.H != 1 || img.Pix[0] < 100 || img.Pix[0] > 101 {
+		t.Errorf("after 4 halvings: %dx%d %v", img.W, img.H, img.Pix)
 	}
 }
