@@ -30,7 +30,7 @@ type assocEditPlan struct {
 // writeCOGWSI copies the source pyramid (verbatim tiles) into w and writes its
 // associated images per plan. It does NOT Abort/Close w — the caller owns the
 // writer lifecycle. Pyramid tile bytes are copied unmodified (no re-encode).
-func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan, drops *tileDrops) error {
+func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan) error {
 	levels := src.Levels()
 	var total int64
 	for _, l := range levels {
@@ -68,15 +68,12 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		if err != nil {
 			return fmt.Errorf("add level %d: %w", lvl.Index(), err)
 		}
-		var blank *cogwsiwriter.SharedTile
-		if b := drops.blankFor(lvl.Index()); b != nil {
-			if blank, err = h.NewSharedTile(b); err != nil {
-				return fmt.Errorf("level %d: %w", lvl.Index(), err)
-			}
-		}
-		// The source's shared tiles stay shared, and its missing tiles become
-		// the level's white blank (tileSharing).
-		share := newTileSharing(context.Background(), lvl, srcRawJP2K, h.NewSharedTile)
+		// A source's shared tile (a sparsified slide's blank) and the white
+		// blank a missing tile becomes (tileSharing) are written into every
+		// slot, not shared: a COG stores a level's tiles at ascending offsets
+		// in BLOCK_ORDER, which one stored copy pointed at from many slots
+		// breaks (wsitools#178).
+		share := newTileSharing(context.Background(), lvl, srcRawJP2K, func(b []byte) ([]byte, error) { return b, nil })
 		buf := make([]byte, lvl.TileMaxSize())
 		grid := lvl.Grid()
 		// Read in the file's tile order, so the finalize reads the spool back
@@ -86,10 +83,8 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		for i := 0; i < grid.X*grid.Y; i++ {
 			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
 			tx, ty := int(x), int(y)
-			var shared *cogwsiwriter.SharedTile
-			if blank != nil && drops.dropped(lvl.Index(), tx, ty) {
-				shared = blank
-			} else if st, ok, err := share.sharedAt(tx, ty, buf); err != nil {
+			var shared []byte
+			if st, ok, err := share.sharedAt(tx, ty, buf); err != nil {
 				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 			} else if ok {
 				shared = st
@@ -108,7 +103,7 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 				}
 			}
 			if shared != nil {
-				if err := h.WriteSharedTile(x, y, shared); err != nil {
+				if err := h.WriteTile(x, y, shared); err != nil {
 					return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 				}
 			} else if err := h.WriteTile(uint32(tx), uint32(ty), buf[:n]); err != nil {
@@ -219,7 +214,7 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
-	if err := writeCOGWSI(w, src, 0, plan, nil); err != nil {
+	if err := writeCOGWSI(w, src, 0, plan); err != nil {
 		w.Abort()
 		os.Remove(tmp)
 		return err

@@ -473,7 +473,8 @@ refused. DICOM and IFE need no blank tile.
 A sparsified slide converts like any other and stays sparse: `convert` stores
 a shared blank tile once, and keeps a DICOM or IFE slide's missing tiles
 missing in DICOM, or as one shared white blank tile (what a missing tile reads
-as) in the TIFF family and COG-WSI.
+as) in the TIFF family. COG-WSI writes a copy of the blank tile into each slot
+instead, since a COG stores a level's tiles in order at ascending offsets.
 
 ```sh
 wsitools sparsify -o sparse.svs slide.svs
