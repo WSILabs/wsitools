@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
 	"log/slog"
 	"os"
+
+	"github.com/wsilabs/wsireader"
 
 	"github.com/wsilabs/wsitools/internal/osutil"
 
@@ -71,6 +74,9 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 				return fmt.Errorf("level %d: %w", lvl.Index(), err)
 			}
 		}
+		// The source's shared tiles stay shared, and its missing tiles become
+		// the level's white blank (tileSharing).
+		share := newTileSharing(context.Background(), lvl, srcRawJP2K, h.NewSharedTile)
 		buf := make([]byte, lvl.TileMaxSize())
 		grid := lvl.Grid()
 		// Read in the file's tile order, so the finalize reads the spool back
@@ -80,20 +86,32 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		for i := 0; i < grid.X*grid.Y; i++ {
 			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
 			tx, ty := int(x), int(y)
+			var shared *cogwsiwriter.SharedTile
 			if blank != nil && drops.dropped(lvl.Index(), tx, ty) {
-				if err := h.WriteSharedTile(x, y, blank); err != nil {
+				shared = blank
+			} else if st, ok, err := share.sharedAt(tx, ty, buf); err != nil {
+				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
+			} else if ok {
+				shared = st
+			}
+			n := 0
+			if shared == nil {
+				var rerr error
+				n, rerr = lvl.TileInto(tx, ty, buf)
+				switch {
+				case errors.Is(rerr, wsireader.ErrSparseTile):
+					if shared, rerr = share.missing(); rerr != nil {
+						return rerr
+					}
+				case rerr != nil:
+					return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, rerr)
+				}
+			}
+			if shared != nil {
+				if err := h.WriteSharedTile(x, y, shared); err != nil {
 					return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 				}
-				if err := bar.Tick(); err != nil {
-					return err
-				}
-				continue
-			}
-			n, err := lvl.TileInto(tx, ty, buf)
-			if err != nil {
-				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
-			}
-			if err := h.WriteTile(uint32(tx), uint32(ty), buf[:n]); err != nil {
+			} else if err := h.WriteTile(uint32(tx), uint32(ty), buf[:n]); err != nil {
 				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 			}
 			if err := bar.Tick(); err != nil {

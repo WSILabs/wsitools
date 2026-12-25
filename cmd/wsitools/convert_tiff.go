@@ -965,6 +965,15 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 			}
 		}()
 
+		// The source's shared tiles stay shared, and its missing tiles become
+		// the level's white blank (tileSharing).
+		share := newTileSharing(context.Background(), lvl, srcRawJP2K, lh.NewSharedTile)
+		// fail aborts the level and waits for its drain to stop.
+		fail := func(err error) error {
+			lh.Abort(err)
+			<-drainErr
+			return err
+		}
 		buf := make([]byte, lvl.TileMaxSize())
 		grid := lvl.Grid()
 		// Read in the level's output order, so the reorder buffer never holds
@@ -974,38 +983,42 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		for i := 0; i < grid.X*grid.Y; i++ {
 			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
 			tx, ty := int(x), int(y)
+			var shared *streamwriter.SharedTile
 			if blank != nil && drops.dropped(lvl.Index(), tx, ty) {
-				if err := lh.WriteSharedTile(x, y, blank); err != nil {
-					lh.Abort(err)
-					<-drainErr
-					return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
-				}
-				if err := bar.Tick(); err != nil {
-					lh.Abort(err)
-					<-drainErr
-					return err
-				}
-				continue
+				shared = blank
+			} else if st, ok, err := share.sharedAt(tx, ty, buf); err != nil {
+				return fail(fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err))
+			} else if ok {
+				shared = st
 			}
-			n, err := lvl.TileInto(tx, ty, buf)
-			if err != nil {
-				lh.Abort(err)
-				<-drainErr
-				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
+			n := 0
+			if shared == nil {
+				var rerr error
+				n, rerr = lvl.TileInto(tx, ty, buf)
+				switch {
+				case errors.Is(rerr, wsireader.ErrSparseTile):
+					if shared, rerr = share.missing(); rerr != nil {
+						return fail(rerr)
+					}
+				case rerr != nil:
+					return fail(fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, rerr))
+				}
 			}
-			// WriteTile submits asynchronously into a reorder buffer
-			// and may reference the slice past return; copy out of the
-			// reused tile-read buffer before handing off.
-			tile := append([]byte(nil), buf[:n]...)
-			if err := lh.WriteTile(uint32(tx), uint32(ty), tile); err != nil {
-				lh.Abort(err)
-				<-drainErr
-				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
+			if shared != nil {
+				if err := lh.WriteSharedTile(x, y, shared); err != nil {
+					return fail(fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err))
+				}
+			} else {
+				// WriteTile submits asynchronously into a reorder buffer
+				// and may reference the slice past return; copy out of the
+				// reused tile-read buffer before handing off.
+				tile := append([]byte(nil), buf[:n]...)
+				if err := lh.WriteTile(uint32(tx), uint32(ty), tile); err != nil {
+					return fail(fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err))
+				}
 			}
 			if err := bar.Tick(); err != nil {
-				lh.Abort(err)
-				<-drainErr
-				return err
+				return fail(err)
 			}
 		}
 		// Signal end of input; wait for the concurrent drain to finish
