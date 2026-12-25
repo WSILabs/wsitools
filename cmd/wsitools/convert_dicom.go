@@ -47,19 +47,25 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	}
 	defer src.Close()
 
-	// Re-encode routing. Two triggers force a re-tile/re-encode through the engine
+	// Re-encode routing. Three triggers force a re-tile/re-encode through the engine
 	// (which owns the jpeg2000/htj2k DICOM frame encoders and can change tile size):
-	//   * --tile-size differs from the source tiling, or
-	//   * --codec selects a non-JPEG DICOM transfer syntax (jpeg2000 / htj2k).
+	//   * --tile-size differs from the source tiling,
+	//   * --codec selects a non-JPEG DICOM transfer syntax (jpeg2000 / htj2k), or
+	//   * the source is stitched (a BIF, or a Leica SCN of several regions): its
+	//     tiles don't tile the level, so only its composited pixels can be written.
 	// A plain --codec jpeg stays on the 1:1 derivedsource re-encode (preserves the
 	// source tiling); absent --codec is a verbatim frame-copy. The capability gate
 	// (validateCodec) has already rejected any codec outside {jpeg,jpeg2000,htj2k}.
 	srcL0 := source.WritePlane(slide).Levels[0]
 	retileForTileSize := cvTileSize > 0 && cvTileSize != srcL0.TileSize.W
 	engineCodec := cvCodec == "jpeg2000" || cvCodec == "htj2k"
-	if retileForTileSize || engineCodec {
+	stitched := sourceIsOverlapping(src)
+	if retileForTileSize || engineCodec || stitched {
 		if cmd.Flags().Changed("level") {
-			return fmt.Errorf("--to dicom with --codec jpeg2000|htj2k or a differing --tile-size emits the full pyramid via the engine; --level is not supported there — omit --level")
+			return fmt.Errorf("--to dicom with --codec jpeg2000|htj2k, a differing --tile-size or a stitched source emits the full pyramid via the engine; --level is not supported there — omit --level")
+		}
+		if stitched && source.Selection().IsMulti() {
+			return fmt.Errorf("--to dicom from a stitched source writes one pyramid; --z all and --pyramid all are not supported there")
 		}
 		codecName := cvCodec
 		if codecName == "" {
