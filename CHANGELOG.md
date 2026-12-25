@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-25
+
 ### Added
 
 - `sparsify --to cog-wsi` (refused in v0.45.0): background tiles are stored
@@ -12,6 +14,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   shows them white, as wsireader does; GDAL then also treats pure-white
   pixels as no data. A COG-WSI input sparsifies to COG-WSI again by default.
 - COG-WSI spec 0.3 allows empty tiles; wsitools writes `COG_WSI_VERSION=0.3`.
+- `scripts/fixtures/jxl-dicom`: makes small JPEG XL DICOM samples (`.111`,
+  `.110`, `.112`, from dcmjs-commands and wsitools) and JPEG tile cases for
+  wsireader's JPEG XL work (wsitools#185), and checks every recompressed
+  frame against its JPEG.
 
 ### Fixed
 
