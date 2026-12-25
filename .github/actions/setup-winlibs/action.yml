@@ -5,7 +5,8 @@ description: >
   binutils 2.47 as of 2026-12) can't build the vcpkg libraries: ld exits 8
   during meson's linker probe. Callers' bash steps must re-prepend
   $WINLIBS_BIN to PATH (Git Bash puts its own /mingw64/bin first, and that
-  runtime crashes winlibs binaries with 0xc0000139); build-static does.
+  runtime crashes winlibs binaries with 0xc0000139); build-static and
+  setup-vcpkg do. CI's Windows job uses it too.
 runs:
   using: composite
   steps:

@@ -115,28 +115,58 @@ HTJ2K. Without it, build with `-tags nohtj2k`.
 
 ---
 
-## Windows (MSYS2 / MINGW64)
+## Windows (winlibs GCC + vcpkg)
 
-Install [MSYS2](https://www.msys2.org/), open the **MINGW64** shell, then:
+Most Windows users want the release zip (`wsitools-windows-amd64.zip`), which
+has every codec built in. To build from source, use the toolchain and libraries
+the release and CI use: **winlibs GCC 15.3 (msvcrt build)** and the codec
+libraries built by **vcpkg** with the `x64-mingw-static` triplet. This is the
+same setup as wsireader's
+[Windows guide](https://github.com/WSILabs/wsireader/blob/main/docs/windows-dev.md),
+which goes into more detail.
+
+Don't use MSYS2's mingw64 packages. Its rolling GCC can't build the vcpkg
+libraries, and in December 2026 it stopped publishing libavif for mingw64.
+
+One-time setup, in Git Bash (pkg-config comes from
+[Chocolatey](https://chocolatey.org/install): `choco install pkgconfiglite -y`
+in an admin PowerShell):
 
 ```sh
-pacman -S --needed \
-  mingw-w64-x86_64-toolchain mingw-w64-x86_64-go mingw-w64-x86_64-pkgconf \
-  mingw-w64-x86_64-libjpeg-turbo mingw-w64-x86_64-openjpeg2 \
-  mingw-w64-x86_64-libjxl mingw-w64-x86_64-libavif mingw-w64-x86_64-libwebp \
-  mingw-w64-x86_64-lcms2
+mkdir -p ~/tools/mingw-go && cd ~/tools/mingw-go
+curl -fsSLO https://github.com/brechtsanders/winlibs_mingw/releases/download/15.3.0posix-14.0.0-msvcrt-r1/winlibs-x86_64-posix-seh-gcc-15.3.0-mingw-w64msvcrt-14.0.0-r1.zip
+unzip -q winlibs-*.zip -d winlibs && rm winlibs-*.zip
+git clone https://github.com/microsoft/vcpkg && vcpkg/bootstrap-vcpkg.sh -disableMetrics
 
-export PATH=/mingw64/bin:$PATH
-export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
-export CGO_ENABLED=1
-
-# OpenJPH (HTJ2K) is not packaged for MSYS2, so disable it:
-go install -tags nohtj2k github.com/wsilabs/wsitools/cmd/wsitools@latest
+git clone https://github.com/wsilabs/wsitools ~/src/wsitools && cd ~/src/wsitools
+export PATH="$HOME/tools/mingw-go/winlibs/mingw64/bin:$PATH"
+~/tools/mingw-go/vcpkg/vcpkg install --triplet x64-mingw-static \
+  --overlay-triplets=.github/vcpkg-triplets --x-install-root=vcpkg_installed
 ```
 
-This gives JPEG, JPEG 2000, JPEG XL, AVIF, and WebP. For HTJ2K on Windows you'd
-build OpenJPH from source with the MINGW64 toolchain and drop the `nohtj2k` tag —
-advanced and rarely needed.
+The first `vcpkg install` compiles every codec from source (about 20 minutes);
+later runs reuse vcpkg's cache. Then, in each shell, from the clone:
+
+```sh
+export PATH="$HOME/tools/mingw-go/winlibs/mingw64/bin:$PATH"
+export PKG_CONFIG='C:\ProgramData\chocolatey\bin\pkg-config.exe'
+export PKG_CONFIG_PATH="$(cygpath -m "$PWD/vcpkg_installed/x64-mingw-static/lib/pkgconfig")"
+export CGO_ENABLED=1
+export CGO_CFLAGS="-O2 -g -Wa,-muse-unaligned-vector-move" CGO_CXXFLAGS="-O2 -g -Wa,-muse-unaligned-vector-move"
+go build -o wsitools.exe ./cmd/wsitools
+```
+
+This gives all six codecs, HTJ2K included. winlibs' `bin` must come first on
+`PATH`: Git Bash puts its own `/mingw64/bin` first, and that `libstdc++-6.dll`
+crashes winlibs-built programs (`0xc0000139`). The `-Wa,-muse-unaligned-vector-move`
+flag guards against GCC bug 54412, which makes the JPEG XL and HTJ2K codecs
+crash intermittently on Windows. For a single `.exe` that runs without winlibs
+on `PATH`, add `-ldflags '-extldflags -static'`, as the release does.
+
+If you also build wsireader from its own clone, Go's build cache can reuse its
+packages compiled against wsireader's `vcpkg_installed` (whose libavif uses
+dav1d, not aom), and linking then fails with undefined `aom_*` symbols. Rebuild
+with `go build -a`, or `go clean -cache` once.
 
 ---
 

@@ -82,8 +82,8 @@ default branch.)
   which broke on vcpkg's glibc-cmake download and Alpine's samurai-not-ninja).
   Keep them on ubuntu runners.
 - **Windows `pkg-config` "Can't find …Strawberry…pkg-config.bat":** cgo found the
-  Strawberry stub. The matrix prepends the real MSYS2 `mingw64/bin` and sets
-  `PKG_CONFIG=pkgconf`; ensure `setup-msys2` installed `mingw-w64-x86_64-pkgconf`.
+  Strawberry stub. `setup-winlibs` moves Strawberry Perl away and sets
+  `PKG_CONFIG` to Chocolatey's `pkg-config.exe` by absolute path.
 - **darwin/amd64 is x86_64?** It is cross-built on the arm64 runner via
   `CGO_*FLAGS=-arch x86_64`; the vcpkg `x64-osx-static` triplet pins
   `VCPKG_OSX_ARCHITECTURES=x86_64`. The smoke test runs it under Rosetta.
