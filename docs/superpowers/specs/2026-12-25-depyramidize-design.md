@@ -1,8 +1,7 @@
 # `wsitools depyramidize`: Design
 
-**Status:** draft for the maintainer to settle (2026-12-25). Phase 1 of
-WSILabs/wsitools#176. Nothing here is built. Each open question ends with a
-recommendation; the decisions go in this note before any code.
+**Status:** settled with the maintainer on 2026-12-25, ready to build. Phase 1
+of WSILabs/wsitools#176. Each question below ends with the decision.
 
 **Goal:** an archival step that keeps a slide's full-resolution level, copied
 as stored, and its label, macro and thumbnail, and drops the reduced levels.
@@ -33,7 +32,7 @@ They can be rebuilt later (`pyramidize`, phase 2), though not identically.
   indices are exact and also work on irregular pyramids (BIF, NDPI).
 - **DZI and SZI are refused:** their spec requires every level down to 1 × 1.
 
-## Open questions
+## Decisions
 
 ### 1. Command shape
 
@@ -43,7 +42,7 @@ Options:
 - both: `depyramidize` means `transcode --keep-levels 0`, plus a dry-run
   report, as `transcode` is a thin command over `convert`.
 
-**Recommendation: both.** `--keep-levels` is the general tool, and pyramidize
+**Decided: both.** `--keep-levels` is the general tool, and pyramidize
 and the study's factorial runs need it on `convert` anyway.
 `depyramidize` is the name people will look for. Its help says what the
 output is and isn't (question 5).
@@ -54,12 +53,13 @@ Options:
 - keep the input's format only, as `transcode` does;
 - also allow `--to`.
 
-**Recommendation: keep the format by default, and allow `--to` for svs, tiff,
-ome-tiff, cog-wsi, dicom and ife.** Refuse:
+**Decided: `depyramidize` always keeps the input's format** (no `--to`), as
+`transcode` does. `convert --keep-levels` may change format, as any
+`convert` can, and refuses:
 - **BIF:** a one-level BIF is untested with real readers;
 - **DZI and SZI:** their spec requires the full pyramid.
 
-Per format:
+Per format (an input of BIF, DZI or SZI is refused by depyramidize too):
 - **SVS:** works, with the conformance note (question 5).
 - **Generic TIFF and OME-TIFF:** valid single-resolution files. OME drops the
   SubIFDs.
@@ -77,7 +77,7 @@ Per format:
 The study needs to know what depyramidizing saves before relying on it.
 Today `info --json` has no byte counts.
 
-**Recommendation: add per-level stored bytes and tile counts to `info --json`
+**Decided: add per-level stored bytes and tile counts to `info --json`
 first** (from `TileLocation`, no decode), counting shared tiles once. Then
 depyramidize's `--dry-run` uses the same numbers. It's useful on its own and
 small.
@@ -90,14 +90,14 @@ geometry if depyramidize records it:
 - tile sizes;
 - codec and quality, as `info` reports them.
 
-**Recommendation: record it**, in the native provenance place sparsify uses,
+**Decided: record it**, in the native provenance place sparsify uses,
 as one compact line, for example
 `wsitools/<v> depyramidize kept=0 dropped=1:14336x15104/1024/jpeg/q53,2:…`.
 It costs nothing, and it can't be recovered once the levels are gone.
 
 ### 5. What the output promises
 
-**Recommendation:** promise "readable by wsireader, OpenSlide and tifffile",
+**Decided: warn, don't refuse.** Promise "readable by wsireader, OpenSlide and tifffile",
 not "a conforming SVS". The help and the report say:
 - viewers will be slow when zoomed out;
 - `pyramidize` restores levels.
@@ -106,7 +106,7 @@ Don't refuse SVS; that's the archive format the study uses.
 
 ### 6. Edge cases
 
-| Case | Recommendation |
+| Case | Decision |
 |---|---|
 | Already L0 only | Copy it, and say so in the report ("nothing to drop"); exit 0 |
 | A `--keep-levels` index that doesn't exist, a duplicate, or a list without 0 | Usage error. L0 is always kept; the archive's purpose is its tiles |
@@ -117,7 +117,7 @@ Don't refuse SVS; that's the archive format the study uses.
 
 ### 7. Dry run and JSON
 
-**Recommendation:** `--dry-run` and `--json` with:
+**Decided:** `--dry-run` and `--json` with:
 - per-level stored bytes kept and dropped (question 3's numbers);
 - associated images' bytes;
 - an estimate of the output size.
@@ -131,6 +131,6 @@ sparsify, and the real run's report matches the dry run's plus
 1. `info --json` per-level bytes and tile counts (question 3).
 2. A level-filtering source wrapper, re-indexing kept levels from 0.
 3. `--keep-levels` on `convert`/`transcode` for the TIFF family, COG-WSI,
-   DICOM and IFE, with tests that the kept levels' tiles are byte-identical
+   DICOM and IFE (IFE: `0` only), with tests that the kept levels' tiles are byte-identical
    to the source's (`internal/tileverify`).
 4. `depyramidize`: the command, `--dry-run`/`--json`, provenance, docs.
