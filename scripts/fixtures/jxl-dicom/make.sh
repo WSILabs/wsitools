@@ -69,7 +69,8 @@ for n in CMU-1-Small-Region CMU-1-Small-Region-wsitools-jfif; do
 	cmp -s "$work/rec.jpg" "$T/$n.jpg"
 	echo "$n.jxl reconstructs $n.jpg byte for byte"
 done
-# No reconstruction data: libjxl can't make it for this tile, and a
+# No reconstruction data: libjxl can't make it for this tile as spliced (its
+# tables carry an unused quantization table; see README.md), and a
 # pixel-exact transcode without it must still be refused.
 cjxl "$T/Philips-4.jpg" "$T/Philips-4-nojbrd.jxl" --lossless_jpeg=1 --allow_jpeg_reconstruction=0 >/dev/null 2>&1
 djxl "$T/CMU-1-Small-Region.jxl" "$work/c.png" >/dev/null 2>&1
