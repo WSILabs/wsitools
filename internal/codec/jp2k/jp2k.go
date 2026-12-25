@@ -13,7 +13,7 @@ package jp2k
 
 extern int wsi_jp2k_encode(
     const unsigned char *rgb, int width, int height,
-    int quality, int reversible, int subX, int subY,
+    int quality, int reversible, int subX, int subY, int ycc,
     unsigned char **outbuf, size_t *outsize);
 */
 import "C"
@@ -53,7 +53,17 @@ func (Factory) NewEncoder(_ codec.LevelGeometry, q codec.Quality) (codec.Encoder
 	if err != nil {
 		return nil, err
 	}
-	return &Encoder{quality: quality, reversible: reversible, subX: subX, subY: subY}, nil
+	// colorspace=ycbcr emits YCbCr + SYCC (MCT off) at 4:4:4 too, matching an
+	// Aperio-33003 source that isn't subsampled; the default is rgb.
+	var ycc bool
+	switch v := q.Knobs["colorspace"]; v {
+	case "", "rgb":
+	case "ycbcr":
+		ycc = true
+	default:
+		return nil, fmt.Errorf("codec/jp2k: unknown colorspace %q (want rgb|ycbcr)", v)
+	}
+	return &Encoder{quality: quality, reversible: reversible, subX: subX, subY: subY, ycc: ycc}, nil
 }
 
 // parseSubsampling maps a chroma-subsampling knob to (lumaH, lumaV) sampling
@@ -76,11 +86,19 @@ func parseSubsampling(v string) (subX, subY int, err error) {
 
 func truthy(v string) bool { return v == "true" || v == "1" || v == "yes" }
 
+func boolInt(b bool) C.int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // Encoder encodes JPEG 2000 tiles for one pyramid level.
 type Encoder struct {
 	quality    int
 	reversible bool
-	subX, subY int // chroma subsampling factors; 1,1 = 4:4:4 (RGB+MCT)
+	subX, subY int  // chroma subsampling factors; 1,1 = 4:4:4 (RGB+MCT)
+	ycc        bool // YCbCr (MCT off) even at 4:4:4
 }
 
 func (*Encoder) LevelHeader() []byte { return nil }
@@ -88,14 +106,18 @@ func (*Encoder) LevelHeader() []byte { return nil }
 // subsampled reports whether this encoder subsamples chroma (→ YCbCr/SYCC output).
 func (e *Encoder) subsampled() bool { return e.subX > 1 || e.subY > 1 }
 
+// ycbcr reports whether this encoder emits YCbCr samples (SYCC, MCT off):
+// when it subsamples chroma, or when asked to with colorspace=ycbcr.
+func (e *Encoder) ycbcr() bool { return e.subsampled() || e.ycc }
+
 // TIFFCompressionTag returns the Aperio JPEG 2000 code matching the output
 // colorspace: 33005 (RGB) for the default RGB/sRGB+MCT codestream, or 33003
-// (YCbCr) when chroma is subsampled (the encoder emits YCbCr/SYCC, which
+// (YCbCr) when chroma is subsampled or colorspace=ycbcr (YCbCr/SYCC, which
 // Aperio-family readers must YCbCr→RGB-convert). Mis-tagging 33003 for RGB output
 // — or 33005 for YCbCr — makes those readers apply the wrong conversion.
 // (wsitools#44/#28; requires wsireader ≥ v0.61.0, which reads 33005.)
 func (e *Encoder) TIFFCompressionTag() uint16 {
-	if e.subsampled() {
+	if e.ycbcr() {
 		return tiff.CompressionJPEG2000 // 33003 (YCbCr convention)
 	}
 	return tiff.CompressionJPEG2000RGB // 33005 (RGB)
@@ -125,7 +147,7 @@ func (e *Encoder) EncodeTile(rgb []byte, w, h int, dst []byte) ([]byte, error) {
 		(*C.uchar)(unsafe.Pointer(&rgb[0])),
 		C.int(w), C.int(h),
 		C.int(e.quality), C.int(rev),
-		C.int(e.subX), C.int(e.subY),
+		C.int(e.subX), C.int(e.subY), boolInt(e.ycc),
 		&outBuf, &outSize,
 	)
 	runtime.KeepAlive(rgb)

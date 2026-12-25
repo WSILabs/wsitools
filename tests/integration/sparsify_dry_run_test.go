@@ -178,8 +178,6 @@ func TestSparsifyRefusals(t *testing.T) {
 		fixture string
 		code    string
 	}{
-		{"jpeg 2000 blank tile", []string{"--dry-run", "-o", out}, "svs/590_crop_jp2k_imagescope.svs", "unsupported_operation"},
-		{"jpeg 2000 blank tile, real run", []string{"-o", out}, "svs/590_crop_jp2k_imagescope.svs", "unsupported_operation"},
 		{"output exists", []string{"--dry-run", "-o", exists}, "svs/CMU-1-Small-Region.svs", "output_exists"},
 		{"output is input", []string{"--dry-run", "--force", "-o", small}, "svs/CMU-1-Small-Region.svs", "usage"},
 		{"bad check", []string{"--dry-run", "--check", "some", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},

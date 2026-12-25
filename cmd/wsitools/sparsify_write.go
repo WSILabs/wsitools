@@ -41,21 +41,51 @@ func (d *tileDrops) dropped(i, x, y int) bool {
 }
 
 // errNoBlankTile reports a level whose tiles sparsify can't make a matching
-// blank tile for yet.
+// blank tile for.
 var errNoBlankTile = errors.New("sparsify can't make a blank tile matching")
 
-// checkBlankable refuses a plane with a level whose codec sparsify can't make
-// a blank tile for (WSILabs/wsitools#168): the dry run's check and the real
-// run's.
+// likeCodecs are the codecs whose blank tile blanktile.Like encodes and
+// checks against one of the level's own tiles.
+var likeCodecs = map[source.Compression]bool{
+	source.CompressionJPEG2000: true, source.CompressionHTJ2K: true,
+	source.CompressionWebP: true, source.CompressionAVIF: true, source.CompressionJPEGXL: true,
+}
+
+// checkBlankable refuses a plane with a level sparsify can't make a blank
+// tile for: the dry run's check and the real run's. A level of a codec
+// blanktile.Like encodes has its blank built and checked here, as the write
+// will build it.
 func checkBlankable(p *wsireader.Plane) error {
 	for i := range p.Levels {
-		switch c := source.CompressionOf(p.Levels[i].Compression); c {
-		case source.CompressionJPEG, source.CompressionNone, source.CompressionLZW, source.CompressionDeflate:
+		l := &p.Levels[i]
+		switch c := source.CompressionOf(l.Compression); {
+		case c == source.CompressionJPEG, c == source.CompressionNone, c == source.CompressionLZW, c == source.CompressionDeflate:
+		case likeCodecs[c]:
+			sample, err := firstStoredTile(l.Grid.W, l.Grid.H, func(x, y int) ([]byte, error) { return l.Tile(x, y) })
+			if err == nil {
+				_, err = blanktile.Like(c.String(), l.TileSize.W, l.TileSize.H, sample, blanktile.RGB{255, 255, 255})
+			}
+			if err != nil {
+				return unsupportedOp(fmt.Errorf("%w %s tiles (level %d): %v", errNoBlankTile, c, i, err))
+			}
 		default:
-			return unsupportedOp(fmt.Errorf("%w %s tiles yet (level %d; WSILabs/wsitools#168)", errNoBlankTile, c, i))
+			return unsupportedOp(fmt.Errorf("%w %s tiles (level %d)", errNoBlankTile, c, i))
 		}
 	}
 	return nil
+}
+
+// firstStoredTile is the first tile of a w×h grid that tile reads, skipping
+// tiles a sparse source doesn't store.
+func firstStoredTile(w, h int, tile func(x, y int) ([]byte, error)) ([]byte, error) {
+	for y := range h {
+		for x := range w {
+			if b, err := tile(x, y); err == nil {
+				return b, nil
+			}
+		}
+	}
+	return nil, errors.New("no tile to frame the blank tile on")
 }
 
 // newTileDrops builds the drops of plan for src, the slide plan was made
@@ -88,28 +118,34 @@ func newTileDrops(src source.Source, plan *sparsify.Plan, srcRawJP2K uint16, bla
 // blankTileFor is a tile of color bg framed like lvl's tiles as a tile copy
 // writes them: a JPEG level's from one of its own tiles, as TileInto returns
 // it; an uncompressed, LZW or Deflate level's encoded with its compression and
-// predictor.
+// predictor; a JPEG 2000, HTJ2K, WebP, AVIF or JPEG XL level's encoded to
+// decode as one of its own tiles does (blanktile.Like).
 func blankTileFor(lvl source.Level, srcRawJP2K uint16, bg [3]uint8) ([]byte, error) {
-	switch lvl.Compression() {
-	case source.CompressionJPEG:
-		buf := make([]byte, lvl.TileMaxSize())
-		g := lvl.Grid()
-		for y := range g.Y {
-			for x := range g.X {
-				n, err := lvl.TileInto(x, y, buf)
-				if err != nil {
-					continue // a sparse source tile: try the next
-				}
-				sample := buf[:n]
-				return blanktile.JPEG(sample, nil, jpegDecodesRGB(sample), blanktile.RGB(bg))
-			}
-		}
-		return nil, errors.New("no tile to frame the blank tile on")
-	case source.CompressionNone, source.CompressionLZW, source.CompressionDeflate:
-		ts := lvl.TileSize()
-		return blanktile.Raw(tileCopyLevelCompression(lvl.Compression(), srcRawJP2K), int(source.LevelPredictor(lvl)), ts.X, ts.Y, blanktile.RGB(bg))
+	c := lvl.Compression()
+	ts := lvl.TileSize()
+	switch {
+	case c == source.CompressionNone, c == source.CompressionLZW, c == source.CompressionDeflate:
+		return blanktile.Raw(tileCopyLevelCompression(c, srcRawJP2K), int(source.LevelPredictor(lvl)), ts.X, ts.Y, blanktile.RGB(bg))
+	case c != source.CompressionJPEG && !likeCodecs[c]:
+		return nil, fmt.Errorf("%w %s tiles", errNoBlankTile, c)
 	}
-	return nil, fmt.Errorf("%w %s tiles yet (WSILabs/wsitools#168)", errNoBlankTile, lvl.Compression())
+	buf := make([]byte, lvl.TileMaxSize())
+	g := lvl.Grid()
+	sample, err := firstStoredTile(g.X, g.Y, func(x, y int) ([]byte, error) {
+		n, err := lvl.TileInto(x, y, buf)
+		return buf[:n], err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if c == source.CompressionJPEG {
+		return blanktile.JPEG(sample, nil, jpegDecodesRGB(sample), blanktile.RGB(bg))
+	}
+	b, err := blanktile.Like(c.String(), ts.X, ts.Y, sample, blanktile.RGB(bg))
+	if err != nil {
+		return nil, fmt.Errorf("%w %s tiles: %v", errNoBlankTile, c, err)
+	}
+	return b, nil
 }
 
 // jpegDecodesRGB reports whether a decoder reads the components of the JPEG

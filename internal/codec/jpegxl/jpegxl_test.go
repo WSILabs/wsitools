@@ -3,7 +3,11 @@
 package jpegxl
 
 import (
+	"bytes"
 	"testing"
+
+	"github.com/wsilabs/wsireader/decoder"
+	_ "github.com/wsilabs/wsireader/decoder/jpegxl"
 
 	"github.com/wsilabs/wsitools/internal/codec"
 )
@@ -52,5 +56,41 @@ func TestJPEGXLEncoderRoundTrip(t *testing.T) {
 			end = len(tile)
 		}
 		t.Errorf("tile bytes don't start with a recognized JPEG-XL signature: % X", tile[:end])
+	}
+}
+
+// TestJPEGXLLossless: q=100 (distance 0) is lossless, so a tile decodes back
+// to exactly its pixels. libjxl refuses lossless without the original color
+// profile (uses_original_profile).
+func TestJPEGXLLossless(t *testing.T) {
+	const w, h = 96, 64
+	rgb := make([]byte, w*h*3)
+	for i := range rgb {
+		rgb[i] = byte(i * 7)
+	}
+	enc, err := (Factory{}).NewEncoder(codec.LevelGeometry{TileWidth: w, TileHeight: h, PixelFormat: codec.PixelFormatRGB8},
+		codec.Quality{Knobs: map[string]string{"q": "100"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enc.Close()
+	tile, err := enc.EncodeTile(rgb, w, h, nil)
+	if err != nil {
+		t.Fatalf("EncodeTile: %v", err)
+	}
+	fac, ok := decoder.Get("jpegxl")
+	if !ok {
+		t.Skip("no jpegxl decoder")
+	}
+	d := fac.New()
+	defer d.Close()
+	img, err := d.Decode(tile, decoder.DecodeOptions{Format: decoder.RGB8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for y := range h {
+		if got, want := img.Pix[y*img.Stride:y*img.Stride+w*3], rgb[y*w*3:(y+1)*w*3]; !bytes.Equal(got, want) {
+			t.Fatalf("row %d differs: lossless isn't", y)
+		}
 	}
 }

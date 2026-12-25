@@ -96,9 +96,10 @@ static int clamp_resolutions(int w, int h) {
 // subY vertically (block-averaged), turns MCT off (MCT requires equal component
 // sizes), and emits a SYCC codestream — so a subsampled Aperio-style JP2K pyramid
 // stays chroma-uniform. opentile-go reads this back (dims + YCbCr->RGB); see
-// wsitools#28.
+// wsitools#28. ycc != 0 asks for that YCbCr, MCT-off codestream at 4:4:4 too
+// (the Aperio-33003 convention without subsampling).
 int wsi_jp2k_encode(const unsigned char *rgb, int width, int height,
-                    int quality, int reversible, int subX, int subY,
+                    int quality, int reversible, int subX, int subY, int ycc,
                     unsigned char **outbuf, size_t *outsize) {
 	if (!rgb || width <= 0 || height <= 0) {
 		return 1;
@@ -106,6 +107,7 @@ int wsi_jp2k_encode(const unsigned char *rgb, int width, int height,
 	if (subX != 1 && subX != 2) subX = 1;
 	if (subY != 1 && subY != 2) subY = 1;
 	int subsampled = (subX > 1 || subY > 1);
+	int ycbcr = subsampled || ycc; // YCbCr samples, MCT off
 	int cw = (width + subX - 1) / subX;  // chroma plane width
 	int ch = (height + subY - 1) / subY; // chroma plane height
 
@@ -117,7 +119,7 @@ int wsi_jp2k_encode(const unsigned char *rgb, int width, int height,
 	// MCT is OpenJPEG's RGB decorrelating transform; it requires equal-sized
 	// components, so it's only valid for 4:4:4. Subsampled output does RGB->YCbCr
 	// here instead and leaves MCT off.
-	params.tcp_mct = subsampled ? 0 : 1;
+	params.tcp_mct = ycbcr ? 0 : 1;
 	if (reversible) {
 		params.irreversible = 0;     // reversible 5/3
 		params.tcp_rates[0] = 0.0f;  // 0 => lossless (no rate cap)
@@ -149,7 +151,7 @@ int wsi_jp2k_encode(const unsigned char *rgb, int width, int height,
 			cmpt[c].h = (OPJ_UINT32)ch;
 		}
 	}
-	opj_image_t *image = opj_image_create(3, cmpt, subsampled ? OPJ_CLRSPC_SYCC : OPJ_CLRSPC_SRGB);
+	opj_image_t *image = opj_image_create(3, cmpt, ycbcr ? OPJ_CLRSPC_SYCC : OPJ_CLRSPC_SRGB);
 	if (!image) {
 		return 2;
 	}
@@ -157,7 +159,7 @@ int wsi_jp2k_encode(const unsigned char *rgb, int width, int height,
 	image->y0 = 0;
 	image->x1 = (OPJ_UINT32)width;
 	image->y1 = (OPJ_UINT32)height;
-	if (!subsampled) {
+	if (!ycbcr) {
 		int npix = width * height;
 		for (int i = 0; i < npix; i++) {
 			image->comps[0].data[i] = rgb[i * 3 + 0];
