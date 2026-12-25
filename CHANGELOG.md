@@ -32,6 +32,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   Description and a Contributing Equipment item), and the IFE writer can
   skip a tile without holding back the tiles after it.
 
+### Changed
+
+- Windows CI now builds with the release's toolchain, winlibs GCC 15.3 and
+  vcpkg's `x64-mingw-static` codec libraries, in place of MSYS2's mingw64
+  packages. MSYS2 stopped publishing libavif for mingw64 on 2026-12-23,
+  which broke the job. Windows CI now covers HTJ2K too. docs/INSTALL.md's
+  Windows steps changed to match.
+
 ### Fixed
 
 - `validate` no longer reports a sparse slide as undecodable when its first
