@@ -199,10 +199,19 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - uses: ./.github/actions/setup-winlibs
-      - uses: ./.github/actions/setup-vcpkg
+      - uses: WSILabs/.github/actions/setup-winlibs@ci/windows-actions
+      - id: vcpkg
+        uses: WSILabs/.github/actions/setup-vcpkg@ci/windows-actions
         with:
           vcpkg-triplet: x64-mingw-static
+          # TEST: skip the repo's triplet so the bundled one is used.
+          overlay-triplets: no-such-dir
+      - name: TEST show what setup-vcpkg set
+        run: |
+          echo "install-dir=${{ steps.vcpkg.outputs.install-dir }} cache-hit=${{ steps.vcpkg.outputs.cache-hit }}"
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH PKG_CONFIG=$PKG_CONFIG"
+          grep -l muse-unaligned-vector-move "$VCPKG_ROOT"/buildtrees/libjxl/*.log 2>/dev/null | head -3 || true
+          export PATH="$WINLIBS_BIN:$PATH"; "$PKG_CONFIG" --libs libjxl
 
       # Every Go step re-prepends WINLIBS_BIN: Git Bash puts Git for Windows'
       # /mingw64/bin first, and its older libstdc++-6.dll crashes binaries
@@ -227,3 +236,25 @@ jobs:
           # semantics); race detection is covered on macOS. Linked dynamically
           # against winlibs' runtime, with the codecs static, as in wsireader.
           go test -timeout 30m ./...
+
+  # TEST: the shared setup-vcpkg on Linux and macOS.
+  test-shared-vcpkg:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, triplet: x64-linux-static }
+          - { runner: macos-latest,  triplet: arm64-osx-static }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y autoconf-archive nasm
+      - id: vcpkg
+        uses: WSILabs/.github/actions/setup-vcpkg@ci/windows-actions
+        with:
+          vcpkg-triplet: ${{ matrix.triplet }}
+      - run: |
+          echo "install-dir=${{ steps.vcpkg.outputs.install-dir }} cache-hit=${{ steps.vcpkg.outputs.cache-hit }}"
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH"
+          ls "${{ steps.vcpkg.outputs.install-dir }}/lib" | head
