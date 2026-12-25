@@ -402,7 +402,7 @@ Shrink a slide by keeping only the tiles that hold tissue. Tissue tiles are
 copied as stored, byte for byte (with `--rect`, level 0's; see below). The output is always new, in the input's
 format or the one `--to` names:
 
-- **SVS, generic TIFF, OME-TIFF, COG-WSI:** every background tile of a level
+- **SVS, generic TIFF, OME-TIFF:** every background tile of a level
   points at one shared blank tile of the background color, which readers show
   as plain glass.
 - **DICOM** (a directory, as `convert --to dicom` writes) **and IFE:**
@@ -440,8 +440,8 @@ How tiles are chosen:
 pass, cutting the same crop as `crop --lossless`: the rectangle is snapped
 outward to level 0's tile grid, level 0's tiles are copied as stored, and the
 smaller levels are rebuilt from them, each half the one above. They're encoded
-in the source's codec where the target holds it (LZW stays LZW in a TIFF,
-OME-TIFF or COG-WSI), else in JPEG, at quality 85 or the source's own if
+in the source's codec where the target holds it (LZW stays LZW in a TIFF or
+OME-TIFF), else in JPEG, at quality 85 or the source's own if
 higher. The report gives both rectangles and the rebuilt levels' codec, and the
 provenance the snapped rectangle. Only level 0's tiles inside it are checked;
 a rebuilt level's tile is dropped only if every level-0 tile under it was. The
@@ -456,8 +456,11 @@ the report as JSON for a dry run or a real one (see
 [machine-interface.md](machine-interface.md#sparsify-dry-run)).
 
 Refused in this version, before any work: slides of several scanned regions,
-focal planes or channels; MRXS and BIF (their tiles overlap); and a source
-whose tiles would have to be re-encoded (NDPI, or LZW tiles to DICOM).
+focal planes or channels; MRXS and BIF (their tiles overlap); a source whose
+tiles would have to be re-encoded (NDPI, or LZW tiles to DICOM); and COG-WSI
+as the output, a COG-WSI input included unless `--to` names another format.
+Background slots pointing at one shared tile break the ascending tile order a
+COG requires, so the output would not be a compliant COG.
 
 In the TIFF family each level's blank tile is made to decode like the level's
 own tiles. A JPEG level's reuses one of its tiles' headers and tables; an
@@ -475,7 +478,7 @@ as) in the TIFF family and COG-WSI.
 ```sh
 wsitools sparsify -o sparse.svs slide.svs
 wsitools sparsify --dry-run -o sparse.svs slide.svs
-wsitools sparsify --to cog-wsi --min-object 10 -o sparse.tiff cytology.svs
+wsitools sparsify --to tiff --min-object 10 -o sparse.tiff cytology.svs
 wsitools sparsify --to dicom -o sparse-dicom slide.svs
 wsitools sparsify --rect 20000,10000,8000,6000 -o tumor.svs slide.svs
 wsitools sparsify --mask annotations.geojson --mask-class Tissue -o sparse.svs slide.svs

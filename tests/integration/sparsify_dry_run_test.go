@@ -74,7 +74,6 @@ func TestSparsifyDryRun(t *testing.T) {
 	for _, c := range []struct{ fixture, target string }{
 		{"svs/CMU-1-Small-Region.svs", "svs"},
 		{"svs/590_crop_lzw_imagescope.tif", "svs"}, // an ImageScope TIFF, read as SVS,
-		{"cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "cog-wsi"},
 		{"ome-tiff/CMU-1-Small-Region.ome.tiff", "ome-tiff"},
 	} {
 		t.Run(c.fixture, func(t *testing.T) {
@@ -187,6 +186,9 @@ func TestSparsifyRefusals(t *testing.T) {
 		{"ife needs 256-pixel tiles", []string{"--dry-run", "--to", "ife", "-o", out}, "svs/CMU-1-Small-Region.svs", "unsupported_operation"},
 		{"dicom would re-encode lzw", []string{"--dry-run", "--to", "dicom", "-o", out}, "svs/590_crop_lzw_imagescope.tif", "unsupported_operation"},
 		{"no format", []string{"--dry-run", "--to", "dzi", "-o", out}, "svs/CMU-1-Small-Region.svs", "unsupported_operation"},
+		// A shared blank tile would break the COG's ascending tile order.
+		{"cog-wsi target", []string{"--dry-run", "--to", "cog-wsi", "-o", out}, "svs/CMU-1-Small-Region.svs", "unsupported_operation"},
+		{"cog-wsi keeps its format", []string{"--dry-run", "-o", out}, "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "unsupported_operation"},
 		{"fluorescence", []string{"--dry-run", "--to", "tiff", "-o", out}, "ome-tiff/LuCa-7color_crop.ome.tiff", "input_unsupported"},
 		{"z-stack", []string{"--dry-run", "--to", "tiff", "-o", out}, "dicom/3DHISTECH-ZSTACK-crop", "unsupported_operation"},
 		{"rect outside the slide", []string{"--dry-run", "--rect", "5000,5000,10,10", "-o", out}, "svs/CMU-1-Small-Region.svs", "usage"},
@@ -220,6 +222,9 @@ func TestSparsifyRefusals(t *testing.T) {
 			}
 			if e.Error.Code != c.code {
 				t.Errorf("code %q, want %q: %s", e.Error.Code, c.code, e.Error.Message)
+			}
+			if strings.HasPrefix(c.name, "cog-wsi") && !strings.Contains(e.Error.Message, "not be a compliant COG") {
+				t.Errorf("the refusal doesn't say why: %s", e.Error.Message)
 			}
 		})
 	}

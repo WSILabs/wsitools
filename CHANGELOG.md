@@ -9,8 +9,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 - **`sparsify`** (wsitools#144): shrink a slide by keeping only the tiles
   that hold tissue. Tissue tiles are copied as stored, byte for byte. Each
   level's background tiles point at one shared blank tile of the
-  background color. The output is SVS, generic TIFF, OME-TIFF or COG-WSI,
-  or DICOM or IFE, which leave background tiles out (DICOM `TILED_SPARSE`).
+  background color. The output is SVS, generic TIFF or OME-TIFF, or DICOM
+  or IFE, which leave background tiles out (DICOM `TILED_SPARSE`). COG-WSI
+  is refused as the output: a shared tile breaks the ascending tile order a
+  COG requires.
   - A tissue detector picks the tiles to keep from a thumbnail. Every other
     level-0 tile is then checked at full resolution (`--check all`) and kept
     if it holds a stained object of at least `--min-object` µm² (default 40)
