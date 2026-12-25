@@ -59,6 +59,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- A tile copy (`convert` with no re-encode) keeps a source's shared and
+  missing tiles. Copying a sparsified SVS, TIFF or COG-WSI wrote its shared
+  blank tile once per slot, growing past the unsparsified original; it is
+  now stored once. Copying a sparsified DICOM failed at its first missing
+  tile, to every target but IFE; missing tiles now stay missing in DICOM
+  (`TILED_SPARSE`) and become one shared white blank tile in the TIFF
+  family and COG-WSI.
+- `hash --mode pixel` reads a missing tile (a sparse DICOM or IFE) as white,
+  as a region decode does, instead of failing.
+
 - `validate` no longer reports a sparse slide as undecodable when its first
   level-0 tile is empty: it decodes the first tile that holds data.
 

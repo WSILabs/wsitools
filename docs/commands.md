@@ -462,6 +462,11 @@ TIFF family, JPEG 2000 or other codecs it can't yet make a matching blank tile
 for ([#168](https://github.com/WSILabs/wsitools/issues/168)). DICOM and IFE
 need no blank tile, so a JPEG 2000 slide can be sparsified to DICOM.
 
+A sparsified slide converts like any other and stays sparse: `convert` stores
+a shared blank tile once, and keeps a DICOM or IFE slide's missing tiles
+missing in DICOM, or as one shared white blank tile (what a missing tile reads
+as) in the TIFF family and COG-WSI.
+
 ```sh
 wsitools sparsify -o sparse.svs slide.svs
 wsitools sparsify --dry-run -o sparse.svs slide.svs
