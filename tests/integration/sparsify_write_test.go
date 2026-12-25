@@ -50,6 +50,10 @@ func TestSparsifyWrites(t *testing.T) {
 		{"ome-tiff", "ome-tiff/CMU-1-Small-Region.ome.tiff", "", ".ome.tiff", false, "", nil},
 		{"svs to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, "", nil},
 		{"jpeg 2000 svs to dicom", "svs/590_crop_jp2k_imagescope.svs", "dicom", "", false, "", nil},
+		// A JPEG 2000 level's blank tile is encoded like its own tiles
+		// (blanktile.Like, WSILabs/wsitools#168).
+		{"jpeg 2000 svs", "svs/590_crop_jp2k_imagescope.svs", "", ".svs", false, "", nil},
+		{"jpeg 2000 to cog-wsi", "svs/590_crop_jp2k_imagescope.svs", "cog-wsi", ".tiff", false, "", nil},
 		{"dicom", "dicom/scan_621_grundium_dicom", "", "", false, "", nil},
 		{"ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "", nil},
 		{"rect", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "500,700,1000,1000", nil},

@@ -304,8 +304,18 @@ func probeColorspaceMismatchL0(path string) (string, bool) {
 		return "", false
 	}
 	// Only RGB vs YCbCr are decisive for the Aperio color-code check; grayscale /
-	// unknown / ambiguous (blank) codestreams don't assert a mismatch.
-	switch effectiveColorspace(info.ColorEncoding) {
+	// unknown / ambiguous (blank) codestreams don't assert a mismatch. It goes by
+	// the colorspace the codestream decodes to, not its stored encoding: a
+	// 33003 codestream stores YCbCr samples with no transform, which the stored
+	// encoding calls RGB.
+	decoded := ""
+	switch info.DecodedColorSpace {
+	case otdecoder.ColorRGB:
+		decoded = "RGB"
+	case otdecoder.ColorYCbCr:
+		decoded = "YCbCr"
+	}
+	switch decoded {
 	case "RGB":
 		if tag == tiff.CompressionJPEG2000 {
 			return "L0 tiles are tagged JPEG 2000 33003 (Aperio YCbCr) but the codestream decodes to RGB — " +

@@ -200,3 +200,49 @@ func min(a, b int) int {
 	}
 	return b
 }
+
+// TestYCbCr444: colorspace=ycbcr emits a 4:4:4 YCbCr codestream (MCT off,
+// the Aperio-33003 convention) tagged 33003, which decodes back to its
+// colors; an unknown colorspace is refused.
+func TestYCbCr444(t *testing.T) {
+	enc, err := Factory{}.NewEncoder(
+		codec.LevelGeometry{TileWidth: 32, TileHeight: 32, PixelFormat: codec.PixelFormatRGB8},
+		codec.Quality{Knobs: map[string]string{"colorspace": "ycbcr", "reversible": "true"}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := enc.TIFFCompressionTag(); got != tiff.CompressionJPEG2000 {
+		t.Errorf("TIFFCompressionTag = %d, want %d (33003 YCbCr)", got, tiff.CompressionJPEG2000)
+	}
+	src := make([]byte, 32*32*3)
+	for i := range src {
+		src[i] = []byte{180, 60, 90}[i%3]
+	}
+	b, err := enc.EncodeTile(src, 32, 32, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fac, ok := otdecoder.Get("jpeg2000")
+	if !ok {
+		t.Skip("no jpeg2000 decoder")
+	}
+	ci, err := fac.(otdecoder.CodestreamInspector).Inspect(b)
+	if err != nil || ci.DecodedColorSpace != otdecoder.ColorYCbCr || ci.ChromaSubsampling != otdecoder.Subsampling444 {
+		t.Errorf("codestream %+v (%v), want YCbCr 4:4:4", ci, err)
+	}
+	d := fac.New()
+	defer d.Close()
+	img, err := d.Decode(b, otdecoder.DecodeOptions{Format: otdecoder.RGB8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, v := range img.Pix[:32*3] {
+		if dv := int(v) - int(src[i]); dv > 2 || dv < -2 {
+			t.Fatalf("pixel %d channel %d = %d, want %d", i/3, i%3, v, src[i])
+		}
+	}
+	if _, err := (Factory{}).NewEncoder(codec.LevelGeometry{}, codec.Quality{Knobs: map[string]string{"colorspace": "cmyk"}}); err == nil {
+		t.Error("colorspace=cmyk accepted")
+	}
+}

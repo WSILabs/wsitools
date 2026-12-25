@@ -30,9 +30,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
     picks one class. It links the wsiannotations library, which the C++
     compiler builds from its Go module (`-tags nowsiannotations` leaves it
     out).
-  - Not yet supported, for the TIFF family: blank
-    tiles for JPEG 2000 and other codecs (wsitools#168). Multi-region,
-    Z-stack and fluorescence slides are refused.
+  - Multi-region, Z-stack and fluorescence slides are refused.
 - The DICOM writer can record how an image was derived (Derivation
   Description and a Contributing Equipment item), and the IFE writer can
   skip a tile without holding back the tiles after it.
@@ -56,6 +54,13 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   packages. MSYS2 stopped publishing libavif for mingw64 on 2026-12-23,
   which broke the job. Windows CI now covers HTJ2K too. docs/INSTALL.md's
   Windows steps changed to match.
+- `sparsify` makes blank tiles for JPEG 2000, HTJ2K, WebP, AVIF and JPEG XL
+  levels in the TIFF family (wsitools#168), so it no longer refuses those
+  slides. Each is encoded to decode like one of the level's own tiles and
+  checked by decoding it back. A tile copy of a sparse DICOM or IFE into the
+  TIFF family uses the same blank tiles.
+- `convert --codec jpeg2000 --quality colorspace=ycbcr` writes YCbCr tiles
+  (Aperio's 33003) without subsampling chroma.
 
 ### Fixed
 
@@ -68,7 +73,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   family and COG-WSI.
 - `hash --mode pixel` reads a missing tile (a sparse DICOM or IFE) as white,
   as a region decode does, instead of failing.
-
+- `--codec jpegxl --quality 100` (lossless) failed in the encoder: libjxl
+  needs the original color profile for a lossless frame.
+- `validate` no longer warns `colorspace-mismatch` on every Aperio JPEG 2000
+  33003 file: it read the codestream's stored encoding (YCbCr samples with
+  no transform, which reads as RGB) instead of what it decodes to.
 - `validate` no longer reports a sparse slide as undecodable when its first
   level-0 tile is empty: it decodes the first tile that holds data.
 

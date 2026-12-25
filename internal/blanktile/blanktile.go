@@ -10,6 +10,7 @@
 //   - A level the writer encodes itself (a re-encode, or a lossless codec)
 //     gets the tile from that encoder: Encode, or Raw for a tile copy of an
 //     uncompressed, LZW or deflate level.
+//
 //   - A JPEG level copied verbatim gets a tile framed like its own tiles:
 //     JPEG keeps a sample tile's headers (markers, frame, restart interval,
 //     scan) and replaces only its entropy-coded data, written with the
@@ -17,9 +18,12 @@
 //     stored tile body that relies on the level's JPEGTables (tag 347) and
 //     on a standalone tile.
 //
-// Other codecs copied verbatim (JPEG 2000, WebP, AVIF, ...) are
-// ErrUnsupported: their tiles can't be matched without an encoder that
-// reproduces the source's color framing.
+//   - A JPEG 2000, HTJ2K, WebP, AVIF or JPEG XL level copied verbatim gets
+//     a tile from wsitools' encoder for the codec, set to decode as a sample
+//     tile does and checked against it (Like): for JPEG 2000, YCbCr with the
+//     sample's subsampling (the Aperio-33003 convention) or RGB with the MCT.
+//
+// A level these can't match is ErrUnsupported.
 package blanktile
 
 import (

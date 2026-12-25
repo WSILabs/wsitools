@@ -51,7 +51,9 @@ static int wsi_jxl_encode(
     info.bits_per_sample = 8;
     info.num_color_channels = 3;
     info.alpha_bits = 0;
-    info.uses_original_profile = JXL_FALSE;
+    // Lossless needs the original profile: libjxl refuses a lossless frame
+    // coded in its internal XYB space.
+    info.uses_original_profile = distance == 0.0f ? JXL_TRUE : JXL_FALSE;
 
     if (JxlEncoderSetBasicInfo(enc, &info) != JXL_ENC_SUCCESS) goto fail;
 

@@ -456,11 +456,16 @@ the report as JSON for a dry run or a real one (see
 [machine-interface.md](machine-interface.md#sparsify-dry-run)).
 
 Refused in this version, before any work: slides of several scanned regions,
-focal planes or channels; MRXS and BIF (their tiles overlap); a source whose
-tiles would have to be re-encoded (NDPI, or LZW tiles to DICOM); and, for the
-TIFF family, JPEG 2000 or other codecs it can't yet make a matching blank tile
-for ([#168](https://github.com/WSILabs/wsitools/issues/168)). DICOM and IFE
-need no blank tile, so a JPEG 2000 slide can be sparsified to DICOM.
+focal planes or channels; MRXS and BIF (their tiles overlap); and a source
+whose tiles would have to be re-encoded (NDPI, or LZW tiles to DICOM).
+
+In the TIFF family each level's blank tile is made to decode like the level's
+own tiles. A JPEG level's reuses one of its tiles' headers and tables; an
+uncompressed, LZW or Deflate level's is encoded the same way. A JPEG 2000,
+HTJ2K, WebP, AVIF or JPEG XL level's is encoded to match one of its tiles (for
+JPEG 2000, YCbCr with its chroma subsampling, as Aperio's 33003 is, or RGB),
+then decoded back and checked before it is used; a level it can't match is
+refused. DICOM and IFE need no blank tile.
 
 A sparsified slide converts like any other and stays sparse: `convert` stores
 a shared blank tile once, and keeps a DICOM or IFE slide's missing tiles
