@@ -14,7 +14,7 @@ import (
 
 // COGWSIVersion is the format version this writer emits.
 // 0.2 lets BLOCK_ORDER name a tile order other than ROW_MAJOR (spec §4.1).
-const COGWSIVersion = "0.2"
+const COGWSIVersion = "0.3"
 
 // Ghost is the COG-WSI ghost area written immediately after the TIFF header.
 // See docs/superpowers/specs/2026-05-20-cog-wsi-format.md §4.

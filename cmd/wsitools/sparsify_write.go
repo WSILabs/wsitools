@@ -17,6 +17,7 @@ import (
 	"github.com/wsilabs/wsitools/internal/dicomwriter"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/sparsify"
+	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
 )
 
 // tileDrops names the tiles a tile copy stores as its level's shared blank
@@ -351,8 +352,36 @@ func writeSparsified(ctx context.Context, r *sparsifyRun) error {
 		})
 		return err
 	}
-	return tiffTileCopy(src, r.args.Input, tiffCopyParams{
-		Output: r.args.Output, Target: r.target, BigTIFF: "auto", TileOrder: "row-major",
-		NoAssociated: r.args.NoAssociated, Drops: drops, Provenance: prov,
+	if r.target != "cog-wsi" {
+		return tiffTileCopy(src, r.args.Input, tiffCopyParams{
+			Output: r.args.Output, Target: r.target, BigTIFF: "auto", TileOrder: "row-major",
+			NoAssociated: r.args.NoAssociated, Drops: drops, Provenance: prov,
+		})
+	}
+
+	md := src.Metadata()
+	w, err := cogwsiwriter.Create(r.args.Output, cogwsiwriter.Options{
+		BigTIFF:         cogwsiwriter.BigTIFFAuto,
+		ToolsVersion:    Version,
+		DefaultOrder:    tileorder.RowMajor,
+		EmptyTileNoData: cogwsiEmptyNoData,
+		Metadata: cogwsiwriter.Metadata{
+			MPPX: md.MPPX, MPPY: md.MPPY, Magnification: md.Magnification,
+			ICCProfile: md.ICCProfile, Make: md.Make, Model: md.Model, Software: md.Software,
+			AcquisitionDateTime: md.AcquisitionDateTime,
+			SourceFormat:        src.Format(),
+			SourceImageDesc:     fmt.Sprintf("source=%s; %s", src.Format(), prov),
+		},
 	})
+	if err != nil {
+		return fmt.Errorf("create output: %w", err)
+	}
+	if err := writeCOGWSI(w, src, rawJP2K, assocEditPlan{dropAll: r.args.NoAssociated}, drops); err != nil {
+		w.Abort()
+		return err
+	}
+	if err := closeCOGWSI(w); err != nil {
+		return fmt.Errorf("close output: %w", err)
+	}
+	return nil
 }

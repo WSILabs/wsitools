@@ -103,7 +103,7 @@ type rebuildCodec struct {
 
 // sparsifyRebuildCodec picks the codec for a crop's rebuilt levels, by crop
 // --lossless's rule: the source's codec where wsitools encodes it and the
-// target can hold it (a lossless one only in tiff and ome-tiff),
+// target can hold it (a lossless one only in tiff, ome-tiff and cog-wsi),
 // else JPEG; DICOM and IFE levels are JPEG. The quality is crop's default,
 // raised to the source's own; a JPEG keeps the source's chroma subsampling.
 func sparsifyRebuildCodec(slide *wsireader.Slide, l0 *wsireader.Level, target string) (rebuildCodec, error) {

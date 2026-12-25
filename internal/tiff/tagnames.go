@@ -226,6 +226,8 @@ var tagNames = map[uint16]string{
 
 	32997: "ImageDepth",
 
+	42113: "GDAL_NODATA",
+
 	50001: "WebPCompression",
 	50002: "JPEGXLCompression",
 
