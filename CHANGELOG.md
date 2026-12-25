@@ -75,6 +75,9 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   as a region decode does, instead of failing.
 - `--codec jpegxl --quality 100` (lossless) failed in the encoder: libjxl
   needs the original color profile for a lossless frame.
+- `validate` no longer warns `colorspace-mismatch` on every Aperio JPEG 2000
+  33003 file: it read the codestream's stored encoding (YCbCr samples with
+  no transform, which reads as RGB) instead of what it decodes to.
 - `validate` no longer reports a sparse slide as undecodable when its first
   level-0 tile is empty: it decodes the first tile that holds data.
 
