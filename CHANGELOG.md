@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-25
+
 ### Added
 
 - **`sparsify`** (wsitools#144): shrink a slide by keeping only the tiles
