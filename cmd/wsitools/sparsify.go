@@ -254,8 +254,9 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 		return nil, unsupportedOp(fmt.Errorf("sparsify: %s holds %d planes (focal planes or channels); only a single plane is supported", o.Input, n))
 	}
 	r.slide, r.plane = s, s.Default()
-	if multiRegionSCN(s) {
-		return nil, unsupportedOp(fmt.Errorf("sparsify: %s holds several scanned regions; only a single region is supported", o.Input))
+	// A Leica SCN of several regions, or a BIF of several scanned AOIs.
+	if n := len(s.Pyramids()[0].Regions); n > 1 {
+		return nil, unsupportedOp(fmt.Errorf("sparsify: %s holds %d scanned regions; only a single region is supported", o.Input, n))
 	}
 
 	r.target = o.To
@@ -412,25 +413,6 @@ func checkSparsifyCopy(format, target string, p *wsireader.Plane) error {
 		}
 	}
 	return nil
-}
-
-// multiRegionSCN reports whether s is a Leica SCN of several scanned
-// regions. wsireader composes them into one pyramid and fills the gaps with
-// synthesized tiles, which are the SCN reader's only tiles not stored as a
-// byte range of the file (WSILabs/wsireader#145 asks for a public signal).
-func multiRegionSCN(s *wsireader.Slide) bool {
-	if s.Format() != wsireader.FormatLeicaSCN {
-		return false
-	}
-	l := &s.Default().Levels[0]
-	for y := range l.Grid.H {
-		for x := range l.Grid.W {
-			if _, err := l.TileLocation(x, y); errors.Is(err, wsireader.ErrTileNotStored) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // parseRGB parses "R,G,B" (each 0–255).

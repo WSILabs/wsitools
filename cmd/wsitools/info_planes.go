@@ -39,6 +39,18 @@ type infoPyramid struct {
 	// record them.
 	EDFFocalPlanes              int     `json:"edf_focal_planes,omitempty"`
 	EDFFocalPlaneSpacingMicrons float64 `json:"edf_focal_plane_spacing_microns,omitempty"`
+	// Regions are the areas the scanner imaged, in level-0 pixels, in file
+	// order: several for a Leica SCN of several regions or a BIF of several
+	// scanned areas, else one covering level 0.
+	Regions []infoRegion `json:"regions"`
+}
+
+// infoRegion is one scanned region, in level-0 pixels.
+type infoRegion struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 type infoChannel struct {
@@ -98,6 +110,9 @@ func infoPyramids(slide *wsireader.Slide) []infoPyramid {
 		for z, fp := range p.FocalPlanes {
 			ip.FocalPlanes = append(ip.FocalPlanes, infoFocalPlane{Index: z, OffsetMicrons: fp.OffsetMicrons})
 		}
+		for _, r := range p.Regions {
+			ip.Regions = append(ip.Regions, infoRegion{X: r.Origin.X, Y: r.Origin.Y, Width: r.Size.W, Height: r.Size.H})
+		}
 		out = append(out, ip)
 	}
 	return out
@@ -118,11 +133,12 @@ func channelFormat(p *wsireader.Pyramid, c int) string {
 }
 
 // plainBrightfield reports whether pyrs is the ordinary case of one
-// pyramid with one RGB channel and one focal plane, which the text output
-// doesn't spell out (an extended-depth-of-field image is spelled out).
+// pyramid with one RGB channel, one focal plane and one scanned region,
+// which the text output doesn't spell out (an extended-depth-of-field
+// image is spelled out).
 func plainBrightfield(pyrs []infoPyramid) bool {
 	return len(pyrs) == 1 && len(pyrs[0].Channels) == 1 && len(pyrs[0].FocalPlanes) <= 1 &&
-		pyrs[0].Channels[0].Format == "RGB8" && !pyrs[0].ExtendedDepthOfField
+		len(pyrs[0].Regions) <= 1 && pyrs[0].Channels[0].Format == "RGB8" && !pyrs[0].ExtendedDepthOfField
 }
 
 // renderInfoPyramids writes the Pyramids section of the text output: each
@@ -159,6 +175,12 @@ func renderInfoPyramids(w io.Writer, pyrs []infoPyramid) {
 			fmt.Fprintln(w, strings.TrimRight(line, " "))
 		}
 		fmt.Fprintf(w, "    Focal planes: %s\n", focalPlaneSummary(p))
+		if len(p.Regions) > 1 {
+			fmt.Fprintf(w, "    Regions: %d (level-0 pixels)\n", len(p.Regions))
+			for i, r := range p.Regions {
+				fmt.Fprintf(w, "      R%-3d %d,%d  %d × %d\n", i, r.X, r.Y, r.Width, r.Height)
+			}
+		}
 	}
 }
 

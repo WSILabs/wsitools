@@ -51,6 +51,12 @@ Bio-Formats writes one from DICOM) reads `Focal planes: 5, spacing
 unknown`; in JSON, `"focal_plane_spacing_unknown": true` with every
 `offset_microns` 0, and `hash --json` marks its planes the same way.
 
+A slide of several scanned regions (a Leica SCN of several regions, or a BIF
+of several scanned areas) lists them in its Pyramids entry as `Regions: N`,
+each as `x,y  width × height` in level-0 pixels. In JSON every pyramid has a
+`regions` array of `{x, y, width, height}`: one covering level 0 for an
+ordinary slide.
+
 ```sh
 wsitools info slide.svs
 wsitools info --json slide.svs | jq .levels     # machine-readable
@@ -494,6 +500,9 @@ wsitools convert --to dicom --level 0 -o level0.dcm slide.svs
   DICOM transfer syntax (e.g. the LZW label on an Aperio SVS) are decoded and
   stored as uncompressed native RGB so the barcode stays scannable.
   `--no-associated` skips them; `--level N` emits none.
+- **Stitched sources** (a Ventana BIF, or a Leica SCN of several regions),
+  whose tiles can't be copied as stored, are composited and re-encoded to
+  JPEG-baseline, as with `--factor`. `--level` isn't supported for them.
 - **As a transform target:** `convert --to dicom --factor N` reduces any source
   into a DICOM pyramid, and `downsample <dicom>` / `crop <dicom>` (± `--lossless`)
   emit a reduced/cropped DICOM directory. Re-encoded levels are JPEG-baseline and

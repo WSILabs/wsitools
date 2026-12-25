@@ -100,3 +100,21 @@ func TestEDFSummary(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderInfoPyramidsRegions: a brightfield slide of several scanned
+// regions gets a Pyramids section listing them; one region adds nothing.
+func TestRenderInfoPyramidsRegions(t *testing.T) {
+	p := brightfieldPyramid()
+	p.Regions = []infoRegion{{0, 0, 2220, 2967}}
+	if !plainBrightfield([]infoPyramid{p}) {
+		t.Error("one region: not plain brightfield")
+	}
+	p.Regions = []infoRegion{{0, 0, 150, 100}, {170, 37, 120, 88}}
+	var buf bytes.Buffer
+	renderInfoPyramids(&buf, []infoPyramid{p})
+	for _, want := range []string{"Regions: 2 (level-0 pixels)", "R0   0,0  150 × 100", "R1   170,37  120 × 88"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, buf.String())
+		}
+	}
+}

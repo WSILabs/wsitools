@@ -39,6 +39,18 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Changed
 
+- wsireader v0.95.0 (wsireader#145 and wsireader#152): a Leica SCN of several
+  regions is now stitched, each region at its own offset at every level, so
+  `convert` output from one places them correctly.
+  - `info` lists a slide's scanned regions (`Regions: N` in the Pyramids
+    section; `pyramids[].regions` in JSON, one covering level 0 for an
+    ordinary slide).
+  - `convert --to dicom` takes stitched sources (Ventana BIF, and a Leica
+    SCN of several regions), compositing and re-encoding them as
+    `--factor` does. `convert --to bif` still refuses them.
+  - `sparsify` names how many regions it refuses ("holds 3 scanned
+    regions"), for a multi-region SCN or a BIF of several scanned areas.
+
 - Windows CI now builds with the release's toolchain, winlibs GCC 15.3 and
   vcpkg's `x64-mingw-static` codec libraries, in place of MSYS2's mingw64
   packages. MSYS2 stopped publishing libavif for mingw64 on 2026-12-23,
