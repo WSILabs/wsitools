@@ -134,6 +134,9 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		return nil
 	}
 	emit := transform(src)
+	// A source's missing tiles (a sparse DICOM or IFE) stay missing: a level
+	// with any is written TILED_SPARSE. One plane only (Options.EmptyTiles).
+	opts.EmptyTiles = true
 	if cmd.Flags().Changed("level") {
 		return writeDICOMSingle(emit, opts, start)
 	}

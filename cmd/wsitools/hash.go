@@ -1,14 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	"io"
 	"os"
 
 	"github.com/spf13/cobra"
+	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/decoder"
 
 	"github.com/wsilabs/wsitools/internal/cliout"
@@ -237,6 +240,12 @@ func hashL0Pixels(src source.Source) (string, error) {
 			// source compression (JPEG / JPEG 2000 / LZW / uncompressed / Deflate /
 			// …), not just the JPEG/JP2K a standalone codec covers.
 			img, err := decode(tx, ty)
+			if errors.Is(err, wsireader.ErrSparseTile) {
+				// A tile the file doesn't store (a sparse DICOM or IFE) reads
+				// as background, white for the RGB planes hashed here, as a
+				// region decode reads it.
+				img, err = whiteTile(pitch), nil
+			}
 			if err != nil {
 				return "", fmt.Errorf("decode tile (%d,%d): %w", tx, ty, err)
 			}
@@ -258,6 +267,12 @@ func hashL0Pixels(src source.Source) (string, error) {
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// whiteTile is a white RGB tile of size ts.
+func whiteTile(ts image.Point) *decoder.Image {
+	return &decoder.Image{Width: ts.X, Height: ts.Y, Stride: ts.X * 3, Format: decoder.RGB8,
+		Pix: bytes.Repeat([]byte{0xFF}, ts.X*ts.Y*3)}
 }
 
 func emitHash(cmd *cobra.Command, r hashResult) error {
