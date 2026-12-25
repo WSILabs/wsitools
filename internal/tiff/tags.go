@@ -62,6 +62,10 @@ const (
 // pixels-per-centimeter.
 const ResolutionUnitCentimeter uint16 = 3
 
+// TagGDALNoData is GDAL's GDAL_NODATA (ASCII): the value GDAL reads an
+// empty tile (offset and byte count 0) as, and treats as no data.
+const TagGDALNoData uint16 = 42113
+
 // WSI private tag IDs (range 65080–65087) reserved by wsitools.
 // See docs/superpowers/specs/2026-05-20-cog-wsi-format.md §5.2.
 const (

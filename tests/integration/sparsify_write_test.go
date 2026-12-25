@@ -42,22 +42,24 @@ func TestSparsifyWrites(t *testing.T) {
 		{"svs", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "", nil},
 		{"svs to tiff", "svs/CMU-1-Small-Region.svs", "tiff", ".tiff", false, "", nil},
 		{"svs to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false, "", nil},
+		{"svs to cog-wsi", "svs/CMU-1-Small-Region.svs", "cog-wsi", ".tiff", false, "", nil},
 		{"lzw svs", "svs/590_crop_lzw_imagescope.tif", "", ".svs", false, "", nil},
 		{"lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff", false, "", nil},
-		{"uncompressed to tiff", "svs/590_crop_none_imagescope.tif", "tiff", ".tiff", false, "", nil},
-		{"cog-wsi to tiff", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "tiff", ".tiff", false, "", nil},
+		{"uncompressed to cog-wsi", "svs/590_crop_none_imagescope.tif", "cog-wsi", ".tiff", false, "", nil},
+		{"cog-wsi", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "", ".tiff", false, "", nil},
 		{"ome-tiff", "ome-tiff/CMU-1-Small-Region.ome.tiff", "", ".ome.tiff", false, "", nil},
 		{"svs to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, "", nil},
 		{"jpeg 2000 svs to dicom", "svs/590_crop_jp2k_imagescope.svs", "dicom", "", false, "", nil},
 		// A JPEG 2000 level's blank tile is encoded like its own tiles
 		// (blanktile.Like, WSILabs/wsitools#168).
 		{"jpeg 2000 svs", "svs/590_crop_jp2k_imagescope.svs", "", ".svs", false, "", nil},
-		{"jpeg 2000 to tiff", "svs/590_crop_jp2k_imagescope.svs", "tiff", ".tiff", false, "", nil},
+		{"jpeg 2000 to cog-wsi", "svs/590_crop_jp2k_imagescope.svs", "cog-wsi", ".tiff", false, "", nil},
 		{"dicom", "dicom/scan_621_grundium_dicom", "", "", false, "", nil},
 		{"ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "", nil},
 		{"rect", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "500,700,1000,1000", nil},
 		{"rect to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false, "500,700,1000,1000", nil},
 		{"rect to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, "500,700,1000,1000", nil},
+		{"rect to cog-wsi", "svs/CMU-1-Small-Region.svs", "cog-wsi", ".tiff", false, "500,700,1000,1000", nil},
 		{"rect dicom pyramid", "dicom/scan_621_grundium_dicom", "", "", false, "12000,12000,8000,8000", nil},
 		{"rect dicom pyramid to svs", "dicom/scan_621_grundium_dicom", "svs", ".svs", false, "12000,12000,8000,8000", nil},
 		{"rect ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "500,700,1000,1000", nil},
@@ -180,8 +182,8 @@ func TestSparsifyWrites(t *testing.T) {
 				checkRebuilt(t, os_, rep)
 			}
 
-			if err := exec.Command(bin, "validate", out).Run(); err != nil {
-				t.Errorf("validate: %v", err)
+			if vo, err := exec.Command(bin, "validate", out).CombinedOutput(); err != nil || bytes.Contains(vo, []byte("block-order-mismatch")) {
+				t.Errorf("validate: %v\n%s", err, vo)
 			}
 			ij, err := exec.Command(bin, "info", "--json", out).Output()
 			if err != nil {

@@ -70,6 +70,16 @@ A conforming file MUST be laid out in this order, head to tail:
 - Associated-image data MUST appear after all pyramid tile data.
 - Tile offsets MUST be aligned to 16 bytes (COG convention). Padding bytes
   between tiles, if needed, MUST be zero.
+- A pyramid tile MAY be **empty**: its `TileOffsets` and `TileByteCounts`
+  entries are both 0, and no data is stored for it (GDAL's `SPARSE_OK`
+  layout). An empty tile is background. Empty tiles are left out of the
+  tile-order requirement; the stored tiles keep it. A file with empty tiles
+  SHOULD carry `GDAL_NODATA` (tag 42113) on every pyramid IFD, giving the
+  value GDAL shows them as; wsitools writes `255` (white). A level whose
+  tiles are all empty is more likely damage than background, and readers MAY
+  warn about it. (Since 0.3.)
+- A tile's bytes MUST NOT be shared by several slots: the offsets of a level's
+  stored tiles strictly increase in `BLOCK_ORDER`.
 
 ### 3.3 Strict supersedure of COG (with one exception)
 
@@ -199,6 +209,7 @@ Each pyramid IFD MUST be tiled (no strips) and MUST carry the following tags:
 | `WSIImageType` (private)       | 65080   | ASCII `pyramid`.                           |
 | `WSILevelIndex` (private)      | 65081   | LONG; 0-based pyramid level index.         |
 | `WSILevelCount` (private)      | 65082   | LONG; total pyramid level count.           |
+| `GDAL_NODATA`                  | 42113   | ASCII; only when the file has an empty tile (§3.2): the value GDAL shows it as, `255` from wsitools. |
 
 `JPEGTables` (tag 347) MUST be preserved when the source IFD used it
 (abbreviated-JPEG mode). Tile streams MUST remain abbreviated; writers MUST
@@ -338,6 +349,12 @@ versions:
 - Aperio SVS image description conventions (referenced by `opentile-go`).
 
 ## 10. Version history (non-normative)
+
+- **0.3 (2026-12-25):** a pyramid tile may be empty (offset and byte count
+  0), with `GDAL_NODATA` on every pyramid IFD (§3.2, §5); a tile's bytes may
+  not be shared by several slots. Readers that predate 0.3 may report an
+  empty tile as corrupt; wsireader reads one as background from v0.95.0
+  (WSILabs/wsireader#148).
 
 - **0.2 (2026-12-15):** `BLOCK_ORDER` may also be `COLUMN_MAJOR`, `HILBERT`
   or `MORTON` (§4.1, §4.3), and a level's tiles are stored in that order.

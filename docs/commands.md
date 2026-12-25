@@ -405,9 +405,15 @@ format or the one `--to` names:
 - **SVS, generic TIFF, OME-TIFF:** every background tile of a level
   points at one shared blank tile of the background color, which readers show
   as plain glass.
-- **DICOM** (a directory, as `convert --to dicom` writes) **and IFE:**
-  background tiles are left out. DICOM levels with dropped tiles are written
+- **COG-WSI, DICOM** (a directory, as `convert --to dicom` writes) **and
+  IFE:** background tiles are left out, and wsitools and other wsireader-based
+  tools show them white. DICOM levels with dropped tiles are written
   `TILED_SPARSE`. IFE copies only 256-pixel JPEG or AVIF tiles.
+- **COG-WSI** stores a background tile empty (offset and byte count 0, as
+  GDAL's `SPARSE_OK` does), since one shared tile would break the ascending
+  tile order a COG requires. It also carries `GDAL_NODATA` 255, so GDAL shows
+  empty tiles white rather than black; GDAL then treats pure-white pixels as
+  no data too.
 
 How tiles are chosen:
 
@@ -457,10 +463,7 @@ the report as JSON for a dry run or a real one (see
 
 Refused in this version, before any work: slides of several scanned regions,
 focal planes or channels; MRXS and BIF (their tiles overlap); a source whose
-tiles would have to be re-encoded (NDPI, or LZW tiles to DICOM); and COG-WSI
-as the output, a COG-WSI input included unless `--to` names another format.
-Background slots pointing at one shared tile break the ascending tile order a
-COG requires, so the output would not be a compliant COG.
+tiles would have to be re-encoded (NDPI, or LZW tiles to DICOM).
 
 In the TIFF family each level's blank tile is made to decode like the level's
 own tiles. A JPEG level's reuses one of its tiles' headers and tables; an
@@ -468,18 +471,19 @@ uncompressed, LZW or Deflate level's is encoded the same way. A JPEG 2000,
 HTJ2K, WebP, AVIF or JPEG XL level's is encoded to match one of its tiles (for
 JPEG 2000, YCbCr with its chroma subsampling, as Aperio's 33003 is, or RGB),
 then decoded back and checked before it is used; a level it can't match is
-refused. DICOM and IFE need no blank tile.
+refused. COG-WSI, DICOM and IFE need no blank tile.
 
 A sparsified slide converts like any other and stays sparse: `convert` stores
 a shared blank tile once, and keeps a DICOM or IFE slide's missing tiles
 missing in DICOM, or as one shared white blank tile (what a missing tile reads
-as) in the TIFF family. COG-WSI writes a copy of the blank tile into each slot
-instead, since a COG stores a level's tiles in order at ascending offsets.
+as) in the TIFF family. COG-WSI stores missing tiles empty, with
+`GDAL_NODATA` 255, and writes a copy of a shared blank tile into each slot,
+since a COG stores a level's tiles in order at ascending offsets.
 
 ```sh
 wsitools sparsify -o sparse.svs slide.svs
 wsitools sparsify --dry-run -o sparse.svs slide.svs
-wsitools sparsify --to tiff --min-object 10 -o sparse.tiff cytology.svs
+wsitools sparsify --to cog-wsi --min-object 10 -o sparse.tiff cytology.svs
 wsitools sparsify --to dicom -o sparse-dicom slide.svs
 wsitools sparsify --rect 20000,10000,8000,6000 -o tumor.svs slide.svs
 wsitools sparsify --mask annotations.geojson --mask-class Tissue -o sparse.svs slide.svs

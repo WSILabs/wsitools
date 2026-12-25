@@ -337,7 +337,8 @@ two documents for every container.
 
 - `target` is the output format, and `storage` how its dropped tiles are
   stored: `"shared"` (every dropped slot of a level points at one blank
-  tile: the TIFF family) or `"empty"` (left out: DICOM and IFE).
+  tile: SVS, TIFF and OME-TIFF) or `"empty"` (left out: COG-WSI, DICOM and
+  IFE).
   `output_bytes` of a DICOM output is the size of the series' files in its
   directory.
 - `mask` is where the tiles to keep came from. `"detector"`: the tissue

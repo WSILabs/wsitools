@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -27,10 +26,22 @@ type assocEditPlan struct {
 	dropAll bool                         // write no associated images
 }
 
+// cogwsiEmptyNoData is the GDAL_NODATA a COG-WSI with empty tiles carries:
+// 255, so GDAL shows an empty tile white, as wsireader does, rather than
+// black. GDAL also treats pure-white pixels as no data.
+const cogwsiEmptyNoData = "255"
+
 // writeCOGWSI copies the source pyramid (verbatim tiles) into w and writes its
 // associated images per plan. It does NOT Abort/Close w — the caller owns the
 // writer lifecycle. Pyramid tile bytes are copied unmodified (no re-encode).
-func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan) error {
+// Tiles drops names (sparsify), and tiles the source doesn't store (a DICOM
+// TILED_SPARSE or IFE gap), are written empty: offset and byte count 0, which
+// wsireader reads as white and GDAL as Options.EmptyTileNoData. A tile the
+// source stores once for many slots (a sparsified slide's blank) is copied
+// into each: a COG stores a level's tiles at ascending offsets in
+// BLOCK_ORDER, which one copy pointed at from many slots breaks
+// (wsitools#178), and making it empty would change its color.
+func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan, drops *tileDrops) error {
 	levels := src.Levels()
 	var total int64
 	for _, l := range levels {
@@ -68,12 +79,6 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		if err != nil {
 			return fmt.Errorf("add level %d: %w", lvl.Index(), err)
 		}
-		// A source's shared tile (a sparsified slide's blank) and the white
-		// blank a missing tile becomes (tileSharing) are written into every
-		// slot, not shared: a COG stores a level's tiles at ascending offsets
-		// in BLOCK_ORDER, which one stored copy pointed at from many slots
-		// breaks (wsitools#178).
-		share := newTileSharing(context.Background(), lvl, srcRawJP2K, func(b []byte) ([]byte, error) { return b, nil })
 		buf := make([]byte, lvl.TileMaxSize())
 		grid := lvl.Grid()
 		// Read in the file's tile order, so the finalize reads the spool back
@@ -83,30 +88,19 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		for i := 0; i < grid.X*grid.Y; i++ {
 			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
 			tx, ty := int(x), int(y)
-			var shared []byte
-			if st, ok, err := share.sharedAt(tx, ty, buf); err != nil {
+			n, err := 0, error(nil)
+			if !drops.dropped(lvl.Index(), tx, ty) {
+				n, err = lvl.TileInto(tx, ty, buf)
+			}
+			switch {
+			case drops.dropped(lvl.Index(), tx, ty), errors.Is(err, wsireader.ErrSparseTile):
+				err = h.WriteEmptyTile(x, y)
+			case err != nil:
 				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
-			} else if ok {
-				shared = st
+			default:
+				err = h.WriteTile(x, y, buf[:n])
 			}
-			n := 0
-			if shared == nil {
-				var rerr error
-				n, rerr = lvl.TileInto(tx, ty, buf)
-				switch {
-				case errors.Is(rerr, wsireader.ErrSparseTile):
-					if shared, rerr = share.missing(); rerr != nil {
-						return rerr
-					}
-				case rerr != nil:
-					return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, rerr)
-				}
-			}
-			if shared != nil {
-				if err := h.WriteTile(x, y, shared); err != nil {
-					return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
-				}
-			} else if err := h.WriteTile(uint32(tx), uint32(ty), buf[:n]); err != nil {
+			if err != nil {
 				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
 			}
 			if err := bar.Tick(); err != nil {
@@ -193,8 +187,9 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 	md := src.Metadata()
 	tmp := osutil.TempPath(outPath, ".tmp")
 	opts := cogwsiwriter.Options{
-		BigTIFF:      cogwsiwriter.BigTIFFAuto,
-		ToolsVersion: Version,
+		BigTIFF:         cogwsiwriter.BigTIFFAuto,
+		ToolsVersion:    Version,
+		EmptyTileNoData: cogwsiEmptyNoData,
 		Metadata: cogwsiwriter.Metadata{
 			MPPX:                md.MPPX,
 			MPPY:                md.MPPY,
@@ -214,7 +209,7 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
-	if err := writeCOGWSI(w, src, 0, plan); err != nil {
+	if err := writeCOGWSI(w, src, 0, plan, nil); err != nil {
 		w.Abort()
 		os.Remove(tmp)
 		return err

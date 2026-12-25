@@ -81,9 +81,10 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 
 	md := src.Metadata()
 	opts := cogwsiwriter.Options{
-		BigTIFF:      bigTIFFMode,
-		ToolsVersion: Version,
-		DefaultOrder: order,
+		BigTIFF:         bigTIFFMode,
+		ToolsVersion:    Version,
+		DefaultOrder:    order,
+		EmptyTileNoData: cogwsiEmptyNoData,
 		Metadata: cogwsiwriter.Metadata{
 			MPPX:                md.MPPX,
 			MPPY:                md.MPPY,
@@ -107,7 +108,7 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 	if reencode {
 		err = reencodeCOGWSI(cmd.Context(), slide, src, w, plan, srcCodec, overlapping)
 	} else {
-		err = writeCOGWSI(w, src, rawJP2KTileCopyTag(input, src), plan)
+		err = writeCOGWSI(w, src, rawJP2KTileCopyTag(input, src), plan, nil)
 	}
 	if err != nil {
 		w.Abort()

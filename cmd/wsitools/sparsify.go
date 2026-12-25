@@ -47,11 +47,12 @@ var sparsifyCmd = &cobra.Command{
 	Use:   "sparsify [flags] <slide>",
 	Short: "Keep only the tiles that hold tissue; background tiles become one shared blank tile",
 	Long: `sparsify shrinks a slide by keeping only the tiles that hold tissue.
-Tissue tiles are copied as stored, byte for byte. In the TIFF family (SVS,
-generic TIFF, OME-TIFF), every background tile of a level points at
-one shared blank tile. In DICOM and IFE, background tiles are left out: DICOM
-writes TILED_SPARSE instances, and IFE stores them absent, which readers
-show as background.
+Tissue tiles are copied as stored, byte for byte. In SVS, generic TIFF and
+OME-TIFF, every background tile of a level points at one shared blank tile.
+In COG-WSI, DICOM and IFE, background tiles are left out: COG-WSI stores them
+empty (offset and byte count 0, with GDAL_NODATA 255 so GDAL shows them
+white), DICOM writes TILED_SPARSE instances, and IFE stores them absent,
+which readers show as background.
 
 A tissue detector picks the tiles to keep from a thumbnail of the whole
 slide, or --mask FILE gives them: GeoJSON polygons in level-0 pixels, merged
@@ -61,7 +62,7 @@ more than 1% stained pixels. A lower level's tile is dropped only if every
 level-0 tile under it was.
 
 The output records how it was made (in the SVS ImageDescription, the OME-XML,
-the TIFF provenance string, the DICOM Derivation Description, or
+the TIFF and COG-WSI provenance string, the DICOM Derivation Description, or
 an IFE attribute); info shows it. A DICOM output is a directory.
 
 --rect X,Y,W,H (level-0 pixels) crops and sparsifies in one pass, as crop
@@ -153,17 +154,13 @@ type sparsifyArgs struct {
 // at it) or "empty" (left out).
 var sparsifyTargets = map[string]string{
 	"svs": "shared", "tiff": "shared", "ome-tiff": "shared",
-	"dicom": "empty", "ife": "empty",
+	// COG-WSI's empty tiles keep its tiles in ascending order, which a
+	// shared tile would break (wsitools#178).
+	"cog-wsi": "empty", "dicom": "empty", "ife": "empty",
 }
 
 // sparsifyTargetList names sparsifyTargets for messages.
-const sparsifyTargetList = "svs, tiff, ome-tiff, dicom or ife"
-
-// errSparsifyCOGWSI refuses COG-WSI as a target: every background slot of a
-// level would point at one shared blank tile, so the tile offsets would no
-// longer ascend in tile order, which the COG layout requires (validate's
-// block-order-mismatch; GDAL's COG validator rejects it).
-var errSparsifyCOGWSI = errors.New("sparsify doesn't write cog-wsi: its shared blank tile breaks the ascending tile order a COG requires, so the output would not be a compliant COG; pass --to " + sparsifyTargetList)
+const sparsifyTargetList = "svs, tiff, ome-tiff, cog-wsi, dicom or ife"
 
 // sparsifyRun is a resolved, checked sparsify run and its plan.
 type sparsifyRun struct {
@@ -271,15 +268,10 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 		switch {
 		case !ok:
 			return nil, unsupportedOp(fmt.Errorf("sparsify keeps the input's format, which it can't write for %s; pass --to %s", s.Format(), sparsifyTargetList))
-		case t == "cog-wsi":
-			return nil, unsupportedOp(errSparsifyCOGWSI)
 		case sparsifyTargets[t] == "":
 			return nil, unsupportedOp(fmt.Errorf("sparsify doesn't write %s yet; pass --to %s", t, sparsifyTargetList))
 		}
 		r.target = t
-	}
-	if r.target == "cog-wsi" {
-		return nil, unsupportedOp(errSparsifyCOGWSI)
 	}
 	r.storage = sparsifyTargets[r.target]
 	if r.storage == "" {

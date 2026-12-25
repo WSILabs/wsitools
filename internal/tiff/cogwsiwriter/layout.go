@@ -40,6 +40,8 @@ type levelLayoutInput struct {
 	// metadata tags (ImageDescription, scanner strings, MPP/mag doubles,
 	// resolution, ICC). Replaces the old fixed 2 KiB guess. 0 for non-L0.
 	L0MetaExternal uint64
+	// NoData is the GDAL_NODATA (42113) value written on the IFD, or "".
+	NoData string
 }
 
 // associatedLayoutInput is one associated image (label/macro/thumbnail/overview).
@@ -272,6 +274,12 @@ func ifdSizeForLevel(lv levelLayoutInput, big bool) (uint64, uint64) {
 		// metadata sum below covers only the L0-specific tags).
 		external += 8
 	}
+	if lv.NoData != "" {
+		// GDAL_NODATA ASCII, NUL-terminated, external past the inline cap.
+		if n := uint64(len(lv.NoData) + 1); (!big && n > 4) || (big && n > 8) {
+			external += n
+		}
+	}
 	if lv.IsL0 {
 		// Exact upper-bound external size for the L0 metadata tags
 		// (ImageDescription, scanner strings, MPP/mag doubles, resolution,
@@ -327,6 +335,9 @@ func countTagsForLevel(lv levelLayoutInput) int {
 	}
 	if lv.Predictor > 1 {
 		n++ // Predictor (317)
+	}
+	if lv.NoData != "" {
+		n++ // GDAL_NODATA (42113)
 	}
 	if lv.IsL0 {
 		// ImageDescription, Make, Model, Software, DateTime, SourceFormat,

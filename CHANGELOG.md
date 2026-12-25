@@ -4,14 +4,24 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- `sparsify --to cog-wsi` (refused in v0.45.0): background tiles are stored
+  empty (offset and byte count 0, as GDAL's `SPARSE_OK`), which keeps a
+  COG's ascending tile order. The file carries `GDAL_NODATA` 255 so GDAL
+  shows them white, as wsireader does; GDAL then also treats pure-white
+  pixels as no data. A COG-WSI input sparsifies to COG-WSI again by default.
+- COG-WSI spec 0.3 allows empty tiles; wsitools writes `COG_WSI_VERSION=0.3`.
+
 ### Fixed
 
 - `convert --to cog-wsi` of a sparse slide (a sparsified SVS or TIFF, or a
   DICOM or IFE with missing tiles) wrote one shared blank tile that many
   slots pointed at, which breaks the ascending tile order a COG requires:
-  `validate` warned `block-order-mismatch` (wsitools#178). Each slot now
-  gets its own copy of the blank tile, as v0.44.0 wrote a sparsified
-  slide's.
+  `validate` warned `block-order-mismatch` (wsitools#178). A DICOM or IFE
+  slide's missing tiles are now stored empty, with `GDAL_NODATA` 255, and a
+  shared blank tile is copied into each slot, as v0.44.0 wrote a sparsified
+  slide's (making it empty would change its color to white).
 
 ## [0.45.0] - 2026-12-25
 

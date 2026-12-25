@@ -20,6 +20,11 @@ type Options struct {
 	// finalize. nil → tileorder.RowMajor (standard COG layout).
 	// Any strategy registered in tileorder is accepted.
 	DefaultOrder tileorder.OrderStrategy
+	// EmptyTileNoData, when set and some level holds an empty tile
+	// (WriteEmptyTile), is written as GDAL_NODATA (tag 42113) on every
+	// pyramid IFD, so GDAL shows empty tiles in that value instead of 0
+	// (black). It also makes pixels of that value no data in GDAL.
+	EmptyTileNoData string
 }
 
 // Metadata is the cross-format scanner / acquisition info passed through to L0.
@@ -287,6 +292,17 @@ func (w *Writer) Close() error {
 	defer func() { w.closed = true }()
 
 	// Build layoutInput.
+	// GDAL_NODATA goes on every pyramid IFD, only if some level holds an
+	// empty tile.
+	levelOpts := w.opts
+	levelOpts.EmptyTileNoData = ""
+	for _, lv := range w.levels {
+		if lv.hasEmpty() {
+			levelOpts.EmptyTileNoData = w.opts.EmptyTileNoData
+			break
+		}
+	}
+
 	in := layoutInput{BigTIFFMode: w.opts.BigTIFF}
 	for i, lv := range w.levels {
 		// Tile sizes in raster order, whatever order the tiles arrived in.
@@ -314,6 +330,7 @@ func (w *Writer) Close() error {
 			JPEGTables:     lv.spec.JPEGTables,
 			IsL0:           i == 0,
 			L0MetaExternal: l0MetaExternal,
+			NoData:         levelOpts.EmptyTileNoData,
 		})
 	}
 	for _, a := range w.assoc {
@@ -354,7 +371,7 @@ func (w *Writer) Close() error {
 
 	for i, lv := range w.levels {
 		b := tiff.NewEntryBuilder(plan.BigTIFF)
-		if err := populateLevelIFD(b, lv.spec, plan.Levels[i].TileOffsets, mustRasterEntries(lv), w.opts, i, totalLevels); err != nil {
+		if err := populateLevelIFD(b, lv.spec, plan.Levels[i].TileOffsets, mustRasterEntries(lv), levelOpts, i, totalLevels); err != nil {
 			w.abortInternal()
 			return fmt.Errorf("populate IFD L%d: %w", i, err)
 		}
@@ -589,6 +606,9 @@ func populateLevelIFD(b *tiff.EntryBuilder, spec LevelSpec, tileOffsets []uint64
 	}
 	if spec.JPEGTables != nil {
 		b.AddBytes(347 /*JPEGTables*/, spec.JPEGTables)
+	}
+	if opts.EmptyTileNoData != "" {
+		b.AddASCII(tiff.TagGDALNoData, opts.EmptyTileNoData)
 	}
 	b.AddASCII(tiff.TagWSIImageType, tiff.WSIImageTypePyramid)
 	b.AddLong(tiff.TagWSILevelIndex, []uint32{uint32(levelIdx)})
