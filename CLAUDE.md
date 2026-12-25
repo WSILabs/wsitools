@@ -78,6 +78,11 @@ external names as they are (e.g. a `LICENCE` filename glob).
   RAM by default (so conversions degrade under GC instead of OOM-ing the
   host); wired to the global `--max-memory` flag. CLI output helpers =
   `internal/cliout`.
+- `sparsify --mask` = `internal/maskfile`, over the wsiannotations Go module
+  (`github.com/wsilabs/wsiannotations/go`), whose cgo build compiles the C++
+  library and its Clipper2/yyjson/pugixml from the module's sources: no
+  package to install, but every cgo build needs a C++ compiler.
+  `-tags nowsiannotations` leaves it out (`--mask` then fails as not built in).
 - CLI = `cmd/wsitools/` using cobra.
 
 ## Test discipline

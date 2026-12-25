@@ -63,11 +63,22 @@ type sparsifyReportCrop struct {
 }
 
 type sparsifyReportMask struct {
-	Source            string   `json:"source"` // "detector"
-	Threshold         float64  `json:"threshold,omitempty"`
-	DetectorSize      planSize `json:"detector_size"`
-	Fallback          bool     `json:"fallback"`
-	FallbackThreshold float64  `json:"fallback_threshold,omitempty"`
+	Source            string    `json:"source"` // "detector" or "file"
+	Threshold         float64   `json:"threshold,omitempty"`
+	DetectorSize      *planSize `json:"detector_size,omitempty"`
+	Fallback          bool      `json:"fallback"`
+	FallbackThreshold float64   `json:"fallback_threshold,omitempty"`
+	// The rest are --mask's: its file and class, how many polygons it
+	// kept tiles by, the points and lines it left out, its polygons wholly
+	// outside the slide, and the merged mask's pieces, and whether they
+	// look like scattered detections (Fragmented).
+	File       string `json:"file,omitempty"`
+	Class      string `json:"class,omitempty"`
+	Polygons   int    `json:"polygons,omitempty"`
+	LeftOut    int    `json:"left_out,omitempty"`
+	Outside    int    `json:"outside,omitempty"`
+	Pieces     int    `json:"pieces,omitempty"`
+	Fragmented bool   `json:"fragmented,omitempty"`
 }
 
 type sparsifyReportLevel struct {
@@ -112,11 +123,18 @@ func newSparsifyReport(r *sparsifyRun, dryRun bool) sparsifyReport {
 	if p.Detected {
 		rep.Mask = sparsifyReportMask{
 			Source: "detector", Threshold: p.Threshold,
-			DetectorSize: planSize{p.DetectorW, p.DetectorH},
+			DetectorSize: &planSize{p.DetectorW, p.DetectorH},
 			Fallback:     p.Fallback,
 		}
 		if p.Fallback {
 			rep.Mask.FallbackThreshold = p.FallbackThreshold
+		}
+	}
+	if m := r.mask; m != nil {
+		rep.Mask = sparsifyReportMask{
+			Source: "file", File: r.args.Mask, Class: r.args.MaskClass,
+			Polygons: m.Features, LeftOut: m.Ignored, Outside: m.Outside,
+			Pieces: m.Pieces, Fragmented: m.Fragmented(),
 		}
 	}
 	if w := r.window; w != nil {
@@ -225,12 +243,30 @@ func writeSparsifySummary(w io.Writer, rep sparsifyReport) {
 			fmt.Fprintf(w, "            level 0 copied; levels 1-%d rebuilt from it in %s\n", len(rep.Levels)-1, c.RebuiltCodec)
 		}
 	}
-	m := rep.Mask
-	fmt.Fprintf(w, "mask:       %s, threshold %.1f on %dx%d", m.Source, m.Threshold, m.DetectorSize.W, m.DetectorSize.H)
-	if m.Fallback {
-		fmt.Fprintf(w, "; the check rescued many tiles, so the mask at %.1f is kept as well", m.FallbackThreshold)
+	switch m := rep.Mask; m.Source {
+	case "file":
+		fmt.Fprintf(w, "mask:       %s", m.File)
+		if m.Class != "" {
+			fmt.Fprintf(w, ", class %q", m.Class)
+		}
+		fmt.Fprintf(w, ": %d polygons, merged into %d pieces", m.Polygons, m.Pieces)
+		if m.LeftOut > 0 {
+			fmt.Fprintf(w, "; %d points and lines left out", m.LeftOut)
+		}
+		if m.Outside > 0 {
+			fmt.Fprintf(w, "; %d polygons outside the slide", m.Outside)
+		}
+		if m.Fragmented {
+			fmt.Fprint(w, "; fragmented, so tissue between the pieces may be dropped")
+		}
+		fmt.Fprintln(w)
+	default:
+		fmt.Fprintf(w, "mask:       %s, threshold %.1f on %dx%d", m.Source, m.Threshold, m.DetectorSize.W, m.DetectorSize.H)
+		if m.Fallback {
+			fmt.Fprintf(w, "; the check rescued many tiles, so the mask at %.1f is kept as well", m.FallbackThreshold)
+		}
+		fmt.Fprintln(w)
 	}
-	fmt.Fprintln(w)
 	fmt.Fprintf(w, "background: %d,%d,%d\n", rep.Background[0], rep.Background[1], rep.Background[2])
 	fmt.Fprintf(w, "check:      %s, %d tiles decoded, %d rescued (objects of %g µm² = %d px, or >%g%% stained); %d kept by the hole fill\n",
 		rep.Check, rep.Checked, len(rep.Rescued), rep.MinObject, rep.MinObjPx, 100*sparsify.MaxStained, rep.Filled)

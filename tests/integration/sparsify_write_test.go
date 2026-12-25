@@ -35,30 +35,36 @@ func TestSparsifyWrites(t *testing.T) {
 		ife bool
 		// rect is --rect, or "".
 		rect string
+		// args are more arguments; "MASK" is a mask file of tissue
+		// polygons on CMU-1-Small-Region.
+		args []string
 	}{
-		{"svs", "svs/CMU-1-Small-Region.svs", "", ".svs", false, ""},
-		{"svs to tiff", "svs/CMU-1-Small-Region.svs", "tiff", ".tiff", false, ""},
-		{"svs to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false, ""},
-		{"svs to cog-wsi", "svs/CMU-1-Small-Region.svs", "cog-wsi", ".tiff", false, ""},
-		{"lzw svs", "svs/590_crop_lzw_imagescope.tif", "", ".svs", false, ""},
-		{"lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff", false, ""},
-		{"uncompressed to cog-wsi", "svs/590_crop_none_imagescope.tif", "cog-wsi", ".tiff", false, ""},
-		{"cog-wsi", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "", ".tiff", false, ""},
-		{"ome-tiff", "ome-tiff/CMU-1-Small-Region.ome.tiff", "", ".ome.tiff", false, ""},
-		{"svs to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, ""},
-		{"jpeg 2000 svs to dicom", "svs/590_crop_jp2k_imagescope.svs", "dicom", "", false, ""},
-		{"dicom", "dicom/scan_621_grundium_dicom", "", "", false, ""},
-		{"ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true, ""},
-		{"rect", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "500,700,1000,1000"},
-		{"rect to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false, "500,700,1000,1000"},
-		{"rect to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, "500,700,1000,1000"},
-		{"rect dicom pyramid", "dicom/scan_621_grundium_dicom", "", "", false, "12000,12000,8000,8000"},
-		{"rect dicom pyramid to svs", "dicom/scan_621_grundium_dicom", "svs", ".svs", false, "12000,12000,8000,8000"},
-		{"rect ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "500,700,1000,1000"},
-		{"rect ife whole", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "0,0,2220,2967"},
+		{"svs", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "", nil},
+		{"svs to tiff", "svs/CMU-1-Small-Region.svs", "tiff", ".tiff", false, "", nil},
+		{"svs to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false, "", nil},
+		{"svs to cog-wsi", "svs/CMU-1-Small-Region.svs", "cog-wsi", ".tiff", false, "", nil},
+		{"lzw svs", "svs/590_crop_lzw_imagescope.tif", "", ".svs", false, "", nil},
+		{"lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff", false, "", nil},
+		{"uncompressed to cog-wsi", "svs/590_crop_none_imagescope.tif", "cog-wsi", ".tiff", false, "", nil},
+		{"cog-wsi", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", "", ".tiff", false, "", nil},
+		{"ome-tiff", "ome-tiff/CMU-1-Small-Region.ome.tiff", "", ".ome.tiff", false, "", nil},
+		{"svs to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, "", nil},
+		{"jpeg 2000 svs to dicom", "svs/590_crop_jp2k_imagescope.svs", "dicom", "", false, "", nil},
+		{"dicom", "dicom/scan_621_grundium_dicom", "", "", false, "", nil},
+		{"ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "", nil},
+		{"rect", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "500,700,1000,1000", nil},
+		{"rect to ome-tiff", "svs/CMU-1-Small-Region.svs", "ome-tiff", ".ome.tiff", false, "500,700,1000,1000", nil},
+		{"rect to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, "500,700,1000,1000", nil},
+		{"rect dicom pyramid", "dicom/scan_621_grundium_dicom", "", "", false, "12000,12000,8000,8000", nil},
+		{"rect dicom pyramid to svs", "dicom/scan_621_grundium_dicom", "svs", ".svs", false, "12000,12000,8000,8000", nil},
+		{"rect ife", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "500,700,1000,1000", nil},
+		{"rect ife whole", "svs/CMU-1-Small-Region.svs", "", ".iris", true, "0,0,2220,2967", nil},
 		// The smaller levels are rebuilt in LZW for a TIFF, in JPEG for an SVS.
-		{"rect lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff", false, "100,100,600,600"},
-		{"rect lzw", "svs/590_crop_lzw_imagescope.tif", "", ".svs", false, "100,100,600,600"},
+		{"rect lzw to tiff", "svs/590_crop_lzw_imagescope.tif", "tiff", ".tiff", false, "100,100,600,600", nil},
+		{"rect lzw", "svs/590_crop_lzw_imagescope.tif", "", ".svs", false, "100,100,600,600", nil},
+		{"mask", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "", []string{"--mask", "MASK"}},
+		{"mask, check off, to dicom", "svs/CMU-1-Small-Region.svs", "dicom", "", false, "", []string{"--mask", "MASK", "--check", "off"}},
+		{"mask class and rect", "svs/CMU-1-Small-Region.svs", "", ".svs", false, "500,700,1000,1000", []string{"--mask", "MASK", "--mask-class", "Tissue", "--check", "off"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := filepath.Join(td, c.fixture)
@@ -79,6 +85,12 @@ func TestSparsifyWrites(t *testing.T) {
 			}
 			if c.rect != "" {
 				args = append(args, "--rect", c.rect)
+			}
+			for _, a := range c.args {
+				if a == "MASK" {
+					a = writeMask(t)
+				}
+				args = append(args, a)
 			}
 			dry, err := exec.Command(bin, append(append(append([]string{}, args...), "--dry-run"), src)...).Output()
 			if err != nil {
@@ -269,4 +281,19 @@ func checkRebuilt(t *testing.T, out *wsireader.Slide, rep sparsifyReport) {
 			t.Errorf("level %d: %d empty, %d alike; planned %d dropped (%s)", i, empty, most, rl.Dropped, rep.Storage)
 		}
 	}
+}
+
+// writeMask writes a mask of CMU-1-Small-Region's tissue, roughly: a Tissue
+// outline with a hole, a Tumor polygon in the hole, and a point.
+func writeMask(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "mask.geojson")
+	js := `{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"classification":{"name":"Tissue"}},"geometry":{"type":"Polygon","coordinates":[[[300,300],[1900,300],[1900,2600],[300,2600],[300,300]],[[700,800],[1500,800],[1500,1900],[700,1900],[700,800]]]}},
+{"type":"Feature","properties":{"classification":{"name":"Tumor"}},"geometry":{"type":"Polygon","coordinates":[[[1000,1000],[1200,1000],[1200,1200],[1000,1200],[1000,1000]]]}},
+{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[50,50]}}]}`
+	if err := os.WriteFile(p, []byte(js), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

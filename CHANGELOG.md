@@ -25,7 +25,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   - `--rect X,Y,W,H` crops and sparsifies in one pass, cutting the same
     crop as `crop --lossless`: snapped outward to level 0's tile grid, level
     0 copied as stored, the smaller levels rebuilt from it.
-  - Not yet supported: `--mask`, and, for the TIFF family, blank
+  - `--mask FILE` gives the tiles to keep instead of the detector: GeoJSON
+    polygons in level-0 pixels, merged, holes honored; `--mask-class`
+    picks one class. It links the wsiannotations library, which the C++
+    compiler builds from its Go module (`-tags nowsiannotations` leaves it
+    out).
+  - Not yet supported, for the TIFF family: blank
     tiles for JPEG 2000 and other codecs (wsitools#168). Multi-region,
     Z-stack and fluorescence slides are refused.
 - The DICOM writer can record how an image was derived (Derivation
