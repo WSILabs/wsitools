@@ -11,47 +11,9 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Bootstrap vcpkg (pinned)
-      shell: bash
-      run: |
-        set -euo pipefail
-        # Windows: winlibs first (Git Bash re-prepends its own /mingw64/bin per step).
-        if [ -n "${WINLIBS_BIN:-}" ]; then export PATH="$WINLIBS_BIN:$PATH"; fi
-        git clone https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
-        BASELINE=$(python3 -c "import json;print(json.load(open('vcpkg.json'))['builtin-baseline'])")
-        git -C "$RUNNER_TEMP/vcpkg" checkout "$BASELINE"
-        "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
-        echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
-
-    - name: Configure vcpkg binary cache dir
-      shell: bash
-      run: |
-        set -euo pipefail
-        # Windows: winlibs first (Git Bash re-prepends its own /mingw64/bin per step).
-        if [ -n "${WINLIBS_BIN:-}" ]; then export PATH="$WINLIBS_BIN:$PATH"; fi
-        mkdir -p "$RUNNER_TEMP/vcpkg-bincache"
-        echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-bincache" >> "$GITHUB_ENV"
-
-    - name: Cache vcpkg-built packages
-      uses: actions/cache@v4
+    - uses: ./.github/actions/setup-vcpkg
       with:
-        path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-        key: vcpkg-${{ inputs.vcpkg-triplet }}${{ env.VCPKG_CACHE_SALT }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', format('.github/vcpkg-triplets/{0}.cmake', inputs.vcpkg-triplet)) }}
-
-    - name: Install codec libs (static)
-      shell: bash
-      run: |
-        set -euo pipefail
-        # Windows: winlibs first (Git Bash re-prepends its own /mingw64/bin per step).
-        if [ -n "${WINLIBS_BIN:-}" ]; then export PATH="$WINLIBS_BIN:$PATH"; fi
-        "$VCPKG_ROOT/vcpkg" install \
-          --triplet "${{ inputs.vcpkg-triplet }}" \
-          --overlay-triplets="$PWD/.github/vcpkg-triplets" \
-          --x-install-root="$PWD/vcpkg_installed"
-        pcdir="$PWD/vcpkg_installed/${{ inputs.vcpkg-triplet }}/lib/pkgconfig"
-        # The Windows pkg-config is a native exe: hand it a D:/... path.
-        command -v cygpath >/dev/null 2>&1 && pcdir=$(cygpath -m "$pcdir")
-        echo "PKG_CONFIG_PATH=$pcdir" >> "$GITHUB_ENV"
+        vcpkg-triplet: ${{ inputs.vcpkg-triplet }}
 
     - name: Static build
       shell: bash

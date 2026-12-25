@@ -185,54 +185,45 @@ jobs:
   build-windows:
     name: build (Windows)
     runs-on: windows-latest
+    # The release's toolchain and libraries (winlibs GCC 15.3 on msvcrt, vcpkg
+    # x64-mingw-static), as WSILabs/wsireader's Windows CI uses: no msys2,
+    # whose rolling GCC broke the vcpkg build and whose mingw64 repo is
+    # dropping packages (libavif, 2026-12-23). All six codecs, HTJ2K included.
     defaults:
       run:
-        shell: msys2 {0}
+        shell: bash
+    env:
+      CGO_ENABLED: "1"
     steps:
       - uses: actions/checkout@v4
-
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/setup-go@v5
         with:
-          msystem: MINGW64
-          update: true
-          # v0.2 codec deps: libjxl (jpegxl), libavif, libwebp.
-          # OpenJPH (htj2k) is NOT packaged on msys2 as of 2026-05; the
-          # Windows build skips it via -tags nohtj2k below.
-          install: >-
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-go
-            mingw-w64-x86_64-libjpeg-turbo
-            mingw-w64-x86_64-openjpeg2
-            mingw-w64-x86_64-libjxl
-            mingw-w64-x86_64-libavif
-            mingw-w64-x86_64-libwebp
-            mingw-w64-x86_64-lcms2
-            mingw-w64-x86_64-pkgconf
+          go-version-file: go.mod
+      - uses: ./.github/actions/setup-winlibs
+      - uses: ./.github/actions/setup-vcpkg
+        with:
+          vcpkg-triplet: x64-mingw-static
 
-      - name: go build (Windows, htj2k disabled — openjph not packaged for msys2)
+      # Every Go step re-prepends WINLIBS_BIN: Git Bash puts Git for Windows'
+      # /mingw64/bin first, and its older libstdc++-6.dll crashes binaries
+      # built with winlibs (0xc0000139).
+      - name: go build (all six codecs)
         run: |
-          export PATH=/mingw64/bin:$PATH
-          export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
-          export CGO_ENABLED=1
+          export PATH="$WINLIBS_BIN:$PATH"
           go env GOOS GOARCH CC CXX
-          go build -tags nohtj2k ./...
+          go build ./...
 
       - name: go vet
         run: |
-          export PATH=/mingw64/bin:$PATH
-          export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
-          export CGO_ENABLED=1
-          go vet -tags nohtj2k ./...
+          export PATH="$WINLIBS_BIN:$PATH"
+          go vet ./...
 
-      - name: go test (Windows, unit only, htj2k disabled, no -race)
+      - name: go test (Windows, unit only, no -race)
         run: |
-          export PATH=/mingw64/bin:$PATH
-          export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
-          export CGO_ENABLED=1
-          # Unit suite only — no `-tags integration`, so fixture-gated tests
-          # skip (Windows CI downloads no fixtures). No `-race`: race+cgo on
-          # msys2 Go is brittle, and the Windows job's value is platform-
-          # specific behavior (path separators, temp dirs, file-system + byte-
-          # order semantics) — race detection is already covered on macOS.
-          # htj2k stays disabled (OpenJPH is not packaged for msys2).
-          go test -tags nohtj2k -timeout 30m ./...
+          export PATH="$WINLIBS_BIN:$PATH"
+          # Unit suite only: no `-tags integration`, so fixture-gated tests
+          # skip (Windows CI downloads no fixtures). The Windows job's value is
+          # platform-specific behavior (path separators, temp dirs, file-system
+          # semantics); race detection is covered on macOS. Linked dynamically
+          # against winlibs' runtime, with the codecs static, as in wsireader.
+          go test -timeout 30m ./...
