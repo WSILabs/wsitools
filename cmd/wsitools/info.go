@@ -103,6 +103,9 @@ type infoMetadata struct {
 	// Sparsified is the provenance `wsitools sparsify` recorded, when the
 	// slide is its output.
 	Sparsified string `json:"sparsified,omitempty"`
+	// Depyramidized is the provenance `wsitools depyramidize` recorded:
+	// the dropped levels' geometry, codec and quality.
+	Depyramidized string `json:"depyramidized,omitempty"`
 }
 
 type infoResult struct {
@@ -169,6 +172,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 			ICCProfileBytes: len(md.ICCProfile),
 			Properties:      md.Properties,
 			Sparsified:      sparsifiedOf(src, path),
+			Depyramidized:   provenanceOf(src, path, "depyramidize"),
 		},
 	}
 	if !md.AcquisitionDateTime.IsZero() {
@@ -238,6 +242,9 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 	}
 	if r.Metadata.Sparsified != "" {
 		fmt.Fprintf(w, "Sparsified: %s\n", r.Metadata.Sparsified)
+	}
+	if r.Metadata.Depyramidized != "" {
+		fmt.Fprintf(w, "Depyramidized: %s\n", r.Metadata.Depyramidized)
 	}
 	// MPP/Magnification == 0 means "unknown/unset" per source.Metadata; omit
 	// from human text. JSON always serializes the raw value for scripting.

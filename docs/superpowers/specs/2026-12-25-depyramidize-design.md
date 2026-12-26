@@ -1,7 +1,10 @@
 # `wsitools depyramidize`: Design
 
-**Status:** settled with the maintainer on 2026-12-25, ready to build. Phase 1
-of WSILabs/wsitools#176. Each question below ends with the decision.
+**Status:** settled with the maintainer on 2026-12-25, and built: `info`
+bytes (wsitools#190), `--keep-levels` (wsitools#191), then `depyramidize`.
+Tile copies keep JPEG tiles abbreviated since wsitools#193, so the copied
+level 0 is the source's size. Phase 1 of WSILabs/wsitools#176. Each question
+below ends with the decision.
 
 **Goal:** an archival step that keeps a slide's full-resolution level, copied
 as stored, and its label, macro and thumbnail, and drops the reduced levels.

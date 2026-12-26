@@ -155,6 +155,9 @@ wsitools crop --rect 20000,15000,8192,8192 --lossless -o region.svs slide.svs
 # Keep only the tiles that hold tissue (background tiles share one blank tile)
 wsitools sparsify -o sparse.svs slide.svs
 
+# Archive level 0 only, copied as stored (drops the reduced levels)
+wsitools depyramidize -o archive.svs slide.svs
+
 # Downsample a 40× slide to 20× (same container out)
 wsitools downsample -o slide-20x.svs slide-40x.svs
 ```
@@ -167,7 +170,7 @@ More examples and every flag: **[docs/commands.md](docs/commands.md)**.
 - **[Format support](docs/formats.md)** — full format × command matrix and caveats
 - **[Installation](docs/INSTALL.md)** — per-platform builds, codec selection
 - **[Memory & performance](docs/memory.md)** — footprint and the `--max-memory` limit
-- **[Driving wsitools from another program](docs/machine-interface.md)** — progress events, `capabilities --json`, error codes, cancellation, and `crop` and `sparsify` dry runs for front ends and scripts, and their stability
+- **[Driving wsitools from another program](docs/machine-interface.md)** — progress events, `capabilities --json`, error codes, cancellation, and `crop`, `sparsify` and `depyramidize` dry runs for front ends and scripts, and their stability
 - **[OME-TIFF limitations](docs/ome-tiff-limitations.md)** — what the minimal writer carries
 - **[Roadmap](docs/roadmap.md)** — planned utilities, formats, and signed macOS builds
 - **[Changelog](CHANGELOG.md)** — release notes

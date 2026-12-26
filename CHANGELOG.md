@@ -16,6 +16,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   renumbered from 0 (wsitools#176). For svs, tiff, ome-tiff, cog-wsi,
   dicom, and ife with level 0 only. A tile copy only: it can't be combined
   with `--codec`, `--factor`, `--rect`, `--tile-size` or `--lossless`.
+- `depyramidize` keeps a slide's level 0, copied as stored, and its
+  associated images, and drops the reduced levels, in the input's format:
+  SVS, TIFF, OME-TIFF, COG-WSI, DICOM or IFE (wsitools#176). The output
+  records the dropped levels' sizes, tile sizes, codec and quality (`info`
+  shows it as `Depyramidized`). `--dry-run` and `--json` report each level's
+  stored bytes, what is dropped and the output's estimated size; on
+  CMU-1.svs, 18.6 MB of 169.3 MB. The report notes that viewers are slow
+  zoomed out on a one-level slide.
 
 ### Changed
 
