@@ -187,7 +187,7 @@ wsitools label replace --image new_label.png --compression jpeg --bg F5F5E6 slid
 
 # Same mechanics for the other associated images
 wsitools macro replace --image new_macro.jpg slide.svs
-wsitools thumbnail remove slide.svs
+wsitools thumbnail remove slide.tiff
 wsitools overview remove slide.svs
 ```
 
@@ -200,7 +200,10 @@ to skip the aspect guard.
 **Format coverage:**
 
 - **`remove`** works for every associated type on **SVS**, **generic-TIFF**,
-  **COG-WSI**, **OME-TIFF**, **DICOM-WSI**, and **IFE**.
+  **COG-WSI**, **OME-TIFF**, **DICOM-WSI**, and **IFE**, except an SVS's
+  thumbnail: an SVS always carries one, since SVS readers take the image
+  after level 0 as the thumbnail (without it, they read the label as the
+  thumbnail, or ImageScope drops a reduced level). Use `thumbnail replace`.
 - **`replace`** works for all types on **generic-TIFF**, **COG-WSI**, **OME-TIFF**,
   **DICOM-WSI**, and **IFE**. On **SVS**, `replace` works for any image that trails
   the tiled pyramid — **label**, **macro**, **overview** — via a tail-IFD rewrite.
@@ -570,9 +573,10 @@ wsitools crop --rect 0,0,8192,8192 --drop-associated label,overview -o roi.tiff 
 - The overview usually shows the slide's label too. Drop both to leave the
   label out entirely.
 - A kind the slide doesn't have is noted in the log, not refused.
-- An SVS can't leave out its thumbnail and keep its other associated
-  images: SVS readers take the image after level 0 as the thumbnail, so
-  `--drop-associated thumbnail` into SVS is refused. Use `--no-associated`.
+- An SVS always carries a thumbnail, since SVS readers take the image after
+  level 0 as one. With `--no-associated` or `--drop-associated thumbnail`
+  into SVS, wsitools renders a new thumbnail from the pyramid, as it does
+  for a source that has none.
 - A BIF always carries an overview, with the label in its top band. With
   `--no-associated`, or with `label` and `overview` dropped, wsitools builds
   it from the pyramid with a blank label band. With only `label` dropped,

@@ -31,41 +31,22 @@ func TestApplyDropAssociated(t *testing.T) {
 	if !source.AssociatedDropped("label") || !source.AssociatedDropped("overview") || source.AssociatedDropped("thumbnail") {
 		t.Error("dropped kinds aren't label and overview")
 	}
-	if err := checkDropForTarget("svs"); err != nil {
-		t.Errorf("svs without the thumbnail dropped: %v", err)
-	}
 	reset()
 	if source.AssociatedDropped("label") {
 		t.Error("reset left label dropped")
 	}
 
-	reset, err = applyDropAssociated([]string{"thumbnail"}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reset()
-	if err := checkDropForTarget("svs"); err == nil || !strings.Contains(err.Error(), "--no-associated") {
-		t.Errorf("svs, thumbnail dropped: %v", err)
-	}
-	if err := checkDropForTarget("tiff"); err != nil {
-		t.Errorf("tiff, thumbnail dropped: %v", err)
-	}
 }
 
-// TestCapabilitiesDropAssociated: capabilities lists, per target, the kinds
-// --drop-associated takes there, from the check the commands run.
+// TestCapabilitiesDropAssociated: every target takes every kind; an SVS
+// whose thumbnail is dropped gets one rendered from the pyramid
+// (wsitools#197).
 func TestCapabilitiesDropAssociated(t *testing.T) {
 	doc := buildCapabilities(rootCmd)
 	for _, target := range convertTargets {
-		got := doc.Containers[target].DropAssociated
-		for _, k := range associatedKinds {
-			if slices.Contains(got, k) == dropRefused(target, k) {
-				t.Errorf("%s: drop_associated %v disagrees with the check for %s", target, got, k)
-			}
+		if got := doc.Containers[target].DropAssociated; !slices.Equal(got, associatedKinds) {
+			t.Errorf("%s: drop_associated %v, want %v", target, got, associatedKinds)
 		}
-	}
-	if slices.Contains(doc.Containers["svs"].DropAssociated, "thumbnail") {
-		t.Error("svs lists thumbnail")
 	}
 }
 

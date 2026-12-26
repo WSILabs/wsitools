@@ -44,32 +44,10 @@ func applyDropAssociated(kinds []string, noAll bool) (reset func(), err error) {
 	return func() { source.DropAssociated(nil) }, nil
 }
 
-// dropRefused reports whether target can't leave out associated images of
-// kind alone: an SVS keeps its thumbnail, since SVS readers take the image
-// after level 0 as the thumbnail, and would read the label as one.
-func dropRefused(target, kind string) bool {
-	return target == "svs" && kind == string(wsireader.AssociatedThumbnail)
-}
-
 // droppableKinds are the kinds --drop-associated takes for target
-// (capabilities --json).
+// (capabilities --json): every kind. Leaving out an SVS's thumbnail gets it
+// one rendered from the pyramid, since SVS readers take the image after
+// level 0 as the thumbnail (wsitools#197).
 func droppableKinds(target string) []string {
-	out := []string{}
-	for _, k := range associatedKinds {
-		if !dropRefused(target, k) {
-			out = append(out, k)
-		}
-	}
-	return out
-}
-
-// checkDropForTarget refuses a --drop-associated kind target can't leave
-// out alone (dropRefused).
-func checkDropForTarget(target string) error {
-	for _, k := range associatedKinds {
-		if source.AssociatedDropped(k) && dropRefused(target, k) {
-			return withCode(codeUsage, "", fmt.Errorf("--drop-associated %s: an SVS can't leave out its thumbnail and keep its other associated images, since SVS readers take the image after level 0 as the thumbnail; use --no-associated to leave them all out", k))
-		}
-	}
-	return nil
+	return append([]string{}, associatedKinds...)
 }

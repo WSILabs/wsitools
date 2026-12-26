@@ -1170,15 +1170,20 @@ func emitOneAssociated(src source.Source, w *streamwriter.Writer, a source.Assoc
 // each level loop. opentile classifies the SVS thumbnail positionally (page 1,
 // non-tiled), so on a multi-level slide it must precede L1. No-op unless
 // container=="svs" && lvlIndex==0. Honors the plan via emitOneAssociated
-// (dropAll/remove emit nothing; replace emits plan.spec). Handles the upsert
-// (replace a thumbnail the source lacks). Returns whether an IFD was emitted.
+// (replace emits plan.spec). Handles the upsert (replace a thumbnail the
+// source lacks). An SVS always carries a thumbnail (wsitools#197): when the
+// source has none, or it's left out (--no-associated, --drop-associated
+// thumbnail), one is rendered from the pyramid. Returns whether an IFD was
+// emitted.
 func emitSVSThumbnailAtL0(src source.Source, w *streamwriter.Writer, lvlIndex int, container string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide) (bool, error) {
-	if container != "svs" || lvlIndex != 0 || plan.dropAll || source.AssociatedDropped("thumbnail") {
+	if container != "svs" || lvlIndex != 0 {
 		return false, nil
 	}
-	for _, a := range src.Associated() {
-		if a.Type() == "thumbnail" {
-			return emitOneAssociated(src, w, a, container, omeSynthetic, plan)
+	if !plan.dropAll {
+		for _, a := range src.Associated() {
+			if a.Type() == "thumbnail" {
+				return emitOneAssociated(src, w, a, container, omeSynthetic, plan)
+			}
 		}
 	}
 	// Upsert: source has no thumbnail but the plan replaces (adds) one.
@@ -1190,7 +1195,7 @@ func emitSVSThumbnailAtL0(src source.Source, w *streamwriter.Writer, lvlIndex in
 	}
 	// Synthesize: SVS classifies the SECOND IFD positionally as the thumbnail
 	// (opentile by page index; ImageScope/Aperio strictly so). A source without a
-	// thumbnail (IFE, BIF, …) would otherwise leave the first reduced pyramid
+	// thumbnail (IFE, BIF, …), or one left out, would otherwise leave the first reduced pyramid
 	// level at IFD 1, where ImageScope mis-reads it as the thumbnail and DROPS it
 	// from the pyramid. Genuine Aperio SVS always carries a thumbnail at IFD 1, so
 	// render one from L0 to match (longest edge thumbLongSide, baseline JPEG).

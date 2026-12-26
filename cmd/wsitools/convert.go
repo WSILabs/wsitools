@@ -161,9 +161,6 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	if err := checkTileOrderForTarget(cvTo, cvTileOrder); err != nil {
 		return err
 	}
-	if err := checkDropForTarget(cvTo); err != nil {
-		return err
-	}
 	if err := checkAllZ(cmd); err != nil {
 		return err
 	}

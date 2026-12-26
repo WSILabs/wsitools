@@ -205,9 +205,6 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	if err := checkTileOrderForTarget(target, tileOrderName); err != nil {
 		return err
 	}
-	if err := checkDropForTarget(target); err != nil {
-		return err
-	}
 	if err := checkMultiPlane(target, lossless, tileOrderName); err != nil {
 		return err
 	}

@@ -312,11 +312,10 @@ func cropToSVS(p cropEmitParams) error {
 		if err := writeLosslessL0(wtr, p.srcL0, p.standaloneL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
 			return fmt.Errorf("write lossless L0: %w", err)
 		}
-		// Thumbnail between L0 and L1 (SVS positional interleave).
-		if !p.noAssociated && !source.AssociatedDropped("thumbnail") {
-			if err := regenCropThumbnail(wtr, p.l0, p.l0W, p.l0H, p.quality); err != nil {
-				return fmt.Errorf("regenerate thumbnail: %w", err)
-			}
+		// Thumbnail between L0 and L1 (SVS positional interleave). An SVS
+		// always carries one, even with the source's left out (wsitools#197).
+		if err := regenCropThumbnail(wtr, p.l0, p.l0W, p.l0H, p.quality); err != nil {
+			return fmt.Errorf("regenerate thumbnail: %w", err)
 		}
 		// Lower levels: rebuild from the once-halved raster (re-encode).
 		if p.nLevels > 1 {
@@ -330,15 +329,13 @@ func cropToSVS(p cropEmitParams) error {
 		}
 	} else {
 		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
-		var postL0Hook func() error
-		if !p.noAssociated && !source.AssociatedDropped("thumbnail") {
-			postL0Hook = func() error {
-				jpegBytes, tw, th, terr := streamCropThumbnail(p.src, rect, p.l0W, p.l0H, p.quality)
-				if terr != nil {
-					return terr
-				}
-				return addCropThumbnailStripped(wtr, jpegBytes, tw, th)
+		// The thumbnail goes after L0; an SVS always carries one (wsitools#197).
+		postL0Hook := func() error {
+			jpegBytes, tw, th, terr := streamCropThumbnail(p.src, rect, p.l0W, p.l0H, p.quality)
+			if terr != nil {
+				return terr
 			}
+			return addCropThumbnailStripped(wtr, jpegBytes, tw, th)
 		}
 		if err := buildEnginePyramid(p.ctx, p.src, wtr, rect, wsireader.Size{W: p.outW, H: p.outH}, engineLevelsForCrop(p.src, p.outW, p.outH, p.outTile), p.outTile, p.fac, p.knobs, p.workers, postL0Hook); err != nil {
 			return fmt.Errorf("build pyramid: %w", err)
