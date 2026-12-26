@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-26
+
 ### Added
 
 - `info` shows each level's stored bytes and tiles, read from the tile
