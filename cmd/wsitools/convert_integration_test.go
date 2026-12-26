@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"image"
 	"encoding/binary"
 	"errors"
 	"os"
@@ -182,8 +184,14 @@ func runConvertBitExactTest(t *testing.T, formatSubdir string) {
 					grid := srcLvl.Grid()
 					srcBuf := make([]byte, srcMax)
 					outBuf := make([]byte, outMax)
+					// Tiles the reader fills in (a Philips TIFF's left-out
+					// background) are stored empty in COG-WSI (wsitools#195).
+					built := source.BuiltTiles(context.Background(), srcLvl)
 					for ty := 0; ty < grid.Y; ty++ {
 						for tx := 0; tx < grid.X; tx++ {
+							if built[image.Pt(tx, ty)] {
+								continue
+							}
 							sn, _ := srcRead(tx, ty, srcBuf)
 							on, _ := outRead(tx, ty, outBuf)
 							if !bytes.Equal(srcBuf[:sn], outBuf[:on]) {
@@ -213,8 +221,10 @@ func runConvertBitExactTest(t *testing.T, formatSubdir string) {
 				l0, lN, err := firstAndLastLevelTileOffsets(data)
 				if err != nil {
 					t.Logf("layout check skipped: %v", err)
-				} else if l0 != lN && lN >= l0 {
-					// l0 == lN is expected for single-level slides.
+				} else if l0 != 0 && l0 != lN && lN >= l0 {
+					// l0 == lN is expected for single-level slides; l0 == 0 is
+					// an empty first tile (a Philips TIFF's left-out
+					// background, stored empty: wsitools#195).
 					t.Errorf("reverse order broken: lastLevel offset %d should be < L0 offset %d", lN, l0)
 				}
 			}

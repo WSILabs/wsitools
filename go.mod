@@ -10,7 +10,7 @@ require (
 	golang.org/x/sys v0.41.0
 )
 
-require github.com/wsilabs/wsireader v0.96.0
+require github.com/wsilabs/wsireader v0.96.1
 
 require github.com/wsilabs/wsiannotations v0.1.4
 
@@ -21,7 +21,7 @@ require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/mattn/go-runewidth v0.0.20 // indirect
-	github.com/spf13/pflag v1.0.9 // indirect
+	github.com/spf13/pflag v1.0.9
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
 	golang.org/x/text v0.36.0 // indirect
 )
