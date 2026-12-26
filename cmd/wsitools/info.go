@@ -289,7 +289,7 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 				fmt.Fprintf(w, "  order %s", lvl.TileOrder)
 			}
 			if lvl.StoredBytes != nil && lvl.StoredTiles != nil {
-				fmt.Fprintf(w, "  %s in %d tiles", formatBytes(*lvl.StoredBytes), *lvl.StoredTiles)
+				fmt.Fprintf(w, "  %s in %s", formatBytes(*lvl.StoredBytes), plural(*lvl.StoredTiles, "tile"))
 				var notes []string
 				if lvl.EmptyTiles > 0 {
 					notes = append(notes, fmt.Sprintf("%d empty", lvl.EmptyTiles))

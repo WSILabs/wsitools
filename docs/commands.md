@@ -268,6 +268,19 @@ re-encoded losslessly in its own codec when the tiles can't be copied (e.g.
 `--tile-size`).
 Conversion is streaming — no full-resolution raster is held in memory.
 
+`--keep-levels 0,2` copies only the pyramid levels it names, by the indices
+`info` prints, their tiles as stored (shared and missing tiles too). The kept
+levels are renumbered from 0; level 0 is always kept. `info` shows what each
+level stores, so what dropping one saves. The output holds fewer levels than
+viewers expect: a viewer zoomed out reads the smallest kept level, so with
+only level 0 kept every overview decodes level 0. It works for svs, tiff,
+ome-tiff, cog-wsi and dicom, and for ife with level 0 only (its layers are
+2× apart). It copies tiles, so it can't be combined with `--codec`,
+`--factor`, `--rect`, `--tile-size` or `--lossless`, and refuses a source
+whose tiles can't be copied as stored into the target (NDPI, a stitched
+BIF, MRXS or multi-region SCN). DZI and SZI need every level down to 1 × 1,
+and a BIF with fewer levels is untested, so both are refused.
+
 `convert`, `downsample` and `crop` write one image of the slide: by default
 pyramid 0 at its nominal focal plane. `--pyramid N` and `--z N` choose
 another, numbered as `info` lists them (`P1`, `Z0`): a focal plane of a

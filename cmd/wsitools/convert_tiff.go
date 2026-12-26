@@ -47,6 +47,9 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 	if len(src.Levels()) == 0 {
 		return fmt.Errorf("source has no pyramid levels")
 	}
+	if src, err = keepConvertLevels(src); err != nil {
+		return err
+	}
 
 	l0 := src.Levels()[0]
 	srcCodec := l0.Compression()
@@ -65,6 +68,9 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 
 	if tileCopyEligible(target, cvCodec, srcCodec, tiled, cvTileSize, l0.TileSize().X) {
 		return runConvertTIFFTileCopy(cmd, src, input, target, start)
+	}
+	if cvKeep != nil {
+		return errKeepNeedsCopy(src.Format(), target)
 	}
 	codecName, cerr := reencodeCodecFor(srcCodec, cvCodec)
 	if cerr != nil {

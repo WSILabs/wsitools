@@ -45,7 +45,7 @@ func runConvertIFE(cmd *cobra.Command, input string, start time.Time) error {
 	j := ifeJob{
 		input: input, output: cvOutput, force: cvForce, codec: cvCodec, quality: cvQuality,
 		tileSize: cvTileSize, factor: cvFactor, targetMag: cvTargetMag, workers: cvWorkers,
-		tileOrder: cvTileOrder,
+		tileOrder: cvTileOrder, keep: cvKeep,
 	}
 	if rectFlagsSet(cmd) {
 		rx, ry, rw, rh, err := resolveRectValues(cmd, cvRect, cvRectX, cvRectY, cvRectW, cvRectH)
@@ -82,6 +82,9 @@ type ifeJob struct {
 	factor    int    // downsample factor (1 = none)
 	targetMag int
 	rect      *[4]int // level-0 region x, y, w, h; nil = the whole slide
+	// keep is --keep-levels (only [0] for IFE), or nil: a tile copy of the
+	// kept levels.
+	keep []int
 	// lossless copies the source's level-0 tiles verbatim (rect must be
 	// tile-aligned, as crop --lossless snaps it); smaller levels are
 	// re-encoded in the source's codec.
@@ -145,7 +148,17 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	// images, ICC, and Raw metadata for the METADATA sub-blocks (engine reads
 	// pyramid tiles straight off the *wsireader.Slide), and the verbatim
 	// tile-copy paths read raw compressed tiles off it.
-	src := source.FromSlide(slide, j.input)
+	var src source.Source = source.FromSlide(slide, j.input)
+	if j.keep != nil {
+		if j.lossless || !ifeVerbatimEligible(src, j.codec, j.factor, j.targetMag, j.rect != nil) {
+			return 0, false, errKeepNeedsCopy(src.Format(), "ife")
+		}
+		k, err := source.KeepLevels(src, j.keep)
+		if err != nil {
+			return 0, false, withCode(codeUsage, "", fmt.Errorf("--keep-levels: %w", err))
+		}
+		src = k
+	}
 	srcL0 := src.Levels()[0]
 
 	// Verbatim fast path: a 256px-tiled JPEG/AVIF source with no transform copies

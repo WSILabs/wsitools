@@ -157,6 +157,9 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	if err := checkAllZ(cmd); err != nil {
 		return err
 	}
+	if err := checkKeepLevels(cmd); err != nil {
+		return err
+	}
 
 	codecSet := cmd.Flags().Changed("codec")
 	if cvLossless && !isDeepZoom(cvTo) {
