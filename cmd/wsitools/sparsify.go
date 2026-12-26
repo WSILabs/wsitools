@@ -383,15 +383,21 @@ func readSparsifyMask(r *sparsifyRun, o sparsifyArgs) (*maskfile.Mask, error) {
 // checkSparsifyCopy refuses a plane whose tiles target can't hold as
 // stored: sparsify never re-encodes tissue.
 func checkSparsifyCopy(format, target string, p *wsireader.Plane) error {
+	return checkTileCopyable("sparsify", "sparsify never re-encodes tissue", format, target, p.Levels)
+}
+
+// checkTileCopyable refuses levels (level 0 first) whose tiles target can't
+// hold as stored, for command cmd, which says why in never.
+func checkTileCopyable(cmd, never, format, target string, levels []wsireader.Level) error {
 	refuse := func(why string) error {
-		return unsupportedOp(fmt.Errorf("sparsify: %s's %s; sparsify never re-encodes tissue", format, why))
+		return unsupportedOp(fmt.Errorf("%s: %s's %s; %s", cmd, format, why, never))
 	}
 	if !nativelyTiled(format) {
 		return refuse(fmt.Sprintf("tiles can't be copied into %s as stored", target))
 	}
-	l0 := source.CompressionOf(p.Levels[0].Compression)
-	for i := range p.Levels {
-		l := &p.Levels[i]
+	l0 := source.CompressionOf(levels[0].Compression)
+	for i := range levels {
+		l := &levels[i]
 		comp := source.CompressionOf(l.Compression)
 		switch target {
 		case "dicom":

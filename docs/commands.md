@@ -510,6 +510,43 @@ wsitools sparsify --rect 20000,10000,8000,6000 -o tumor.svs slide.svs
 wsitools sparsify --mask annotations.geojson --mask-class Tissue -o sparse.svs slide.svs
 ```
 
+### `depyramidize`
+Keep a slide's full-resolution level and its label, macro and thumbnail, and
+drop the reduced levels: an archival step (wsitools#176). Level 0's tiles are
+copied as stored, in the input's format (SVS, generic TIFF, OME-TIFF,
+COG-WSI, DICOM or IFE); a sparsified slide's shared and missing tiles stay
+so. It is `convert --to <the input's format> --keep-levels 0`, with a report.
+
+The output is readable by wsireader, OpenSlide and tifffile, but it isn't a
+conforming pyramid: viewers decode level 0 for every zoomed-out view, so they
+are slow there, and a one-level SVS may not suit SVS readers that expect the
+reduced levels. The report notes both. The reduced levels can be rebuilt
+later, though not identically.
+
+The output records the dropped levels' sizes, tile sizes, codec and quality,
+as one line such as
+`wsitools/0.47.0 depyramidize kept=0 dropped=1:11500x8228/256/jpeg/q59,2:2875x2057/256/jpeg/q79`
+(`info` shows it as `Depyramidized`). It is in the SVS ImageDescription
+(`WSITools Depyramidize`), a CommentAnnotation in the OME-XML, the TIFF and
+COG-WSI provenance string, the DICOM Derivation Description, or the IFE
+attribute `wsitools-depyramidize`.
+
+`--dry-run` reports each level's stored bytes, what would be dropped and the
+output's estimated size, and writes nothing; `--json` prints the report as
+JSON for a dry run or a real one (see
+[machine-interface.md](machine-interface.md#depyramidize-dry-run)). A slide
+with level 0 only is copied, and the report says there was nothing to drop.
+`--no-associated` leaves out the label, macro, thumbnail and overview.
+
+Refused: BIF (a BIF with fewer levels is untested with real readers), DZI,
+SZI, MRXS and NDPI inputs; slides of several scanned regions, focal planes
+or channels.
+
+```sh
+wsitools depyramidize --dry-run -o archive.svs slide.svs
+wsitools depyramidize -o archive.svs slide.svs
+```
+
 ---
 
 ## DICOM output

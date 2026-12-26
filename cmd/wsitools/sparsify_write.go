@@ -234,34 +234,60 @@ const ifeSparsifyAttribute = "wsitools-sparsify"
 // "": in a DICOM series' Derivation Description, an IFE attribute, or the
 // TIFF family's level-0 description.
 func sparsifiedOf(src source.Source, path string) string {
-	switch wsireader.Format(src.Format()) {
-	case wsireader.FormatDICOM:
-		return sparsifiedBy(dicomedit.DerivationDescription(path))
-	case wsireader.FormatIFE:
-		return sparsifiedBy(src.Metadata().Properties["iris."+ifeSparsifyAttribute])
-	}
-	return sparsifiedBy(src.SourceImageDescription())
+	return provenanceOf(src, path, "sparsify")
 }
 
-// sparsifiedRE finds sparsifyProvenance's string in a description.
-var sparsifiedRE = regexp.MustCompile(`wsitools/[^\s<>"]+ sparsify [^|<\r\n]*`)
+// provenanceOf is the provenance the wsitools command cmd (sparsify,
+// depyramidize) recorded in src, opened from path, or "": in a DICOM
+// series' Derivation Description, the IFE attribute "wsitools-<cmd>", or the
+// TIFF family's level-0 description.
+func provenanceOf(src source.Source, path, cmd string) string {
+	var desc string
+	switch wsireader.Format(src.Format()) {
+	case wsireader.FormatDICOM:
+		desc = dicomedit.DerivationDescription(path)
+	case wsireader.FormatIFE:
+		desc = src.Metadata().Properties["iris.wsitools-"+cmd]
+	default:
+		desc = src.SourceImageDescription()
+	}
+	return provenanceIn(desc, cmd)
+}
+
+// provenanceIn is the provenance of cmd in a description, or "" if it has
+// none.
+func provenanceIn(desc, cmd string) string {
+	re := regexp.MustCompile(`wsitools/[^\s<>"]+ ` + regexp.QuoteMeta(cmd) + ` [^|<\r\n]*`)
+	return strings.TrimSpace(re.FindString(desc))
+}
 
 // sparsifiedBy is the sparsify provenance recorded in a level-0 description,
 // or "" if it has none.
-func sparsifiedBy(desc string) string {
-	return strings.TrimSpace(sparsifiedRE.FindString(desc))
+func sparsifiedBy(desc string) string { return provenanceIn(desc, "sparsify") }
+
+// provenanceCommand is the wsitools command a provenance string names
+// ("wsitools/<version> <command> ..."): sparsify or depyramidize.
+func provenanceCommand(prov string) string {
+	if f := strings.Fields(prov); len(f) > 1 {
+		return f[1]
+	}
+	return "sparsify"
 }
 
 // withAperioProvenance adds the provenance to an Aperio ImageDescription as
-// the property "WSITools Sparsify".
+// the property "WSITools Sparsify" or "WSITools Depyramidize", for the
+// command it names.
 func withAperioProvenance(desc, prov string) string {
-	return desc + "|WSITools Sparsify = " + prov
+	cmd := provenanceCommand(prov)
+	return desc + "|WSITools " + strings.ToUpper(cmd[:1]) + cmd[1:] + " = " + prov
 }
 
 // withOMEProvenance adds the provenance to an OME-XML document as a
-// CommentAnnotation in its StructuredAnnotations.
+// CommentAnnotation in its StructuredAnnotations, with the ID
+// "Annotation:wsitools-<command>" for the command it names.
 func withOMEProvenance(xml, prov string) string {
-	ann := `<CommentAnnotation ID="Annotation:wsitools-sparsify" Namespace="wsitools/sparsify"><Value>` + xmlEscape(prov) + `</Value></CommentAnnotation>`
+	cmd := provenanceCommand(prov)
+	ann := `<CommentAnnotation ID="Annotation:wsitools-` + cmd + `" Namespace="wsitools/` + cmd + `"><Value>` + xmlEscape(prov) + `</Value></CommentAnnotation>`
 	if i := strings.LastIndex(xml, "</StructuredAnnotations>"); i >= 0 {
 		return xml[:i] + ann + xml[i:]
 	}
@@ -333,35 +359,64 @@ func writeSparsified(ctx context.Context, r *sparsifyRun) error {
 	if err != nil {
 		return err
 	}
-	prov := sparsifyProvenance(r.plan)
-	switch r.target {
+	return writeTileCopy(src, r.slide, tileCopyJob{
+		input: r.args.Input, output: r.args.Output, target: r.target, force: r.args.Force,
+		noAssociated: r.args.NoAssociated, rawJP2K: rawJP2K, drops: drops,
+		provenance: sparsifyProvenance(r.plan), ifeAttribute: ifeSparsifyAttribute,
+	})
+}
+
+// tileCopyJob is a tile copy that sparsify or depyramidize writes.
+type tileCopyJob struct {
+	input, output, target string
+	force, noAssociated   bool
+	rawJP2K               uint16
+	// drops, when set, are the tiles to store as blank or leave out.
+	drops *tileDrops
+	// provenance is what the output records about how it was made, and
+	// ifeAttribute the IFE attribute that holds it.
+	provenance, ifeAttribute string
+}
+
+// writeTileCopy writes j's output from src (slide, open on j.input): a tile
+// copy with j.drops' tiles stored as each level's shared blank tile (the
+// TIFF family) or left out (COG-WSI, DICOM, IFE), and j.provenance in the
+// output's native place.
+func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) error {
+	prov, drops := j.provenance, j.drops
+	// The DICOM and IFE writers leave out a tile that reads as empty.
+	var dropped source.Source = src
+	if drops != nil {
+		dropped = droppedSource{src, drops}
+	}
+	switch j.target {
 	case "dicom":
 		md := src.Metadata()
-		return emitDICOM(droppedSource{src, drops}, dicomwriter.Options{
-			Associated:            !r.args.NoAssociated,
+		return emitDICOM(dropped, dicomwriter.Options{
+			Associated:            !j.noAssociated,
 			L0ImageType:           []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
-			Identity:              dicomIdentity(md, r.args.Input),
+			Identity:              dicomIdentity(md, j.input),
 			EmptyTiles:            true,
 			DerivationDescription: prov,
-		}, r.args.Output, r.args.Force)
+		}, j.output, j.force)
 	case "ife":
-		md := r.slide.Metadata()
-		_, err := copyIFE(droppedSource{src, drops}, r.args.Output, ifeCopyOpts{
+		md := slide.Metadata()
+		_, err := copyIFE(dropped, j.output, ifeCopyOpts{
 			order: tileorder.RowMajor, mpp: md.MPP.X, mag: md.Magnification,
-			emptyTiles: true, noAssociated: r.args.NoAssociated,
-			attrs: map[string]string{ifeSparsifyAttribute: prov},
+			emptyTiles: true, noAssociated: j.noAssociated,
+			attrs: map[string]string{j.ifeAttribute: prov},
 		})
 		return err
 	}
-	if r.target != "cog-wsi" {
-		return tiffTileCopy(src, r.args.Input, tiffCopyParams{
-			Output: r.args.Output, Target: r.target, BigTIFF: "auto", TileOrder: "row-major",
-			NoAssociated: r.args.NoAssociated, Drops: drops, Provenance: prov,
+	if j.target != "cog-wsi" {
+		return tiffTileCopy(src, j.input, tiffCopyParams{
+			Output: j.output, Target: j.target, BigTIFF: "auto", TileOrder: "row-major",
+			NoAssociated: j.noAssociated, Drops: drops, Provenance: prov,
 		})
 	}
 
 	md := src.Metadata()
-	w, err := cogwsiwriter.Create(r.args.Output, cogwsiwriter.Options{
+	w, err := cogwsiwriter.Create(j.output, cogwsiwriter.Options{
 		BigTIFF:         cogwsiwriter.BigTIFFAuto,
 		ToolsVersion:    Version,
 		DefaultOrder:    tileorder.RowMajor,
@@ -377,7 +432,7 @@ func writeSparsified(ctx context.Context, r *sparsifyRun) error {
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
-	if err := writeCOGWSI(w, src, rawJP2K, assocEditPlan{dropAll: r.args.NoAssociated}, drops); err != nil {
+	if err := writeCOGWSI(w, src, j.rawJP2K, assocEditPlan{dropAll: j.noAssociated}, drops); err != nil {
 		w.Abort()
 		return err
 	}

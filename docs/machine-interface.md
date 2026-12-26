@@ -381,3 +381,66 @@ two documents for every container.
   `rect`'s origin for the source's), and `bytes` counts level 0 alone.
 
 Without `--json`, `--dry-run` prints the same as a summary.
+
+## Depyramidize dry run
+
+`wsitools depyramidize --dry-run --json -o OUT SLIDE` makes every check the
+real run makes, then prints on stdout what it would write. It writes nothing.
+A refusal is reported exactly as the real run reports it.
+
+The real run (`--json` without `--dry-run`) prints the same document, from the
+same code, with `"dry_run": false` and two more fields: `output_bytes`, the
+output's size, and `provenance`, what the output records (`info --json`
+reports it as `metadata.depyramidized`). Tests compare the two documents for
+every format.
+
+```json
+{
+  "schema": 1,
+  "dry_run": true,
+  "input": "CMU-1.svs",
+  "output": "archive.svs",
+  "target": "svs",
+  "would_overwrite": false,
+  "nothing_to_drop": false,
+  "levels": [
+    {"index": 0, "size": {"w": 46000, "h": 32914}, "tile_size": {"w": 256, "h": 256},
+     "codec": "jpeg", "quality": "q26", "kept": true,
+     "tiles": 23220, "stored_tiles": 23220, "stored_bytes": 157121023, "empty_tiles": 0},
+    {"index": 1, "size": {"w": 11500, "h": 8228}, "tile_size": {"w": 256, "h": 256},
+     "codec": "jpeg", "quality": "q59", "kept": false,
+     "tiles": 1485, "stored_tiles": 1485, "stored_bytes": 17819091, "empty_tiles": 0}
+  ],
+  "input_bytes": 177552579,
+  "kept_bytes": 157121023,
+  "dropped_bytes": 19480398,
+  "other_bytes": 951158,
+  "estimated_output_bytes": 158072181,
+  "warnings": ["the output has no reduced levels: ..."]
+}
+```
+
+The example is CMU-1.svs, with its level 2 left out of `levels`.
+
+- `target` is the output format, always the input's.
+- `levels` lists every source level, level 0 first, with `kept` true for
+  level 0 alone. `codec` is the codec name as `convert --codec` spells it,
+  and `quality` the estimate `info` shows (`q<estimate>`, or `lossless`),
+  absent when unknown. `tiles`, `stored_tiles`, `stored_bytes` and
+  `empty_tiles` are as in `info --json`: from where the source stores its
+  tiles, a tile several cells share counting once. `stored_tiles` and
+  `stored_bytes` are `null` when the reader can't say.
+- `input_bytes` is the input's size (a DICOM input's series files).
+  `kept_bytes` and `dropped_bytes` are the stored bytes of level 0 and of
+  the dropped levels, `other_bytes` the rest of the input (associated images,
+  metadata, file structure), and `estimated_output_bytes` is `input_bytes`
+  less `dropped_bytes`. All four are `null` when any level's stored bytes are
+  unknown; the estimate is also `null` with `--no-associated`.
+- `nothing_to_drop` is true when the input has level 0 only: the output is a
+  copy, and `warnings` is empty.
+- `warnings` are notes on the output: it has no reduced levels, so viewers
+  are slow zoomed out; and, for SVS, that a one-level SVS isn't a
+  conforming Aperio pyramid.
+- `would_overwrite` is true when the output exists and `--force` was given.
+
+Without `--json`, `--dry-run` prints the same as a summary.
