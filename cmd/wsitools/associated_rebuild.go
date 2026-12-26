@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -36,7 +37,8 @@ const cogwsiEmptyNoData = "255"
 // writer lifecycle. Pyramid tiles are copied, not re-encoded: JPEG tiles as
 // storedFraming stores them.
 // Tiles drops names (sparsify), and tiles the source doesn't store (a DICOM
-// TILED_SPARSE or IFE gap), are written empty: offset and byte count 0, which
+// TILED_SPARSE or IFE gap) or the reader fills in (a Philips TIFF's
+// background), are written empty: offset and byte count 0, which
 // wsireader reads as white and GDAL as Options.EmptyTileNoData. A tile the
 // source stores once for many slots (a sparsified slide's blank) is copied
 // into each: a COG stores a level's tiles at ascending offsets in
@@ -84,6 +86,9 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		if err != nil {
 			return fmt.Errorf("add level %d: %w", lvl.Index(), err)
 		}
+		// Tiles the reader fills in (Philips' left-out background) are
+		// stored empty, as missing ones are.
+		built := source.BuiltTiles(context.Background(), lvl)
 		buf := make([]byte, lvl.TileMaxSize())
 		grid := lvl.Grid()
 		// Read in the file's tile order, so the finalize reads the spool back
@@ -94,11 +99,12 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
 			tx, ty := int(x), int(y)
 			n, err := 0, error(nil)
-			if !drops.dropped(lvl.Index(), tx, ty) {
+			empty := drops.dropped(lvl.Index(), tx, ty) || built[image.Pt(tx, ty)]
+			if !empty {
 				n, err = lvl.TileInto(tx, ty, buf)
 			}
 			switch {
-			case drops.dropped(lvl.Index(), tx, ty), errors.Is(err, wsireader.ErrSparseTile):
+			case empty, errors.Is(err, wsireader.ErrSparseTile):
 				err = h.WriteEmptyTile(x, y)
 			case err != nil:
 				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)

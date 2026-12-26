@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -310,6 +311,11 @@ func dicomTileOrder(name string) tileorder.OrderStrategy {
 // pyramid. Shared by writeDICOMPyramid (convert --to dicom) and the
 // downsample/crop DICOM emitters.
 func emitDICOM(src source.Source, opts dicomwriter.Options, outDir string, force bool) error {
+	if opts.EmptyTiles {
+		// Tiles the reader fills in (a Philips TIFF's left-out
+		// background) are left out, as missing ones are.
+		src = source.BuiltAsMissing(context.Background(), src)
+	}
 	bar := newTileProgress("writing", dicomwriter.FrameCount(src, 0, len(src.Levels())-1, len(opts.FocalPlanes)))
 	defer bar.Wait()
 	opts.OnFrame = bar.Tick

@@ -51,6 +51,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   tiles stay abbreviated. A YCbCr source into SVS still stores standalone
   tiles, since SVS readers decode tiles that use the JPEGTables as RGB.
   Sparsify's blank tile is framed like the tiles beside it.
+- A copy of a Philips TIFF stores the background tiles the file leaves out
+  once per level, instead of one white tile per left-out slot: as one
+  shared tile in SVS, TIFF and OME-TIFF, empty in COG-WSI, and left out of
+  DICOM (`TILED_SPARSE`). A plain `convert` of Philips-4 (291.0 MB) was
+  369.1 MB into TIFF and is now 290.8 MB; into SVS, 299.3 MB.
 
 ## [0.46.0] - 2026-12-25
 

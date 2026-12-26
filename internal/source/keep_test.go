@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"image"
 	"testing"
 
@@ -93,5 +94,54 @@ func TestWithTileReader(t *testing.T) {
 	}
 	if _, ok := StoredJPEGOf(w); ok {
 		t.Error("a fake level reports a stored JPEG")
+	}
+}
+
+// holeLevel stores every tile but (1, 0), which its reader builds.
+type holeLevel struct{ fakeLevel }
+
+func (l holeLevel) Grid() image.Point { return image.Pt(3, 2) }
+
+func (l holeLevel) TileInto(x, y int, dst []byte) (int, error) { return copy(dst, "tile"), nil }
+
+func (l holeLevel) tileLocation(x, y int) (wsireader.TileLocation, error) {
+	if x == 1 && y == 0 {
+		return wsireader.TileLocation{}, &wsireader.TileError{Err: wsireader.ErrTileNotStored}
+	}
+	return wsireader.TileLocation{Offset: int64(10 * (y*3 + x)), Length: 10}, nil
+}
+
+// builtLevel's reader builds every tile, as NDPI's does.
+type builtLevel struct{ fakeLevel }
+
+func (l builtLevel) tileLocation(x, y int) (wsireader.TileLocation, error) {
+	return wsireader.TileLocation{}, wsireader.ErrTileNotStored
+}
+
+func TestBuiltTiles(t *testing.T) {
+	ctx := context.Background()
+	h := holeLevel{fakeLevel{0, image.Pt(768, 512)}}
+	b := BuiltTiles(ctx, h)
+	if len(b) != 1 || !b[image.Pt(1, 0)] {
+		t.Errorf("built %v, want only (1,0)", b)
+	}
+	if BuiltTiles(ctx, builtLevel{fakeLevel{0, image.Pt(256, 256)}}) != nil {
+		t.Error("a level whose reader builds every tile reports built tiles")
+	}
+	if BuiltTiles(ctx, fakeLevel{0, image.Pt(256, 256)}) != nil {
+		t.Error("a level without locations reports built tiles")
+	}
+
+	src := BuiltAsMissing(ctx, fakeSource{levels: []Level{h}})
+	l := src.Levels()[0]
+	buf := make([]byte, 8)
+	if _, err := l.TileInto(1, 0, buf); !errors.Is(err, wsireader.ErrSparseTile) {
+		t.Errorf("built tile reads %v, want ErrSparseTile", err)
+	}
+	if n, err := l.TileInto(0, 0, buf); err != nil || string(buf[:n]) != "tile" {
+		t.Errorf("stored tile reads %q %v", buf[:n], err)
+	}
+	if _, ok := TileLocationOf(l, 0, 0); !ok {
+		t.Error("tile locations lost")
 	}
 }
