@@ -46,6 +46,9 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
+	if src, err = keepConvertLevels(src); err != nil {
+		return err
+	}
 
 	// Re-encode routing. Three triggers force a re-tile/re-encode through the engine
 	// (which owns the jpeg2000/htj2k DICOM frame encoders and can change tile size):

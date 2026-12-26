@@ -11,6 +11,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `stored_bytes` and `empty_tiles` per level. A tile several cells share
   counts once. First step of `depyramidize` (wsitools#176): it shows what
   the reduced levels cost, for example about 12% of CMU-1.svs's level 0.
+- `convert --keep-levels 0,2` copies only the named pyramid levels (the
+  indices `info` prints), tiles as stored, shared and missing tiles too,
+  renumbered from 0 (wsitools#176). For svs, tiff, ome-tiff, cog-wsi,
+  dicom, and ife with level 0 only. A tile copy only: it can't be combined
+  with `--codec`, `--factor`, `--rect`, `--tile-size` or `--lossless`.
 
 ### Changed
 

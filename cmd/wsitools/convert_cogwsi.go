@@ -49,6 +49,9 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 	if len(src.Levels()) == 0 {
 		return fmt.Errorf("source has no pyramid levels")
 	}
+	if src, err = keepConvertLevels(src); err != nil {
+		return err
+	}
 	l0 := src.Levels()[0]
 	srcCodec := l0.Compression()
 	overlapping := sourceIsOverlapping(src)
