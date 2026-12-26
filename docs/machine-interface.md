@@ -135,12 +135,14 @@ refuses something the document says otherwise.
         "nonconformant": ["htj2k", "avif", "webp", "jpegxl", "none", "deflate"]
       },
       "tile_orders": ["row-major"],
-      "lossless_crop": {"source_codecs": ["jpeg", "jpeg2000", "lzw"]}
+      "lossless_crop": {"source_codecs": ["jpeg", "jpeg2000", "lzw"]},
+      "drop_associated": ["label", "overview", "macro", "map", "probability"]
     },
     "ife": {
       "codecs": {"conformant": ["jpeg", "avif"], "nonconformant": []},
       "tile_orders": ["column-major", "hilbert", "morton", "row-major"],
-      "lossless_crop": {"source_codecs": ["jpeg", "avif"], "tile_size": 256}
+      "lossless_crop": {"source_codecs": ["jpeg", "avif"], "tile_size": 256},
+      "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"]
     }
   }
 }
@@ -169,6 +171,10 @@ refuses something the document says otherwise.
     copy: `source_codecs` lists the level-0 codecs of sources it accepts
     (empty: a lossless crop isn't possible); `tile_size`, when present,
     is the source tile size it requires.
+  - `drop_associated`: the associated image kinds `--drop-associated` can
+    leave out of the target, named as `info` names them. An SVS keeps its
+    thumbnail unless every associated image is left out
+    (`--no-associated`). A slide's own kinds are in `info --json`.
 
 Every target accepts `--factor`/`--target-mag` and `--rect`. When `--codec`
 is absent, `convert` copies the source's tiles if their codec is conformant
@@ -435,7 +441,8 @@ The example is CMU-1.svs, with its level 2 left out of `levels`.
   the dropped levels, `other_bytes` the rest of the input (associated images,
   metadata, file structure), and `estimated_output_bytes` is `input_bytes`
   less `dropped_bytes`. All four are `null` when any level's stored bytes are
-  unknown; the estimate is also `null` with `--no-associated`.
+  unknown; the estimate is also `null` with `--no-associated` or
+  `--drop-associated`.
 - `nothing_to_drop` is true when the input has level 0 only: the output is a
   copy, and `warnings` is empty.
 - `warnings` are notes on the output: it has no reduced levels, so viewers

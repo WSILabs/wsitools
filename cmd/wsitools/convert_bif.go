@@ -53,7 +53,7 @@ func runConvertBIF(cmd *cobra.Command, input string, start time.Time) error {
 			qFromKnobs(knobs), workers, cvTileOrder, cvForce, cvNoAssociated, cvQuality)
 	} else {
 		nLevels, err = writeBIF(bifJob{input: input, output: cvOutput, force: cvForce,
-			reencode: cvCodec == "jpeg", quality: cvQuality, workers: cvWorkers})
+			reencode: cvCodec == "jpeg", quality: cvQuality, workers: cvWorkers, noAssociated: cvNoAssociated})
 	}
 	if err != nil {
 		return err
@@ -74,7 +74,16 @@ type bifJob struct {
 	quality       string // --quality knobs for the re-encode
 	workers       int
 	assocInput    string // source of the overview/label/tissue map; "" = input
+	// noAssociated (--no-associated) builds the overview from the pyramid,
+	// with a white label band, instead of from the source's overview and label.
+	noAssociated bool
 }
+
+// withoutAssociated is a source with no associated images (a BIF written
+// with --no-associated).
+type withoutAssociated struct{ source.Source }
+
+func (withoutAssociated) Associated() []source.AssociatedImage { return nil }
 
 // writeBIF writes j.input's full pyramid as a BIF at j.output and returns the
 // number of pyramid levels written.
@@ -159,6 +168,9 @@ func writeBIF(j bifJob) (int, error) {
 		}
 		defer a.Close()
 		assocSrc = a
+	}
+	if j.noAssociated {
+		assocSrc = withoutAssociated{assocSrc}
 	}
 	ov, err := buildBIFOverview(assocSrc)
 	if err != nil {

@@ -55,7 +55,7 @@ func cropSource(ctx context.Context, src source.Source, slide *wsireader.Slide, 
 			hasThumb = true
 		}
 	}
-	if hasThumb || svs {
+	if hasThumb || (svs && !source.AssociatedDropped("thumbnail")) {
 		thumb, tw, th, err := streamCropThumbnail(slide, r, s0.W, s0.H, synthThumbnailQuality)
 		if err != nil {
 			return nil, fmt.Errorf("crop thumbnail: %w", err)

@@ -50,6 +50,7 @@ const (
 
 var (
 	dsOutput    string
+	dsDropAssoc []string
 	dsFactor    int
 	dsPyramid   int
 	dsZ         int
@@ -97,6 +98,7 @@ func init() {
 	addPlaneFlags(downsampleCmd, &dsPyramid, &dsZ)
 	downsampleCmd.Flags().IntVar(&dsWorkers, "workers", runtime.NumCPU(), "worker goroutines")
 	downsampleCmd.Flags().BoolVarP(&dsForce, "force", "f", false, "overwrite output if it exists")
+	addDropAssociatedFlag(downsampleCmd.Flags(), &dsDropAssoc)
 	downsampleCmd.Flags().StringVar(&dsTileOrder, "tile-order", "row-major",
 		"Tile emission order within each level (row-major|column-major|hilbert|morton). "+
 			"COG-WSI / TIFF / OME-TIFF / IFE / DICOM accept all of them (DICOM writes "+
@@ -118,6 +120,11 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer source.SelectPlane(source.DefaultSelection)
+	resetDrop, err := applyDropAssociated(dsDropAssoc, false)
+	if err != nil {
+		return err
+	}
+	defer resetDrop()
 
 	slog.Info("starting downsample",
 		"input", input,
@@ -156,6 +163,9 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		)
 	}
 	if err := checkTileOrderForTarget(target, dsTileOrder); err != nil {
+		return err
+	}
+	if err := checkDropForTarget(target); err != nil {
 		return err
 	}
 

@@ -24,6 +24,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   stored bytes, what is dropped and the output's estimated size; on
   CMU-1.svs, 18.6 MB of 169.3 MB. The report notes that viewers are slow
   zoomed out on a one-level slide.
+- `--drop-associated label` (or `label,overview`, or repeated) leaves out
+  the named associated images and keeps the rest, in `convert`, `crop`,
+  `downsample`, `sparsify` and `depyramidize` (wsitools#132). For example,
+  drop the label, which may carry patient identifiers, but keep the
+  overview and thumbnail. Kinds are named as `info` lists them; one the
+  slide lacks is noted, not refused. Into SVS, the thumbnail can't be
+  dropped alone (SVS readers take the image after level 0 as the
+  thumbnail): use `--no-associated`. `capabilities --json` lists each
+  target's `drop_associated` kinds.
 
 ### Changed
 
@@ -61,6 +70,9 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   shared tile in SVS, TIFF and OME-TIFF, empty in COG-WSI, and left out of
   DICOM (`TILED_SPARSE`). A plain `convert` of Philips-4 (291.0 MB) was
   369.1 MB into TIFF and is now 290.8 MB; into SVS, 299.3 MB.
+- `convert --to bif --no-associated` (and a crop or reduce into BIF) put
+  the source's overview and label into the BIF's overview anyway. The
+  overview is now built from the pyramid, with a blank label band.
 
 ## [0.46.0] - 2026-12-25
 

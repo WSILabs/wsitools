@@ -20,6 +20,7 @@ var (
 	cvForce        bool
 	cvBigTIFFFlag  string
 	cvNoAssociated bool
+	cvDropAssoc    []string
 	cvTileOrder    string
 	cvCodec        string
 	cvQuality      string
@@ -91,6 +92,7 @@ func init() {
 	convertCmd.Flags().BoolVarP(&cvForce, "force", "f", false, "overwrite output if it exists")
 	convertCmd.Flags().StringVar(&cvBigTIFFFlag, "bigtiff", "auto", "auto|on|off")
 	convertCmd.Flags().BoolVar(&cvNoAssociated, "no-associated", false, "skip label/macro/thumbnail/overview")
+	addDropAssociatedFlag(convertCmd.Flags(), &cvDropAssoc)
 	convertCmd.Flags().StringVar(&cvTileOrder, "tile-order", "row-major",
 		"Tile emission order within each level (row-major|column-major|hilbert|morton). "+
 			"COG-WSI / TIFF / OME-TIFF / IFE / DICOM accept all of them (DICOM writes "+
@@ -125,6 +127,11 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer source.SelectPlane(source.DefaultSelection)
+	resetDrop, err := applyDropAssociated(cvDropAssoc, cvNoAssociated)
+	if err != nil {
+		return err
+	}
+	defer resetDrop()
 
 	if cvFactor != 1 || cvTargetMag != 0 {
 		if cvFactor != 1 && !isValidFactor(cvFactor) {
@@ -152,6 +159,9 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	}
 
 	if err := checkTileOrderForTarget(cvTo, cvTileOrder); err != nil {
+		return err
+	}
+	if err := checkDropForTarget(cvTo); err != nil {
 		return err
 	}
 	if err := checkAllZ(cmd); err != nil {

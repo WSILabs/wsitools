@@ -191,7 +191,7 @@ func cropToTIFF(p cropEmitParams) error {
 	} else {
 		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
 		var postL0Hook func() error
-		if !p.noAssociated {
+		if !p.noAssociated && !source.AssociatedDropped("thumbnail") {
 			postL0Hook = func() error {
 				jpegBytes, tw, th, terr := streamCropThumbnail(p.src, rect, p.l0W, p.l0H, p.quality)
 				if terr != nil {
@@ -205,7 +205,7 @@ func cropToTIFF(p cropEmitParams) error {
 		}
 	}
 	if !p.noAssociated {
-		for _, a := range p.src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
 			if a.Type() == wsireader.AssociatedThumbnail {
 				// Lossy already emitted the thumbnail via the post-L0 hook; only
 				// the lossless (raster) path regenerates it here.
@@ -297,7 +297,7 @@ func cropToSVS(p cropEmitParams) error {
 	// be written after the pyramid (Aperio positional convention).
 	var label, macro wsireader.AssociatedImage
 	if !p.noAssociated {
-		for _, a := range p.src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
 			switch a.Type() {
 			case "label":
 				label = a
@@ -313,7 +313,7 @@ func cropToSVS(p cropEmitParams) error {
 			return fmt.Errorf("write lossless L0: %w", err)
 		}
 		// Thumbnail between L0 and L1 (SVS positional interleave).
-		if !p.noAssociated {
+		if !p.noAssociated && !source.AssociatedDropped("thumbnail") {
 			if err := regenCropThumbnail(wtr, p.l0, p.l0W, p.l0H, p.quality); err != nil {
 				return fmt.Errorf("regenerate thumbnail: %w", err)
 			}
@@ -331,7 +331,7 @@ func cropToSVS(p cropEmitParams) error {
 	} else {
 		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
 		var postL0Hook func() error
-		if !p.noAssociated {
+		if !p.noAssociated && !source.AssociatedDropped("thumbnail") {
 			postL0Hook = func() error {
 				jpegBytes, tw, th, terr := streamCropThumbnail(p.src, rect, p.l0W, p.l0H, p.quality)
 				if terr != nil {
@@ -372,7 +372,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 	ttw, tth := thumbDims(p.l0W, p.l0H, thumbLongSide)
 	var omeAssocs []OMEAssoc
 	if !p.noAssociated {
-		for _, a := range p.src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
 			name := omeAssocName(string(a.Type()))
 			if name == "" {
 				continue
@@ -432,7 +432,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 	} else {
 		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
 		var postL0Hook func() error
-		if !p.noAssociated {
+		if !p.noAssociated && !source.AssociatedDropped("thumbnail") {
 			postL0Hook = func() error {
 				jpegBytes, tw, th, terr := streamCropThumbnail(p.src, rect, p.l0W, p.l0H, p.quality)
 				if terr != nil {
@@ -446,7 +446,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 		}
 	}
 	if !p.noAssociated {
-		for _, a := range p.src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
 			if omeAssocName(string(a.Type())) == "" {
 				continue
 			}
@@ -536,7 +536,7 @@ func cropToCOGWSI(p cropEmitParams) error {
 		}
 	}
 	if !p.noAssociated {
-		for _, a := range p.src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
 			if a.Type() == wsireader.AssociatedThumbnail {
 				if p.lossless {
 					// Lossless holds the decoded crop raster; downscale it.
@@ -611,7 +611,7 @@ func cropToDICOM(p cropEmitParams) error {
 		// (the snapped region) so the emitted thumbnail reflects the crop, not the
 		// full slide. label/macro/overview pass through (they describe the whole
 		// physical slide). The lossless path holds the cropped raster (p.l0).
-		if !p.noAssociated {
+		if !p.noAssociated && !source.AssociatedDropped("thumbnail") {
 			var rerr error
 			assoc, rerr = regenCropThumbnailAssoc(assoc, p.l0, p.l0W, p.l0H, p.quality)
 			if rerr != nil {
@@ -655,7 +655,7 @@ func cropToDICOM(p cropEmitParams) error {
 		lossyMD.MPP = md.MPP * float64(p.factor)
 	}
 	// Regenerate the crop thumbnail from a small streaming read (no p.l0 raster).
-	if !p.noAssociated {
+	if !p.noAssociated && !source.AssociatedDropped("thumbnail") {
 		jpegBytes, tw, th, terr := streamCropThumbnail(p.src, rect, p.l0W, p.l0H, p.quality)
 		if terr != nil {
 			return fmt.Errorf("regenerate crop thumbnail: %w", terr)

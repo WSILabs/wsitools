@@ -165,7 +165,7 @@ func reportOMEZ(output string, planes int, start time.Time) {
 // (label, macro, thumbnail), in the order omeAssocs lists them; thumbnail,
 // when set, writes the thumbnail instead (a crop's, regenerated).
 func writeOMEAssociated(w *streamwriter.Writer, slide *wsireader.Slide, thumbnail func(w *streamwriter.Writer) error) error {
-	for _, a := range slide.AssociatedImages() {
+	for _, a := range source.KeptAssociated(slide.AssociatedImages()) {
 		if omeAssocName(string(a.Type())) == "" {
 			continue
 		}

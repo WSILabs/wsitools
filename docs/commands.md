@@ -355,8 +355,10 @@ wsitools convert --to cog-wsi --no-associated -o slide.cog.tiff slide.svs
 
 Common flags: `--codec`, `--quality k=v`, `--tile-size`, `--bigtiff
 {auto,on,off}` (auto promotes when the predicted output exceeds ~2 GiB),
-`--no-associated`, `--factor N` / `--target-mag M` (downsample during
-conversion), `--rect X,Y,W,H` (crop during conversion), `--workers`.
+`--no-associated` or `--drop-associated KINDS` (see
+[Choosing associated images](#choosing-associated-images)), `--factor N` /
+`--target-mag M` (downsample during conversion), `--rect X,Y,W,H` (crop
+during conversion), `--workers`.
 
 **Targets:**
 
@@ -536,7 +538,10 @@ output's estimated size, and writes nothing; `--json` prints the report as
 JSON for a dry run or a real one (see
 [machine-interface.md](machine-interface.md#depyramidize-dry-run)). A slide
 with level 0 only is copied, and the report says there was nothing to drop.
-`--no-associated` leaves out the label, macro, thumbnail and overview.
+`--no-associated` leaves out the label, macro, thumbnail and overview;
+`--drop-associated` leaves out the ones it names (see
+[Choosing associated images](#choosing-associated-images)), and then the
+estimate is `null`.
 
 Refused: BIF (a BIF with fewer levels is untested with real readers), DZI,
 SZI, MRXS and NDPI inputs; slides of several scanned regions, focal planes
@@ -546,6 +551,34 @@ or channels.
 wsitools depyramidize --dry-run -o archive.svs slide.svs
 wsitools depyramidize -o archive.svs slide.svs
 ```
+
+### Choosing associated images
+
+`convert`, `crop`, `downsample`, `sparsify` and `depyramidize` copy a
+slide's associated images. `--no-associated` leaves them all out.
+`--drop-associated` leaves out only the kinds it names, comma-separated or
+repeated, using the names `info` lists: `label`, `overview`, `macro`,
+`thumbnail`, `map`, `probability`. An Aperio macro is listed as `overview`.
+A common use is to drop the label, which may carry patient identifiers,
+while keeping the overview and thumbnail:
+
+```sh
+wsitools convert --to svs --drop-associated label -o deid.svs slide.svs
+wsitools crop --rect 0,0,8192,8192 --drop-associated label,overview -o roi.tiff slide.tiff
+```
+
+- The overview usually shows the slide's label too. Drop both to leave the
+  label out entirely.
+- A kind the slide doesn't have is noted in the log, not refused.
+- An SVS can't leave out its thumbnail and keep its other associated
+  images: SVS readers take the image after level 0 as the thumbnail, so
+  `--drop-associated thumbnail` into SVS is refused. Use `--no-associated`.
+- A BIF always carries an overview, with the label in its top band. With
+  `--no-associated`, or with `label` and `overview` dropped, wsitools builds
+  it from the pyramid with a blank label band. With only `label` dropped,
+  the band shows the top of the source's overview.
+- `capabilities --json` lists the kinds each target takes as
+  `drop_associated`.
 
 ---
 
@@ -667,8 +700,9 @@ limit (see [memory.md](memory.md)).
 ### `capabilities`
 Report what this build can write: the commands, the codecs it can encode and
 decode, and for each `convert --to` target its conformant and
-non-conformant codecs, the tile orders it accepts, and which sources a
-`--rect --lossless` crop into it can copy. `--json` prints a versioned
+non-conformant codecs, the tile orders it accepts, which sources a
+`--rect --lossless` crop into it can copy, and which associated images
+`--drop-associated` can leave out. `--json` prints a versioned
 document for front ends and scripts (see
 [machine-interface.md](machine-interface.md#capabilities)).
 
