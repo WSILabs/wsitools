@@ -36,6 +36,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `sparsify --rect`'s level 1) already rounded, so the two now agree.
   Re-encoded levels' pixels change by at most 1 per halving; tile copies
   don't change.
+- wsireader v0.96.0. Its scaled-strip reader no longer panics or races when
+  a slide is closed (WSILabs/wsireader#157, WSILabs/wsireader#159), and
+  JPEG XL decoding stays within a memory budget (WSILabs/wsireader#158).
+  `info` and the other read commands now read DICOM in the JPEG XL transfer
+  syntaxes as JPEG XL (WSILabs/wsireader#155), where they used to fail.
 
 ### Fixed
 
