@@ -4,6 +4,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- `info` shows each level's stored bytes and tiles, read from the tile
+  table without decoding; `info --json` adds `tiles`, `stored_tiles`,
+  `stored_bytes` and `empty_tiles` per level. A tile several cells share
+  counts once. First step of `depyramidize` (wsitools#176): it shows what
+  the reduced levels cost, for example about 12% of CMU-1.svs's level 0.
+
 ### Changed
 
 - Pyramid levels built by the retile engine (re-encoding `convert`,

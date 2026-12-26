@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -65,6 +66,18 @@ type infoLevel struct {
 	// when no known order fits, or "" when the reader builds the tiles
 	// (NDPI, one-frame OME-TIFF) so there are no stored tiles to order.
 	TileOrder string `json:"tile_order,omitempty"`
+	// Tiles is the level's grid cell count. StoredTiles and StoredBytes are
+	// the distinct tiles the file stores for the level and their bytes (a
+	// tile several cells share counts once), EmptyTiles the cells the file
+	// stores no data for (left empty, or, as Philips does, left out for the
+	// reader to fill with background); all read from the tile table,
+	// without decoding. StoredTiles and StoredBytes are absent when the
+	// reader builds every tile (NDPI, one-frame OME-TIFF), so there are no
+	// stored tiles to count.
+	Tiles       int    `json:"tiles"`
+	StoredTiles *int   `json:"stored_tiles,omitempty"`
+	StoredBytes *int64 `json:"stored_bytes,omitempty"`
+	EmptyTiles  int    `json:"empty_tiles,omitempty"`
 }
 
 type infoAssoc struct {
@@ -164,8 +177,10 @@ func runInfo(cmd *cobra.Command, args []string) error {
 	slideLevels := slide.Default().Levels
 	for i, lvl := range src.Levels() {
 		order := ""
+		st := levelStorage{tiles: lvl.Grid().X * lvl.Grid().Y}
 		if i < len(slideLevels) {
 			order = measuredTileOrder(cmd.Context(), &slideLevels[i])
+			st = measureLevelStorage(cmd.Context(), &slideLevels[i])
 		}
 		result.Levels = append(result.Levels, infoLevel{
 			Index:       lvl.Index(),
@@ -176,6 +191,10 @@ func runInfo(cmd *cobra.Command, args []string) error {
 			Compression: lvl.Compression().String(),
 			Quality:     inspectLevel(lvl),
 			TileOrder:   order,
+			Tiles:       st.tiles,
+			StoredTiles: st.stored,
+			StoredBytes: st.bytes,
+			EmptyTiles:  st.empty,
 		})
 	}
 	result.Pyramids = infoPyramids(slide)
@@ -269,6 +288,19 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 			if lvl.TileOrder != "" {
 				fmt.Fprintf(w, "  order %s", lvl.TileOrder)
 			}
+			if lvl.StoredBytes != nil && lvl.StoredTiles != nil {
+				fmt.Fprintf(w, "  %s in %d tiles", formatBytes(*lvl.StoredBytes), *lvl.StoredTiles)
+				var notes []string
+				if lvl.EmptyTiles > 0 {
+					notes = append(notes, fmt.Sprintf("%d empty", lvl.EmptyTiles))
+				}
+				if extra := lvl.Tiles - lvl.EmptyTiles - *lvl.StoredTiles; extra > 0 {
+					notes = append(notes, fmt.Sprintf("%d cells reuse a stored tile", extra))
+				}
+				if len(notes) > 0 {
+					fmt.Fprintf(w, " (%s)", strings.Join(notes, ", "))
+				}
+			}
 			fmt.Fprintln(w)
 		}
 	}
@@ -285,6 +317,46 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 
 // measuredTileOrder names the order lvl's tile data is stored in (see
 // infoLevel.TileOrder). Errors yield "": info still reports the level.
+// levelStorage is what a level's tile table says it stores (infoLevel).
+type levelStorage struct {
+	tiles  int
+	stored *int
+	bytes  *int64
+	empty  int
+}
+
+// measureLevelStorage counts lvl's cells, its distinct stored tiles and
+// their bytes, and its empty cells, from wsireader's tile locations. A cell
+// wsireader reports as not stored counts as empty when the level stores
+// other tiles (Philips leaves background tiles out); stored and bytes are
+// nil when the level stores none (the reader builds every tile) or a tile
+// can't be located.
+func measureLevelStorage(ctx context.Context, lvl *wsireader.Level) levelStorage {
+	st := levelStorage{tiles: lvl.Grid.W * lvl.Grid.H}
+	seen := map[wsireader.TileLocation]struct{}{}
+	var bytes int64
+	empty := 0
+	for _, r := range lvl.TileLocations(ctx) {
+		switch {
+		case errors.Is(r.Err, wsireader.ErrSparseTile), errors.Is(r.Err, wsireader.ErrTileNotStored):
+			empty++
+		case r.Err != nil:
+			return st
+		default:
+			if _, ok := seen[r.Location]; !ok {
+				seen[r.Location] = struct{}{}
+				bytes += r.Location.Length
+			}
+		}
+	}
+	n := len(seen)
+	if n == 0 {
+		return st
+	}
+	st.stored, st.bytes, st.empty = &n, &bytes, empty
+	return st
+}
+
 func measuredTileOrder(ctx context.Context, lvl *wsireader.Level) string {
 	o, err := lvl.TileOrder(ctx)
 	switch {

@@ -33,6 +33,14 @@ subsampling, quality estimate), associated images, and scanner metadata
 (make/model/serial/software/MPP/magnification/ICC presence). Analog of
 `openslide-show-properties`.
 
+Each level also shows what the file stores for it, read from the tile table
+without decoding: its bytes and distinct tiles (a tile several cells share,
+as in a sparsified slide, counts once), and the cells with no stored data
+(empty, or left out for the reader to fill, as Philips does). In JSON:
+`tiles` (grid cells), `stored_tiles`, `stored_bytes` and `empty_tiles`.
+`stored_tiles` and `stored_bytes` are absent when the reader builds every
+tile (NDPI, one-frame OME-TIFF).
+
 For a slide with more than one pyramid, channel or focal plane (fluorescence
 from OME-TIFF, Leica SCN, QPTIFF or DICOM; OME-TIFF and DICOM Z-stacks; multi-image
 OME-TIFF),
