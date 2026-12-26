@@ -41,16 +41,37 @@ type keptSource struct {
 
 func (s *keptSource) Levels() []Level { return s.levels }
 
-// keptLevel is a source level under a new index. It forwards the optional
-// methods the copy paths look for on a file's level (tile locations, so
-// shared tiles stay shared; stored order; predictor; stitched grid), which
+// keptLevel is a source level under a new index (KeepLevels), or read
+// another way (WithTileReader). It forwards the optional methods the copy
+// paths look for on a file's level (tile locations, so shared tiles stay
+// shared; stored order; predictor; stitched grid; stored JPEG), which
 // embedding the Level interface alone would hide.
 type keptLevel struct {
 	Level
 	index int
+	// read and maxSize, when read is set, replace TileInto and TileMaxSize
+	// (WithTileReader).
+	read    func(x, y int, dst []byte) (int, error)
+	maxSize int
 }
 
 func (l keptLevel) Index() int { return l.index }
+
+func (l keptLevel) TileInto(x, y int, dst []byte) (int, error) {
+	if l.read != nil {
+		return l.read(x, y, dst)
+	}
+	return l.Level.TileInto(x, y, dst)
+}
+
+func (l keptLevel) TileMaxSize() int {
+	if l.read != nil {
+		return l.maxSize
+	}
+	return l.Level.TileMaxSize()
+}
+
+func (l keptLevel) storedJPEG() (StoredJPEG, bool) { return StoredJPEGOf(l.Level) }
 
 func (l keptLevel) tileLocation(x, y int) (wsireader.TileLocation, error) {
 	if in, ok := l.Level.(tileLocationLevel); ok {

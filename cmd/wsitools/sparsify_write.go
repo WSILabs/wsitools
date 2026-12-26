@@ -25,6 +25,7 @@ import (
 type tileDrops struct {
 	grids  []*sparsify.Grid // per level, level 0 first
 	blanks [][]byte         // per level; nil where the level drops nothing
+	bg     [3]uint8         // the blank tiles' color
 }
 
 // blankFor is level i's blank tile, or nil when it drops nothing.
@@ -96,7 +97,7 @@ func newTileDrops(src source.Source, plan *sparsify.Plan, srcRawJP2K uint16, bla
 	if len(levels) != len(plan.Levels) {
 		return nil, fmt.Errorf("sparsify: the plan has %d levels, the slide %d", len(plan.Levels), len(levels))
 	}
-	d := &tileDrops{blanks: make([][]byte, len(levels))}
+	d := &tileDrops{blanks: make([][]byte, len(levels)), bg: plan.Background}
 	for i, lvl := range levels {
 		g := plan.Levels[i].Dropped
 		if lvl.Grid().X != g.W || lvl.Grid().Y != g.H {

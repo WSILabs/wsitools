@@ -903,11 +903,14 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		}
 	}
 	// Tile-copy: emit levels in source order (L0 first).
-	for _, lvl := range levels {
+	for _, orig := range levels {
 		photometric := uint16(codec.PhotometricRGB)
-		if compressionTagFor(lvl.Compression()) == tiff.CompressionJPEG {
-			photometric = levelJPEGPhotometric(lvl, jpegPhoto)
+		if compressionTagFor(orig.Compression()) == tiff.CompressionJPEG {
+			photometric = levelJPEGPhotometric(orig, jpegPhoto)
 		}
+		// A JPEG level keeps its tiles abbreviated, as stored, with the
+		// source's JPEGTables, where the output's reader decodes them so.
+		lvl, tables := storedFraming(orig, container == "svs")
 		spec := streamwriter.LevelSpec{
 			ImageWidth:      uint32(lvl.Size().X),
 			ImageHeight:     uint32(lvl.Size().Y),
@@ -918,6 +921,7 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 			Photometric:     photometric,
 			SamplesPerPixel: 3,
 			BitsPerSample:   []uint16{8, 8, 8},
+			JPEGTables:      tables,
 			NewSubfileType:  newSubfileTypeForLevel(lvl.Index(), container),
 			WSIImageType:    tiff.WSIImageTypePyramid,
 			Series:          series,
@@ -941,6 +945,12 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		}
 		var blank *streamwriter.SharedTile
 		if b := drops.blankFor(lvl.Index()); b != nil {
+			if tables != nil {
+				// Framed like the stored tiles beside it.
+				if b, err = copyBlank(orig, lvl, tables, srcRawJP2K, drops.bg); err != nil {
+					return fmt.Errorf("level %d: %w", lvl.Index(), err)
+				}
+			}
 			if blank, err = lh.NewSharedTile(b); err != nil {
 				return fmt.Errorf("level %d: %w", lvl.Index(), err)
 			}
@@ -973,7 +983,9 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 
 		// The source's shared tiles stay shared, and its missing tiles become
 		// the level's white blank (tileSharing).
-		share := newTileSharing(context.Background(), lvl, srcRawJP2K, lh.NewSharedTile)
+		share := newTileSharing(context.Background(), lvl, func() ([]byte, error) {
+			return copyBlank(orig, lvl, tables, srcRawJP2K, [3]uint8{255, 255, 255})
+		}, lh.NewSharedTile)
 		// fail aborts the level and waits for its drain to stop.
 		fail := func(err error) error {
 			lh.Abort(err)

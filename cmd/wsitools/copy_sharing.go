@@ -23,7 +23,7 @@ import (
 // T is the writer's shared-tile handle; newShared registers bytes as one.
 type tileSharing[T any] struct {
 	lvl        source.Level
-	srcRawJP2K uint16
+	blankTile  func() ([]byte, error)
 	newShared  func([]byte) (T, error)
 	locs       map[wsireader.TileLocation]int
 	made       map[wsireader.TileLocation]T
@@ -31,9 +31,9 @@ type tileSharing[T any] struct {
 	haveBlank  bool
 }
 
-func newTileSharing[T any](ctx context.Context, lvl source.Level, srcRawJP2K uint16, newShared func([]byte) (T, error)) *tileSharing[T] {
+func newTileSharing[T any](ctx context.Context, lvl source.Level, blankTile func() ([]byte, error), newShared func([]byte) (T, error)) *tileSharing[T] {
 	return &tileSharing[T]{
-		lvl: lvl, srcRawJP2K: srcRawJP2K, newShared: newShared,
+		lvl: lvl, blankTile: blankTile, newShared: newShared,
 		locs: source.SharedLocations(ctx, lvl), made: map[wsireader.TileLocation]T{},
 	}
 }
@@ -64,12 +64,12 @@ func (s *tileSharing[T]) sharedAt(x, y int, buf []byte) (st T, ok bool, err erro
 }
 
 // missing is the level's white blank tile, for a tile the source doesn't
-// store, framed like the level's tiles (blankTileFor).
+// store, framed like the level's tiles as the copy stores them (blankTile).
 func (s *tileSharing[T]) missing() (T, error) {
 	if s.haveBlank {
 		return s.blank, nil
 	}
-	b, err := blankTileFor(s.lvl, s.srcRawJP2K, [3]uint8{255, 255, 255})
+	b, err := s.blankTile()
 	if err != nil {
 		var zero T
 		return zero, fmt.Errorf("level %d has tiles the source doesn't store, and %w", s.lvl.Index(), err)

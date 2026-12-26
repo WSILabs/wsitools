@@ -75,3 +75,23 @@ func TestKeepLevels(t *testing.T) {
 		}
 	}
 }
+
+func TestWithTileReader(t *testing.T) {
+	lvl := locLevel{fakeLevel{2, image.Pt(1000, 1000)}}
+	w := WithTileReader(lvl, func(x, y int, dst []byte) (int, error) {
+		return copy(dst, "body"), nil
+	}, 7)
+	buf := make([]byte, 8)
+	if n, err := w.TileInto(0, 0, buf); err != nil || string(buf[:n]) != "body" {
+		t.Errorf("TileInto: %q %v", buf[:n], err)
+	}
+	if w.TileMaxSize() != 7 || w.Index() != 2 {
+		t.Errorf("TileMaxSize %d, Index %d", w.TileMaxSize(), w.Index())
+	}
+	if loc, ok := TileLocationOf(w, 0, 0); !ok || loc.Offset != 200 {
+		t.Errorf("tile location lost: %+v %v", loc, ok)
+	}
+	if _, ok := StoredJPEGOf(w); ok {
+		t.Error("a fake level reports a stored JPEG")
+	}
+}
