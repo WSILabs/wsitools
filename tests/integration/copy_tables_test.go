@@ -37,9 +37,10 @@ func body(t *testing.T, l *wsireader.Level, x, y int) []byte {
 // JPEGTables. Into SVS from an SVS the stored tiles are the source's bytes
 // and the file is no larger; into TIFF, OME-TIFF and COG-WSI each tile
 // gains only the Adobe APP14 marker the SVS reader adds, so it decodes as
-// RGB without it. A YCbCr source keeps its bytes into TIFF and goes
-// standalone into SVS, whose reader would decode it as RGB. The pixels
-// stay the source's throughout.
+// RGB without it. A YCbCr source keeps its bytes into TIFF and into SVS,
+// tagged Photometric YCbCr, which wsireader's SVS reader frames without the
+// RGB marker since v0.96.1 (WSILabs/wsireader#164). The pixels stay the
+// source's throughout.
 func TestCopyKeepsJPEGTables(t *testing.T) {
 	bin := buildOnce(t)
 	in := filepath.Join(testdir(t), "svs/CMU-1-Small-Region.svs")
@@ -135,15 +136,8 @@ func TestCopyKeepsJPEGTables(t *testing.T) {
 			tables, b := levelTables(&dl), body(t, &dl, 0, 0)
 			sb := body(t, &yl, 0, 0)
 			d.Close()
-			switch to {
-			case "tiff":
-				if !bytes.Equal(tables, levelTables(&yl)) || !bytes.Equal(b, sb) {
-					t.Errorf("into TIFF: tables or tile (0,0) differ from the source's")
-				}
-			case "svs":
-				if tables != nil || len(b) <= len(sb) {
-					t.Errorf("into SVS: want standalone tiles and no JPEGTables (tables %d bytes, tile %d bytes, source tile %d)", len(tables), len(b), len(sb))
-				}
+			if !bytes.Equal(tables, levelTables(&yl)) || !bytes.Equal(b, sb) {
+				t.Errorf("into %s: tables or tile (0,0) differ from the source's", to)
 			}
 			if h := pixelHash(t, bin, out); h != want {
 				t.Errorf("into %s: pixels %s, the source's %s", to, h, want)

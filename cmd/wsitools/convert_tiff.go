@@ -911,6 +911,9 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		// A JPEG level keeps its tiles abbreviated, as stored, with the
 		// source's JPEGTables, where the output's reader decodes them so.
 		lvl, tables := storedFraming(orig, container == "svs")
+		if container == "svs" && tables != nil {
+			photometric = svsPhotometric(orig, photometric)
+		}
 		spec := streamwriter.LevelSpec{
 			ImageWidth:      uint32(lvl.Size().X),
 			ImageHeight:     uint32(lvl.Size().Y),

@@ -16,6 +16,13 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
     `capabilities --json` lists `thumbnail` in SVS's `drop_associated`.
   - `convert --factor` and `downsample` into SVS render one for a source
     without a thumbnail.
+- wsireader v0.96.1 (WSILabs/wsireader#164): its SVS reader frames JPEG
+  tiles tagged Photometric YCbCr without the Adobe marker that makes them
+  decode as RGB. A tile copy of a YCbCr source into SVS (a Philips TIFF, a
+  re-encoded TIFF) now stores the tiles abbreviated, as the source stores
+  them, with its JPEGTables, tagged YCbCr, instead of standalone: a plain
+  `convert --to svs` of Philips-4 (291.0 MB) was 299.3 MB and is now
+  290.8 MB. libtiff decodes it to the source's pixels.
 
 ## [0.47.0] - 2026-12-26
 

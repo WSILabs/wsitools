@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/wsilabs/wsitools/internal/blanktile"
+	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -12,18 +13,18 @@ import (
 // JPEG level whose source tiles rely on the level's JPEGTables (tag 347): as
 // the source stores them, abbreviated, with the source's tables in the
 // output level's tag 347 (WSILabs/wsitools#192). It returns lvl reading its
-// tiles in that form, and the tables to write. For any other level, and when
-// the output's reader would decode the stored form differently from the
-// source's, it returns lvl itself and nil tables: the copy stores the tiles
-// as TileInto returns them, standalone, with no tag 347.
+// tiles in that form, and the tables to write. For any other level it
+// returns lvl itself and nil tables: the copy stores the tiles as TileInto
+// returns them, standalone, with no tag 347.
 //
 // What a reader splices into each body decides the form:
 //
-//   - Into SVS (svsTarget): wsireader's SVS reader splices the tables and an
-//     Adobe APP14 marker that makes the tile decode as RGB. A source whose
-//     tiles decode as RGB (an SVS, or RGB tiles of another format) has its
-//     bodies copied as stored, so an SVS copy keeps the source's tile bytes.
-//     A YCbCr source's tiles would decode wrong, and stay standalone.
+//   - Into SVS (svsTarget): wsireader's SVS reader splices the tables, and
+//     for a level tagged Photometric RGB an Adobe APP14 marker that makes
+//     the tile decode as RGB (none for YCbCr, since wsireader v0.96.1,
+//     WSILabs/wsireader#164). The bodies are copied as stored, so an SVS
+//     copy keeps the source's tile bytes; the caller tags the level with
+//     svsPhotometric, so it decodes as the source's tiles do.
 //   - Into TIFF, OME-TIFF or COG-WSI: the reader splices the tables alone.
 //     Whatever else the source's reader adds (SVS's APP14 marker) goes into
 //     each body, before its SOS marker, so the tile decodes as it did; a
@@ -39,15 +40,6 @@ func storedFraming(lvl source.Level, svsTarget bool) (source.Level, []byte) {
 	}
 	extra := sj.Prefix[len(mid):]
 	if svsTarget {
-		buf := make([]byte, lvl.TileMaxSize())
-		g := lvl.Grid()
-		sample, err := firstStoredTile(g.X, g.Y, func(x, y int) ([]byte, error) {
-			n, err := lvl.TileInto(x, y, buf)
-			return buf[:n], err
-		})
-		if err != nil || !jpegDecodesRGB(sample) {
-			return lvl, nil
-		}
 		extra = nil
 	}
 	if len(extra) == 0 {
@@ -70,6 +62,27 @@ func storedFraming(lvl source.Level, svsTarget bool) (source.Level, []byte) {
 		return n + len(extra), nil
 	}
 	return source.WithTileReader(lvl, read, sj.BodyMaxSize+len(extra)), sj.Tables
+}
+
+// svsPhotometric is the Photometric an SVS copy of lvl's abbreviated JPEG
+// tiles (storedFraming) is tagged with: RGB when the source's tiles decode
+// as RGB, so the SVS reader adds its RGB marker, YCbCr otherwise. fallback
+// is used when no tile can be read.
+func svsPhotometric(lvl source.Level, fallback uint16) uint16 {
+	buf := make([]byte, lvl.TileMaxSize())
+	g := lvl.Grid()
+	sample, err := firstStoredTile(g.X, g.Y, func(x, y int) ([]byte, error) {
+		n, err := lvl.TileInto(x, y, buf)
+		return buf[:n], err
+	})
+	switch {
+	case err != nil:
+		return fallback
+	case jpegDecodesRGB(sample):
+		return codec.PhotometricRGB
+	default:
+		return codec.PhotometricYCbCr
+	}
 }
 
 // copyBlank is a tile of color bg framed like the tiles a copy of orig stores
