@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"image"
 
 	"github.com/wsilabs/wsireader"
 
@@ -15,6 +16,9 @@ import (
 //
 //   - Tiles the source stores at one byte range (a sparsified slide's blank
 //     tile) are stored once and shared, instead of once per slot.
+//   - Tiles the reader fills in rather than reads (a Philips TIFF's
+//     left-out background tiles) are stored once and shared, as the
+//     reader's own tile.
 //   - A missing source tile (wsireader.ErrSparseTile: a DICOM TILED_SPARSE
 //     or IFE gap) becomes the level's shared blank tile, white, as wsireader
 //     reads a missing tile. These formats store no empty tiles: several
@@ -29,19 +33,40 @@ type tileSharing[T any] struct {
 	made       map[wsireader.TileLocation]T
 	blank      T
 	haveBlank  bool
+	// built are the cells the reader fills in rather than reads (Philips'
+	// left-out background tiles: source.BuiltTiles), stored as one copy of
+	// the reader's tile, builtTile.
+	built     map[image.Point]bool
+	builtTile T
+	haveBuilt bool
 }
 
 func newTileSharing[T any](ctx context.Context, lvl source.Level, blankTile func() ([]byte, error), newShared func([]byte) (T, error)) *tileSharing[T] {
 	return &tileSharing[T]{
 		lvl: lvl, blankTile: blankTile, newShared: newShared,
 		locs: source.SharedLocations(ctx, lvl), made: map[wsireader.TileLocation]T{},
+		built: source.BuiltTiles(ctx, lvl),
 	}
 }
 
 // sharedAt is the shared tile to write at (x, y), when the source stores
-// that tile at a byte range other tiles share; ok is false otherwise, and the
-// tile is copied as usual. buf is scratch of at least lvl.TileMaxSize().
+// that tile at a byte range other tiles share, or the reader fills it in;
+// ok is false otherwise, and the tile is copied as usual. buf is scratch of
+// at least lvl.TileMaxSize().
 func (s *tileSharing[T]) sharedAt(x, y int, buf []byte) (st T, ok bool, err error) {
+	if s.built[image.Pt(x, y)] {
+		if !s.haveBuilt {
+			n, err := s.lvl.TileInto(x, y, buf)
+			if err != nil {
+				return st, false, err
+			}
+			if s.builtTile, err = s.newShared(append([]byte(nil), buf[:n]...)); err != nil {
+				return st, false, err
+			}
+			s.haveBuilt = true
+		}
+		return s.builtTile, true, nil
+	}
 	if len(s.locs) == 0 {
 		return st, false, nil
 	}

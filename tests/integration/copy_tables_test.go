@@ -160,3 +160,47 @@ func fileSize(t *testing.T, path string) int64 {
 	}
 	return fi.Size()
 }
+
+// TestCopyPhilipsBuiltTiles: the background tiles a Philips TIFF leaves out
+// (wsireader fills them with a white tile) are stored once per level in
+// the TIFF family and left out of COG-WSI and DICOM, so a copy is about the
+// source's size, not one blank tile per left-out slot; the pixels stay the
+// source's. Philips-4 isn't in CI's fixtures, so this runs locally only.
+func TestCopyPhilipsBuiltTiles(t *testing.T) {
+	bin := buildOnce(t)
+	in := filepath.Join(testdir(t), "philips-tiff/Philips-4.tiff")
+	if _, err := os.Stat(in); err != nil {
+		t.Skip("Philips-4.tiff missing")
+	}
+	want := pixelHash(t, bin, in)
+	srcSize := fileSize(t, in)
+	dir := t.TempDir()
+	for _, c := range []struct {
+		to, name string
+		slack    float64
+	}{
+		{"tiff", "p.tiff", 1.01}, {"svs", "p.svs", 1.05}, {"cog-wsi", "p.cog.tiff", 1.01}, {"dicom", "p-dicom", 1.06},
+	} {
+		t.Run(c.to, func(t *testing.T) {
+			out := filepath.Join(dir, c.name)
+			if o, err := runCLI(bin, "convert", "--to", c.to, "-o", out, in); err != nil {
+				t.Fatalf("convert: %v\n%s", err, o)
+			}
+			size := fileSize(t, out)
+			if c.to == "dicom" {
+				size = 0
+				entries, _ := os.ReadDir(out)
+				for _, e := range entries {
+					fi, _ := e.Info()
+					size += fi.Size()
+				}
+			}
+			if float64(size) > c.slack*float64(srcSize) {
+				t.Errorf("%d bytes, the source %d", size, srcSize)
+			}
+			if h := pixelHash(t, bin, out); h != want {
+				t.Errorf("pixels %s, the source's %s", h, want)
+			}
+		})
+	}
+}

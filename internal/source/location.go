@@ -2,6 +2,8 @@ package source
 
 import (
 	"context"
+	"errors"
+	"image"
 
 	"github.com/wsilabs/wsireader"
 )
@@ -59,4 +61,70 @@ func SharedLocations(ctx context.Context, lvl Level) map[wsireader.TileLocation]
 		}
 	}
 	return shared
+}
+
+// BuiltTiles is the cells of lvl that wsireader builds rather than reads,
+// in a level that reads its other tiles from the file: a Philips TIFF's
+// background tiles, which the file leaves out and wsireader fills with a
+// white tile, or the gaps between a Leica SCN's regions. It is nil when
+// there are none, when lvl can't say where its tiles are stored, and when
+// it stores no tile at all (NDPI, whose reader builds every tile). It reads
+// the file's tile tables only, no tile data.
+func BuiltTiles(ctx context.Context, lvl Level) map[image.Point]bool {
+	l, isLoc := lvl.(tileLocationLevel)
+	if !isLoc {
+		return nil
+	}
+	g := lvl.Grid()
+	var built map[image.Point]bool
+	stored := false
+	for y := range g.Y {
+		for x := range g.X {
+			if ctx.Err() != nil {
+				return nil
+			}
+			_, err := l.tileLocation(x, y)
+			switch {
+			case err == nil:
+				stored = true
+			case errors.Is(err, wsireader.ErrTileNotStored):
+				if built == nil {
+					built = make(map[image.Point]bool)
+				}
+				built[image.Pt(x, y)] = true
+			}
+		}
+	}
+	if !stored {
+		return nil
+	}
+	return built
+}
+
+// BuiltAsMissing returns src with each level's built tiles (BuiltTiles)
+// reading as missing (wsireader.ErrSparseTile), so a writer that leaves out
+// missing tiles (DICOM TILED_SPARSE) leaves them out too.
+func BuiltAsMissing(ctx context.Context, src Source) Source {
+	ls := src.Levels()
+	out := make([]Level, len(ls))
+	changed := false
+	for i, lvl := range ls {
+		out[i] = lvl
+		built := BuiltTiles(ctx, lvl)
+		if len(built) == 0 {
+			continue
+		}
+		changed = true
+		l, idx := lvl, i
+		out[i] = WithTileReader(lvl, func(x, y int, dst []byte) (int, error) {
+			if built[image.Pt(x, y)] {
+				return 0, &wsireader.TileError{Level: idx, X: x, Y: y, Err: wsireader.ErrSparseTile}
+			}
+			return l.TileInto(x, y, dst)
+		}, lvl.TileMaxSize())
+	}
+	if !changed {
+		return src
+	}
+	return &keptSource{Source: src, levels: out}
 }
