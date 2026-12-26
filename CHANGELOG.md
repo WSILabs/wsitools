@@ -29,6 +29,21 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   Re-encoded levels' pixels change by at most 1 per halving; tile copies
   don't change.
 
+### Fixed
+
+- A tile copy into SVS, TIFF, OME-TIFF or COG-WSI (`convert` with no
+  `--codec`, `--keep-levels`, `sparsify`) stores JPEG tiles abbreviated, as
+  the source stores them, with the source's JPEGTables tag (wsitools#192).
+  It stored every tile with the tables spliced in and no JPEGTables, about
+  290 bytes more per tile: a plain `convert --to svs` of CMU-1.svs was
+  156.5 MB at level 0, the source 149.8 MB. An SVS copied into SVS now
+  keeps the source's tile bytes; into TIFF, OME-TIFF or COG-WSI each tile
+  keeps the Adobe marker that makes an Aperio tile decode as RGB (16 bytes).
+  This also makes COG-WSI tile copies follow the COG-WSI spec, which says
+  tiles stay abbreviated. A YCbCr source into SVS still stores standalone
+  tiles, since SVS readers decode tiles that use the JPEGTables as RGB.
+  Sparsify's blank tile is framed like the tiles beside it.
+
 ## [0.46.0] - 2026-12-25
 
 ### Added

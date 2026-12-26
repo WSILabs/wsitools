@@ -33,7 +33,8 @@ const cogwsiEmptyNoData = "255"
 
 // writeCOGWSI copies the source pyramid (verbatim tiles) into w and writes its
 // associated images per plan. It does NOT Abort/Close w — the caller owns the
-// writer lifecycle. Pyramid tile bytes are copied unmodified (no re-encode).
+// writer lifecycle. Pyramid tiles are copied, not re-encoded: JPEG tiles as
+// storedFraming stores them.
 // Tiles drops names (sparsify), and tiles the source doesn't store (a DICOM
 // TILED_SPARSE or IFE gap), are written empty: offset and byte count 0, which
 // wsireader reads as white and GDAL as Options.EmptyTileNoData. A tile the
@@ -58,11 +59,14 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			jpegPhoto = jpegTilePhotometric(probe[:n])
 		}
 	}
-	for _, lvl := range levels {
+	for _, orig := range levels {
 		photometric := uint16(2)
-		if compressionTagFor(lvl.Compression()) == tiff.CompressionJPEG {
-			photometric = levelJPEGPhotometric(lvl, jpegPhoto)
+		if compressionTagFor(orig.Compression()) == tiff.CompressionJPEG {
+			photometric = levelJPEGPhotometric(orig, jpegPhoto)
 		}
+		// JPEG tiles stay abbreviated, with the source's JPEGTables (the
+		// spec's §5; storedFraming).
+		lvl, tables := storedFraming(orig, false)
 		spec := cogwsiwriter.LevelSpec{
 			ImageWidth:      uint32(lvl.Size().X),
 			ImageHeight:     uint32(lvl.Size().Y),
@@ -73,6 +77,7 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			Photometric:     photometric,
 			SamplesPerPixel: 3,
 			BitsPerSample:   []uint16{8, 8, 8},
+			JPEGTables:      tables,
 			IsL0:            lvl.Index() == 0,
 		}
 		h, err := w.AddLevel(spec)

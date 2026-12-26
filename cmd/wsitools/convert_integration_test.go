@@ -164,13 +164,28 @@ func runConvertBitExactTest(t *testing.T, formatSubdir string) {
 						t.Errorf("L(%dx%d) tile size: src=%v out=%v",
 							key.w, key.h, srcLvl.TileSize(), outLvl.TileSize())
 					}
+					// A JPEG level with JPEGTables is stored abbreviated, with
+					// the source's tables (wsitools#192): compare the stored
+					// tiles with what storedFraming stores. (Spliced, an SVS
+					// tile's APP14 marker sits after the tables in the source
+					// and before them in the copy.)
+					srcRead, srcMax := srcLvl.TileInto, srcLvl.TileMaxSize()
+					outRead, outMax := outLvl.TileInto, outLvl.TileMaxSize()
+					if framed, tables := storedFraming(srcLvl, false); tables != nil {
+						sj, ok := source.StoredJPEGOf(outLvl)
+						if !ok || !bytes.Equal(sj.Tables, tables) {
+							t.Fatalf("L(%dx%d): the source's JPEGTables aren't kept", key.w, key.h)
+						}
+						srcRead, srcMax = framed.TileInto, framed.TileMaxSize()
+						outRead, outMax = sj.BodyInto, sj.BodyMaxSize
+					}
 					grid := srcLvl.Grid()
-					srcBuf := make([]byte, srcLvl.TileMaxSize())
-					outBuf := make([]byte, outLvl.TileMaxSize())
+					srcBuf := make([]byte, srcMax)
+					outBuf := make([]byte, outMax)
 					for ty := 0; ty < grid.Y; ty++ {
 						for tx := 0; tx < grid.X; tx++ {
-							sn, _ := srcLvl.TileInto(tx, ty, srcBuf)
-							on, _ := outLvl.TileInto(tx, ty, outBuf)
+							sn, _ := srcRead(tx, ty, srcBuf)
+							on, _ := outRead(tx, ty, outBuf)
 							if !bytes.Equal(srcBuf[:sn], outBuf[:on]) {
 								t.Fatalf("L(%dx%d) tile (%d,%d) bytes differ: src=%d out=%d",
 									key.w, key.h, tx, ty, sn, on)
