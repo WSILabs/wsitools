@@ -25,11 +25,12 @@ import (
 // the dropped levels' geometry recorded in the output.
 
 var (
-	depyrOutput  string
-	depyrForce   bool
-	depyrDryRun  bool
-	depyrJSON    bool
-	depyrNoAssoc bool
+	depyrOutput    string
+	depyrForce     bool
+	depyrDryRun    bool
+	depyrJSON      bool
+	depyrNoAssoc   bool
+	depyrDropAssoc []string
 )
 
 var depyramidizeCmd = &cobra.Command{
@@ -56,7 +57,12 @@ regions, focal planes or channels.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
-		a := depyrArgs{Input: args[0], Output: depyrOutput, Force: depyrForce, NoAssociated: depyrNoAssoc}
+		resetDrop, err := applyDropAssociated(depyrDropAssoc, depyrNoAssoc)
+		if err != nil {
+			return err
+		}
+		defer resetDrop()
+		a := depyrArgs{Input: args[0], Output: depyrOutput, Force: depyrForce, NoAssociated: depyrNoAssoc, DropAssociated: depyrDropAssoc}
 		return runDepyramidize(cmd.Context(), cmd.OutOrStdout(), a, depyrDryRun, depyrJSON)
 	},
 }
@@ -68,6 +74,7 @@ func init() {
 	f.BoolVar(&depyrDryRun, "dry-run", false, "report what would be kept and dropped, and write nothing")
 	f.BoolVar(&depyrJSON, "json", false, "print the report as JSON")
 	f.BoolVar(&depyrNoAssoc, "no-associated", false, "leave out the label, macro, thumbnail and overview")
+	addDropAssociatedFlag(f, &depyrDropAssoc)
 	rootCmd.AddCommand(depyramidizeCmd)
 }
 
@@ -76,6 +83,8 @@ type depyrArgs struct {
 	Input, Output string
 	Force         bool
 	NoAssociated  bool
+	// DropAssociated is --drop-associated: the kinds left out.
+	DropAssociated []string
 }
 
 // depyrRun is a resolved, checked depyramidize run.
@@ -149,6 +158,9 @@ func planDepyramidize(ctx context.Context, a depyrArgs) (r *depyrRun, err error)
 		return nil, unsupportedOp(errors.New("depyramidize: a BIF with fewer levels is untested with real readers"))
 	}
 	r.target = t
+	if err := checkDropForTarget(r.target); err != nil {
+		return nil, err
+	}
 	p := s.Default()
 	for i := range p.Levels {
 		if p.Levels[i].Overlapping {
@@ -290,7 +302,8 @@ type depyrReport struct {
 	// file structure.
 	OtherBytes *int64 `json:"other_bytes"`
 	// EstimatedOutputBytes is InputBytes less DroppedBytes, less the
-	// associated images with --no-associated (then not estimated: null).
+	// associated images with --no-associated or --drop-associated (then not
+	// estimated: null).
 	EstimatedOutputBytes *int64   `json:"estimated_output_bytes"`
 	Warnings             []string `json:"warnings"`
 	// OutputBytes is the written output's size, and Provenance what it
@@ -352,7 +365,7 @@ func newDepyrReport(r *depyrRun, dryRun bool) depyrReport {
 	if known {
 		other := r.inputBytes - all
 		rep.KeptBytes, rep.DroppedBytes, rep.OtherBytes = &kept, &dropped, &other
-		if !r.args.NoAssociated {
+		if !r.args.NoAssociated && len(r.args.DropAssociated) == 0 {
 			est := r.inputBytes - dropped
 			rep.EstimatedOutputBytes = &est
 		}

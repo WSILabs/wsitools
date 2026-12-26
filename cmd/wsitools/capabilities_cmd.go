@@ -68,6 +68,9 @@ type containerEntry struct {
 	} `json:"codecs"`
 	TileOrders   []string     `json:"tile_orders"`
 	LosslessCrop losslessCrop `json:"lossless_crop"`
+	// DropAssociated are the kinds --drop-associated leaves out of this
+	// target (an SVS keeps its thumbnail unless --no-associated).
+	DropAssociated []string `json:"drop_associated"`
 }
 
 // losslessCrop says which sources a --rect --lossless crop into the
@@ -154,6 +157,7 @@ func buildCapabilities(root *cobra.Command) capabilitiesDoc {
 			}
 		}
 		e.LosslessCrop = losslessCropCaps(t)
+		e.DropAssociated = droppableKinds(t)
 		doc.Containers[t] = e
 	}
 	for n := range names {

@@ -41,6 +41,7 @@ var (
 	sparsifyJSON      bool
 	sparsifyWorkers   int
 	sparsifyNoAssoc   bool
+	sparsifyDropAssoc []string
 )
 
 var sparsifyCmd = &cobra.Command{
@@ -76,6 +77,11 @@ report as JSON, for a dry run or a real one.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
+		resetDrop, err := applyDropAssociated(sparsifyDropAssoc, sparsifyNoAssoc)
+		if err != nil {
+			return err
+		}
+		defer resetDrop()
 		o := sparsifyArgs{
 			Input: args[0], Output: sparsifyOutput, Force: sparsifyForce, To: sparsifyTo, Rect: sparsifyRect,
 			Mask: sparsifyMask, MaskClass: sparsifyMaskClass,
@@ -129,6 +135,7 @@ func init() {
 	f.BoolVar(&sparsifyJSON, "json", false, "print the report as JSON")
 	f.IntVar(&sparsifyWorkers, "workers", 0, "workers for the check, and for encoding a crop's rebuilt levels (default: NumCPU)")
 	f.BoolVar(&sparsifyNoAssoc, "no-associated", false, "leave out the label, macro, thumbnail and overview")
+	addDropAssociatedFlag(f, &sparsifyDropAssoc)
 	rootCmd.AddCommand(sparsifyCmd)
 }
 
@@ -272,6 +279,9 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 			return nil, unsupportedOp(fmt.Errorf("sparsify doesn't write %s yet; pass --to %s", t, sparsifyTargetList))
 		}
 		r.target = t
+	}
+	if err := checkDropForTarget(r.target); err != nil {
+		return nil, err
 	}
 	r.storage = sparsifyTargets[r.target]
 	if r.storage == "" {

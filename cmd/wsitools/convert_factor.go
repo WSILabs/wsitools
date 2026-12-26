@@ -262,7 +262,7 @@ func downsampleToSVS(
 	// macro/overview at the end — mirrors runDownsample exactly.
 	var thumbnail, label, macro wsireader.AssociatedImage
 	if !noAssociated {
-		for _, a := range src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
 			switch a.Type() {
 			case "thumbnail":
 				thumbnail = a
@@ -393,7 +393,7 @@ func downsampleToTIFF(
 	}
 
 	if !noAssociated {
-		for _, a := range src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
 			if err := writeOneAssociated(w, a); err != nil {
 				return fmt.Errorf("write associated %s: %w", a.Type(), err)
 			}
@@ -498,7 +498,7 @@ func downsampleToCOGWSI(
 	}
 
 	if !noAssociated {
-		for _, a := range src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
 			spec, err := faithfulCOGWSISpecOT(a)
 			if err != nil {
 				if errors.Is(err, errSkipAssociated) {
@@ -569,7 +569,7 @@ func downsampleToOMETIFF(
 	// (label/macro/thumbnail) are listed so IFD positions stay consistent.
 	var omeAssocs []OMEAssoc
 	if !noAssociated {
-		for _, a := range src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
 			name := omeAssocName(string(a.Type()))
 			if name == "" {
 				continue
@@ -639,7 +639,7 @@ func downsampleToOMETIFF(
 	// Write associated images filtered to recognized OME types (consistent
 	// with omeAssocs above so IFD count matches OME-XML Image list).
 	if !noAssociated {
-		for _, a := range src.AssociatedImages() {
+		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
 			if omeAssocName(string(a.Type())) == "" {
 				continue
 			}

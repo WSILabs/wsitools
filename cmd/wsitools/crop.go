@@ -30,6 +30,7 @@ var (
 	cropBigTIFF   string
 	cropForce     bool
 	cropNoAssoc   bool
+	cropDropAssoc []string
 	cropLossless  bool
 	cropPyramid   int
 	cropZ         int
@@ -70,6 +71,11 @@ effective snapped rect when the input is not already tile-aligned.`,
 			return err
 		}
 		defer source.SelectPlane(source.DefaultSelection)
+		resetDrop, err := applyDropAssociated(cropDropAssoc, cropNoAssoc)
+		if err != nil {
+			return err
+		}
+		defer resetDrop()
 		return runCrop(cmd.Context(), args[0], cropOutput, x, y, w, h,
 			cropQuality, workers, 1, cropTileOrder, cropBigTIFF, cropForce, cropNoAssoc, cropLossless, "", "", "", time.Now())
 	},
@@ -89,6 +95,7 @@ func init() {
 	cropCmd.Flags().StringVar(&cropBigTIFF, "bigtiff", "auto", "BigTIFF mode: auto|on|off")
 	cropCmd.Flags().BoolVarP(&cropForce, "force", "f", false, "Overwrite existing output")
 	cropCmd.Flags().BoolVar(&cropNoAssoc, "no-associated", false, "Skip label/macro/thumbnail/overview")
+	addDropAssociatedFlag(cropCmd.Flags(), &cropDropAssoc)
 	cropCmd.Flags().BoolVar(&cropDryRun, "dry-run", false, "resolve and check the crop, report the rectangle and output pyramid it would write, and write nothing")
 	cropCmd.Flags().BoolVar(&cropJSON, "json", false, "with --dry-run: print the report as JSON")
 	cropCmd.Flags().BoolVar(&cropLossless, "lossless", false, "Lossless crop: snap to the tile grid and copy L0 tiles verbatim (byte-identical; output is a tile-aligned superset of the rect)")
@@ -196,6 +203,9 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		target = srcTarget
 	}
 	if err := checkTileOrderForTarget(target, tileOrderName); err != nil {
+		return err
+	}
+	if err := checkDropForTarget(target); err != nil {
 		return err
 	}
 	if err := checkMultiPlane(target, lossless, tileOrderName); err != nil {
@@ -370,7 +380,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	case "bif":
 		// Crop into a temporary TIFF, then copy its tiles into the BIF
 		// (wsitools#12; see bif_reduce.go).
-		_, err := viaTempTIFF(input, output, true, workers, func(tmp string) error {
+		_, err := viaTempTIFF(input, output, true, noAssociated, workers, func(tmp string) error {
 			p.output = tmp
 			return cropToTIFF(p)
 		})

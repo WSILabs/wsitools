@@ -1173,7 +1173,7 @@ func emitOneAssociated(src source.Source, w *streamwriter.Writer, a source.Assoc
 // (dropAll/remove emit nothing; replace emits plan.spec). Handles the upsert
 // (replace a thumbnail the source lacks). Returns whether an IFD was emitted.
 func emitSVSThumbnailAtL0(src source.Source, w *streamwriter.Writer, lvlIndex int, container string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide) (bool, error) {
-	if container != "svs" || lvlIndex != 0 || plan.dropAll {
+	if container != "svs" || lvlIndex != 0 || plan.dropAll || source.AssociatedDropped("thumbnail") {
 		return false, nil
 	}
 	for _, a := range src.Associated() {

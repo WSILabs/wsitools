@@ -150,6 +150,9 @@ func (s *opentileSource) Levels() []Level {
 
 func (s *opentileSource) Associated() []AssociatedImage {
 	src := s.t.AssociatedImages()
+	if !s.anyPixels {
+		src = KeptAssociated(src)
+	}
 	out := make([]AssociatedImage, 0, len(src))
 	for _, a := range src {
 		out = append(out, &opentileAssociated{a: a})

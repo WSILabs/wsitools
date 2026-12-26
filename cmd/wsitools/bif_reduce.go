@@ -45,7 +45,7 @@ func factorKnobs(input, codecName, qualityStr string) (map[string]string, error)
 // viaTempTIFF runs emit to write a temporary TIFF next to output, then copies
 // it into a BIF at output. emit's own "wrote <temp>" report is suppressed.
 // It returns the number of BIF pyramid levels.
-func viaTempTIFF(input, output string, force bool, workers int, emit func(tmp string) error) (int, error) {
+func viaTempTIFF(input, output string, force, noAssociated bool, workers int, emit func(tmp string) error) (int, error) {
 	if !force {
 		if _, err := os.Stat(output); err == nil {
 			return 0, outputExists(output)
@@ -68,12 +68,12 @@ func viaTempTIFF(input, output string, force bool, workers int, emit func(tmp st
 	}
 	// The pyramid comes from the temp TIFF; the overview, label and tissue map
 	// from the original input (a BIF's tissue map doesn't survive the TIFF).
-	return writeBIF(bifJob{input: tmp, output: output, force: true, workers: workers, assocInput: input})
+	return writeBIF(bifJob{input: tmp, output: output, force: true, workers: workers, assocInput: input, noAssociated: noAssociated})
 }
 
 // reduceToBIF writes input reduced by factor (or to targetMag) as a BIF.
 func reduceToBIF(ctx context.Context, input, output string, factor, targetMag, quality, workers int, tileOrderName string, force, noAssociated bool, qualityStr string) (int, error) {
-	return viaTempTIFF(input, output, force, workers, func(tmp string) error {
+	return viaTempTIFF(input, output, force, noAssociated, workers, func(tmp string) error {
 		return dispatchDownsampleByTarget(ctx, "tiff", input, tmp, factor, targetMag, quality, workers,
 			tileOrderName, "auto", true, noAssociated, "jpeg", qualityStr)
 	})
