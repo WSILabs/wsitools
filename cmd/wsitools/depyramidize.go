@@ -158,9 +158,6 @@ func planDepyramidize(ctx context.Context, a depyrArgs) (r *depyrRun, err error)
 		return nil, unsupportedOp(errors.New("depyramidize: a BIF with fewer levels is untested with real readers"))
 	}
 	r.target = t
-	if err := checkDropForTarget(r.target); err != nil {
-		return nil, err
-	}
 	p := s.Default()
 	for i := range p.Levels {
 		if p.Levels[i].Overlapping {

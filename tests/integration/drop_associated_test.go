@@ -29,9 +29,26 @@ func associatedKinds(t *testing.T, path string) []string {
 	return out
 }
 
+// thumbnailSize is path's thumbnail size, or zero.
+func thumbnailSize(t *testing.T, path string) wsireader.Size {
+	t.Helper()
+	s, err := wsireader.OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, a := range s.AssociatedImages() {
+		if a.Type() == wsireader.AssociatedThumbnail {
+			return a.Size()
+		}
+	}
+	return wsireader.Size{}
+}
+
 // TestDropAssociated (wsitools#132): --drop-associated leaves out the named
 // associated images and keeps the rest, in every target and command that
-// writes them; an SVS refuses to drop its thumbnail alone; a BIF written
+// writes them; an SVS always gets a thumbnail, one rendered from the
+// pyramid when the source's is left out (wsitools#197); a BIF written
 // with --no-associated, or with its label and overview dropped, builds its
 // overview from the pyramid, with a blank label band.
 func TestDropAssociated(t *testing.T) {
@@ -90,13 +107,40 @@ func TestDropAssociated(t *testing.T) {
 		}
 	})
 
+	t.Run("svs keeps a thumbnail", func(t *testing.T) {
+		src := thumbnailSize(t, in)
+		for _, c := range []struct {
+			name  string
+			args  []string
+			kinds []string
+		}{
+			{"convert drop", []string{"convert", "--to", "svs", "--drop-associated", "thumbnail"}, []string{"label", "overview", "thumbnail"}},
+			{"convert none", []string{"convert", "--to", "svs", "--no-associated"}, []string{"thumbnail"}},
+			{"factor drop", []string{"convert", "--to", "svs", "--factor", "2", "--drop-associated", "thumbnail,label"}, []string{"overview", "thumbnail"}},
+			{"crop drop", []string{"crop", "--rect", "0,0,1000,1000", "--drop-associated", "thumbnail"}, []string{"label", "overview", "thumbnail"}},
+			{"crop lossless none", []string{"crop", "--lossless", "--rect", "0,0,1000,1000", "--no-associated"}, []string{"thumbnail"}},
+			{"downsample drop", []string{"downsample", "--drop-associated", "thumbnail"}, []string{"label", "overview", "thumbnail"}},
+			{"depyramidize none", []string{"depyramidize", "--no-associated"}, []string{"thumbnail"}},
+		} {
+			out := filepath.Join(dir, "thumb-"+strings.ReplaceAll(c.name, " ", "-")+".svs")
+			if o, err := runCLI(bin, append(c.args, "-o", out, in)...); err != nil {
+				t.Errorf("%s: %v\n%s", c.name, err, o)
+				continue
+			}
+			if got := associatedKinds(t, out); !slices.Equal(got, c.kinds) {
+				t.Errorf("%s: associated images %v, want %v", c.name, got, c.kinds)
+			}
+			if c.name == "convert drop" && thumbnailSize(t, out) == src {
+				t.Errorf("%s: the thumbnail is the source's size %v, want one rendered from the pyramid", c.name, src)
+			}
+		}
+	})
+
 	t.Run("refusals", func(t *testing.T) {
 		for _, c := range []struct {
 			args []string
 			want string
 		}{
-			{[]string{"convert", "--to", "svs", "--drop-associated", "thumbnail"}, "--no-associated"},
-			{[]string{"crop", "--rect", "0,0,500,500", "--drop-associated", "thumbnail"}, "--no-associated"},
 			{[]string{"convert", "--to", "tiff", "--drop-associated", "barcode"}, "unknown associated image"},
 			{[]string{"convert", "--to", "tiff", "--drop-associated", "label", "--no-associated"}, "can't be used together"},
 		} {

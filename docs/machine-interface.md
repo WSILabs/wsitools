@@ -136,7 +136,7 @@ refuses something the document says otherwise.
       },
       "tile_orders": ["row-major"],
       "lossless_crop": {"source_codecs": ["jpeg", "jpeg2000", "lzw"]},
-      "drop_associated": ["label", "overview", "macro", "map", "probability"]
+      "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"]
     },
     "ife": {
       "codecs": {"conformant": ["jpeg", "avif"], "nonconformant": []},
@@ -172,9 +172,9 @@ refuses something the document says otherwise.
     (empty: a lossless crop isn't possible); `tile_size`, when present,
     is the source tile size it requires.
   - `drop_associated`: the associated image kinds `--drop-associated` can
-    leave out of the target, named as `info` names them. An SVS keeps its
-    thumbnail unless every associated image is left out
-    (`--no-associated`). A slide's own kinds are in `info --json`.
+    leave out of the target, named as `info` names them. An SVS whose
+    thumbnail is left out gets one rendered from the pyramid. A slide's own
+    kinds are in `info --json`.
 
 Every target accepts `--factor`/`--target-mag` and `--rect`. When `--codec`
 is absent, `convert` copies the source's tiles if their codec is conformant

@@ -274,11 +274,18 @@ func downsampleToSVS(
 		}
 	}
 
+	// An SVS always carries a thumbnail (wsitools#197): without the source's
+	// (none, or left out), one is rendered from the pyramid.
 	postL0Hook := func() error {
-		if thumbnail == nil {
-			return nil
+		if thumbnail != nil {
+			return writeOneAssociated(w, thumbnail)
 		}
-		return writeOneAssociated(w, thumbnail)
+		l0 := source.WritePlane(src).Levels[0].Size
+		jpegBytes, tw, th, err := streamCropThumbnail(src, wsireader.Region{Size: l0}, l0.W, l0.H, synthThumbnailQuality)
+		if err != nil {
+			return fmt.Errorf("synthesize SVS thumbnail: %w", err)
+		}
+		return addCropThumbnailStripped(w, jpegBytes, tw, th)
 	}
 
 	if err := buildPyramid(ctx, src, w, factor, fac, knobs, workers, postL0Hook); err != nil {

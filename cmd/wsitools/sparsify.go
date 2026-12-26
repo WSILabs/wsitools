@@ -280,9 +280,6 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 		}
 		r.target = t
 	}
-	if err := checkDropForTarget(r.target); err != nil {
-		return nil, err
-	}
 	r.storage = sparsifyTargets[r.target]
 	if r.storage == "" {
 		return nil, unsupportedOp(fmt.Errorf("sparsify doesn't write %s yet; use %s", r.target, sparsifyTargetList))

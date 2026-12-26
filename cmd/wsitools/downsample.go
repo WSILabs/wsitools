@@ -165,9 +165,6 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 	if err := checkTileOrderForTarget(target, dsTileOrder); err != nil {
 		return err
 	}
-	if err := checkDropForTarget(target); err != nil {
-		return err
-	}
 
 	// Delegate to the shared dispatch (same engines used by convert --to X --factor N).
 	// bigtiff="" means auto; noAssociated=false (downsample always passes through associated images).

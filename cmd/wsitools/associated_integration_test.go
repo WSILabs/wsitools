@@ -775,28 +775,21 @@ func TestSVSMultiLevelThumbnailReplace(t *testing.T) {
 	}
 }
 
-// TestSVSMultiLevelThumbnailRemove: removing the thumbnail on a multi-level SVS
-// succeeds via rebuild; thumbnail gone, label/overview kept, pyramid intact.
-func TestSVSMultiLevelThumbnailRemove(t *testing.T) {
+// TestSVSThumbnailRemoveRefused (wsitools#197): an SVS always carries a
+// thumbnail, since SVS readers take the image after level 0 as one; removing
+// it is refused and the input is untouched.
+func TestSVSThumbnailRemoveRefused(t *testing.T) {
 	in := copyFile(t, multiLevelSVSFixture(t))
 	if _, _, ok := assocOfType(t, in, "thumbnail"); !ok {
 		t.Skip("fixture has no thumbnail")
 	}
 	out := filepath.Join(t.TempDir(), "out.svs")
-	digestBefore := level0Digest(t, in)
-	if err := runAssociatedRemoveFor("thumbnail", in, out, removeFlags{assocCommonFlags{fsync: false}}); err != nil {
-		t.Fatalf("thumbnail remove: %v", err)
+	err := runAssociatedRemoveFor("thumbnail", in, out, removeFlags{assocCommonFlags{fsync: false}})
+	if err == nil || !strings.Contains(err.Error(), "thumbnail replace") {
+		t.Fatalf("thumbnail remove on an SVS: %v; want a refusal", err)
 	}
-	if _, _, ok := assocOfType(t, out, "thumbnail"); ok {
-		t.Errorf("thumbnail still present after remove")
-	}
-	for _, ty := range []string{"label", "overview"} {
-		if _, _, ok := assocOfType(t, out, ty); !ok {
-			t.Errorf("%s vanished after thumbnail remove", ty)
-		}
-	}
-	if level0Digest(t, out) != digestBefore {
-		t.Errorf("pyramid changed after thumbnail remove")
+	if _, statErr := os.Stat(out); statErr == nil {
+		t.Error("the refused remove wrote an output")
 	}
 }
 

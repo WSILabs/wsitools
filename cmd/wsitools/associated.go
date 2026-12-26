@@ -187,6 +187,10 @@ func runAssociatedRemoveFor(typ, input, outPath string, fl removeFlags) error {
 		src.Close()
 		return err
 	}
+	if typ == string(wsireader.AssociatedThumbnail) && src.Format() == string(wsireader.FormatSVS) {
+		src.Close()
+		return unsupportedOp(errors.New("an SVS always carries a thumbnail: SVS readers take the image after level 0 as the thumbnail, so without one they read the label as the thumbnail, or drop a reduced level; use 'thumbnail replace' to change it"))
+	}
 
 	// COG-WSI can't be Slice-1-spliced (it would break COG ghost-area/alignment
 	// invariants); re-finalize through cogwsiwriter instead. Close our handle
