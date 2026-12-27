@@ -157,6 +157,11 @@ type tiffCopyParams struct {
 // has checked the output path.
 func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 	target := p.Target
+	if p.Reversible == nil {
+		if err := checkArchiveCopy(src, target); err != nil {
+			return err
+		}
+	}
 
 	// Validate every level's compression is tile-copyable into the target
 	// container, honoring the capability table for non-standard codecs
@@ -249,6 +254,10 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 		srcImageDesc, omeSynthetic = omeL0Description(src, p.NoAssociated)
 	default:
 		opts.ImageDescription = buildProvenanceDesc(src, "tile-copy", md)
+		// A copy of an archive keeps its provenance (wsitools#216).
+		if prov := reversibleProvenanceOf(src, input); prov != "" && p.Reversible == nil {
+			opts.ImageDescription += " " + prov
+		}
 	}
 	if r := p.Reversible; r != nil {
 		if r.restore {
@@ -949,7 +958,15 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 			lvl    source.Level
 			tables []byte
 			la     *levelArchive
+			// kept are an archived level's restore tags, kept by a
+			// verbatim copy (wsitools#216).
+			kept []tiff.RawTag
 		)
+		if arch == nil {
+			if kept = archivedLevelTags(orig); kept != nil && drops != nil {
+				return errArchive("sparsify")
+			}
+		}
 		if arch != nil {
 			var err error
 			if la, err = arch.level(orig); err != nil {
@@ -987,6 +1004,7 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		// its private tags; the stored tiles' tables are spliced into each.
 		// A restored level is JPEG again, with the source's tables and
 		// Photometric those tags kept.
+		spec.ExtraTags = append(spec.ExtraTags, kept...)
 		switch {
 		case la != nil && la.restore:
 			spec.Compression = tiff.CompressionJPEG
@@ -1061,9 +1079,10 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		// The source's shared tiles stay shared, and its missing tiles become
 		// the level's white blank (tileSharing).
 		share := newTileSharing(context.Background(), lvl, func() ([]byte, error) {
-			if la != nil && la.restore {
-				// An archive stores every tile, as the copy that made it did.
-				return nil, fmt.Errorf("--reversible: level %d of the archive is missing a tile", lvl.Index())
+			if (la != nil && la.restore) || kept != nil {
+				// An archive stores every tile, as the copy that made it did;
+				// a blank made here couldn't be restored.
+				return nil, fmt.Errorf("level %d of the reversible JPEG XL archive is missing a tile", lvl.Index())
 			}
 			return copyBlank(orig, lvl, tables, srcRawJP2K, [3]uint8{255, 255, 255})
 		}, newShared)

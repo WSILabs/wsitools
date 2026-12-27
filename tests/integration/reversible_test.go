@@ -554,3 +554,77 @@ func TestReversibleDryRun(t *testing.T) {
 		}
 	})
 }
+
+// TestReversibleArchiveCopies (wsitools#216): a verbatim copy of an archive
+// keeps each level's restore tags and the provenance, so it restores as the
+// archive does; a step that can't keep it restorable refuses it.
+func TestReversibleArchiveCopies(t *testing.T) {
+	bin := buildOnce(t)
+	in := filepath.Join(testdir(t), "svs/239551.svs")
+	if _, err := os.Stat(in); err != nil {
+		t.Skip("239551.svs missing")
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.tiff")
+	archive := filepath.Join(dir, "archive.tiff")
+	for _, args := range [][]string{
+		{"convert", "--to", "tiff", "-o", src, in},
+		{"transcode", "--codec", "jpegxl", "--reversible", "-o", archive, src},
+	} {
+		if o, err := runCLI(bin, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, o)
+		}
+	}
+	want := pixelHash(t, bin, src)
+
+	for _, c := range []struct {
+		name   string
+		args   []string
+		levels int
+	}{
+		{"convert", []string{"convert", "--to", "tiff"}, 3},
+		{"keep-levels", []string{"convert", "--keep-levels", "0,2"}, 2},
+		{"depyramidize", []string{"depyramidize"}, 1},
+		{"label remove", []string{"label", "remove"}, 3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := filepath.Join(dir, strings.ReplaceAll(c.name, " ", "-")+".tiff")
+			if o, err := runCLI(bin, append(append(append([]string{}, c.args...), "-o", out), archive)...); err != nil {
+				t.Fatalf("%v\n%s", err, o)
+			}
+			m := marksOf(t, bin, out)
+			if !strings.Contains(m.provenance, "transcode reversible-jpegxl") || m.levels != c.levels || !m.ok {
+				t.Errorf("marks %+v; want the provenance and %d reversible levels, valid", m, c.levels)
+			}
+			back := filepath.Join(dir, "back-"+strings.ReplaceAll(c.name, " ", "-")+".tiff")
+			restore(t, bin, out, back, "")
+			if c.levels == 3 {
+				if h := pixelHash(t, bin, back); h != want {
+					t.Errorf("restored pixels %s, the source's %s", h, want)
+				}
+			}
+		})
+	}
+
+	for _, c := range []struct {
+		name string
+		args []string
+		out  string
+	}{
+		{"sparsify", []string{"sparsify"}, "x.tiff"},
+		{"lossless crop", []string{"convert", "--to", "tiff", "--lossless", "--rect", "0,0,2400,2400"}, "x.tiff"},
+		{"into cog-wsi", []string{"convert", "--to", "cog-wsi"}, "x.cog.tiff"},
+		{"into dicom", []string{"convert", "--to", "dicom"}, "x-dicom"},
+	} {
+		t.Run("refuse "+c.name, func(t *testing.T) {
+			out := filepath.Join(dir, c.out)
+			o, err := runCLI(bin, append(append(append([]string{}, c.args...), "-o", out), archive)...)
+			if err == nil || !strings.Contains(o, "reversible JPEG XL archive") || !strings.Contains(o, "restore it first") {
+				t.Errorf("%v\n%s", err, o)
+			}
+			if _, err := os.Stat(out); err == nil {
+				t.Errorf("wrote %s", out)
+			}
+		})
+	}
+}

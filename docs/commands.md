@@ -632,6 +632,16 @@ size, and writes nothing; `--json` prints the report as JSON (see
 
 Archiving composes with `--keep-levels` (archive level 0 alone, say) and
 with a sparsified slide, whose shared blank tiles stay shared.
+
+**Working with an archive.** Sparsify and depyramidize before archiving.
+Afterwards, a copy of an archive into its own format stays restorable: a
+plain `convert`, `--keep-levels`, `depyramidize`, and label, macro or
+thumbnail edits keep each level's restore tags and the provenance. Steps
+that would leave it unrestorable refuse it, saying to restore first:
+`sparsify` (its blank tile), a lossless crop (its rebuilt levels), and a
+copy into another format or into DICOM. A re-encode (`--codec`, `--factor`,
+a lossy crop) decodes the archive like any JPEG XL slide, and its output is
+an ordinary slide, not an archive.
 `capabilities --json` shows the targets that take `--reversible` as
 `reversible`.
 

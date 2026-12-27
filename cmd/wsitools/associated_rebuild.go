@@ -72,6 +72,14 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		// spec's §5; storedFraming).
 		lvl, tables := storedFraming(orig, false)
 		var la *levelArchive
+		// An archived level's restore tags, kept by a verbatim copy
+		// (wsitools#216).
+		var kept []tiff.RawTag
+		if arch == nil {
+			if kept = archivedLevelTags(orig); kept != nil && drops != nil {
+				return errArchive("sparsify")
+			}
+		}
 		if arch != nil {
 			var err error
 			if la, err = arch.level(orig); err != nil {
@@ -104,6 +112,8 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			spec.Compression = tiff.CompressionJPEGXL
 			spec.Photometric = 2
 			spec.ExtraTags = la.tags
+		default:
+			spec.ExtraTags = kept
 		}
 		h, err := w.AddLevel(spec)
 		if err != nil {
@@ -280,6 +290,10 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 		},
 		// Keep the source's tile order (wsitools#86).
 		DefaultOrder: sourceTileOrder(src),
+	}
+	// A copy of an archive keeps its provenance (wsitools#216).
+	if prov := reversibleProvenanceOf(src, ""); prov != "" {
+		opts.Metadata.SourceImageDesc += " " + prov
 	}
 	w, err := createCOG(tmp, opts)
 	if err != nil {

@@ -189,3 +189,67 @@ func inspectReversibleLevel(l *wsireader.Level) *quality.Info {
 	}
 	return nil
 }
+
+// Copies of an archive (wsitools#216). A verbatim tile copy of an archived
+// level keeps its tags 65088–65090, so the copy restores as the archive
+// does; a step that can't keep the archive restorable refuses it.
+
+// archivedLevelTags are lvl's tags 65088–65090 when it is an archived level
+// (JPEG XL with tag 65090), for a verbatim copy to keep; nil otherwise.
+func archivedLevelTags(lvl source.Level) []tiff.RawTag {
+	if c, _ := source.StoredShort(lvl, tiff.TagCompression); c != tiff.CompressionJPEGXL {
+		return nil
+	}
+	photometric, ok := source.StoredShort(lvl, tiff.TagWSISourcePhotometric)
+	if !ok {
+		return nil
+	}
+	var tags []tiff.RawTag
+	for _, tag := range []uint16{tiff.TagWSISourceJPEGTables, tiff.TagWSISourceTilePrefix} {
+		if t, ok := source.StoredTag(lvl, tag); ok {
+			tags = append(tags, tiff.RawTag{Tag: tag, Type: tiff.TypeUNDEFINED, Value: append([]byte(nil), t.Raw...)})
+		}
+	}
+	return append(tags, tiff.RawTag{Tag: tiff.TagWSISourcePhotometric, Type: tiff.TypeSHORT, Value: []uint16{photometric}})
+}
+
+// sourceIsArchive reports whether a level of src is an archived level.
+func sourceIsArchive(src source.Source) bool {
+	for _, l := range src.Levels() {
+		if archivedLevelTags(l) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// slideIsArchive reports whether a level of s is an archived level.
+func slideIsArchive(s *wsireader.Slide) bool {
+	for i := range s.Default().Levels {
+		if isReversibleLevel(&s.Default().Levels[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// errArchive is the refusal of a step that can't keep a reversible JPEG XL
+// archive restorable.
+func errArchive(step string) error {
+	return unsupportedOp(fmt.Errorf("%s: the slide is a reversible JPEG XL archive, and %s can't keep it restorable; "+
+		"restore it first (transcode --codec jpeg --reversible), or do this before archiving", step, step))
+}
+
+// checkArchiveCopy refuses a verbatim copy of an archive src into target
+// unless target is the archive's own format: a level's tags hold the
+// tables and prefix its format's reader splices, so only a copy into the
+// same format restores.
+func checkArchiveCopy(src source.Source, target string) error {
+	if !sourceIsArchive(src) {
+		return nil
+	}
+	if want, ok := reversibleSourceTargets[wsireader.Format(src.Format())]; !ok || want != target {
+		return errArchive("a copy into " + target)
+	}
+	return nil
+}
