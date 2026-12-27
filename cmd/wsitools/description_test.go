@@ -99,7 +99,7 @@ func TestDescribeImage(t *testing.T) {
 		t.Errorf("no description: %q", got)
 	}
 	setDescription(t, "a note")
-	if got, want := describeImage(im), "Aperio Image Library v"+Version+"\r\n2220x2967 -> 574x768 - ;a note"; got != want {
+	if got, want := describeImage(im), "Aperio Image Library v"+Version+" \r\n2220x2967 -> 574x768 - ;a note"; got != want {
 		t.Errorf("svs thumbnail:\n got %q\nwant %q", got, want)
 	}
 	im.Desc = "Aperio Image Library v12.4.7 \n8105x7398 -> 841x768 - |MPP = 0.25"

@@ -106,7 +106,7 @@ func svsThumbnailDescription(im streamwriter.Image) string {
 	if strings.HasPrefix(im.Desc, "Aperio") {
 		return withAperioSegment(im.Desc, outDescription)
 	}
-	return fmt.Sprintf("Aperio Image Library v%s\r\n%dx%d -> %dx%d - ;%s", Version, im.L0W, im.L0H, im.W, im.H, outDescription)
+	return fmt.Sprintf("Aperio Image Library v%s%s%dx%d -> %dx%d - ;%s", Version, aperioBannerEnd, im.L0W, im.L0H, im.W, im.H, outDescription)
 }
 
 // describeImage is the streamwriter Describe hook: it adds the description

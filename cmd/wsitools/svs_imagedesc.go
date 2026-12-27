@@ -206,12 +206,19 @@ func setAperioCodecDescriptor(d *AperioDescription, codec string) {
 // (the provenance chain), so MPP/AppMag/ImageID/Left/Top and all scanner fields
 // are preserved unchanged. A fresh OriginalWidth/OriginalHeight pair (the
 // pre-crop base dims) is appended at the end.
+// aperioBannerEnd ends the first line of an Aperio ImageDescription that
+// wsitools writes. ImageScope 12.4.7 ends it with a space ("Aperio Image
+// Library v12.4.7 \r\n"), and its Image Information shows the description
+// without the line break: without the space, the version runs into the
+// slide size ("v0.47.149152x40960"). Readers trim it.
+const aperioBannerEnd = " \r\n"
+
 func BuildCropImageDescription(srcDesc string, baseW, baseH, x, y, cropW, cropH, tileW, tileH, quality int, codec string) string {
 	chain := strings.ReplaceAll(srcDesc, "\r\n", "\n")
 	var b strings.Builder
 	b.WriteString("Aperio Image Library v")
 	b.WriteString(Version)
-	b.WriteString("\r\n")
+	b.WriteString(aperioBannerEnd)
 	fmt.Fprintf(&b, "%dx%d [%d,%d %dx%d] (%dx%d) %s Q=%d;", baseW, baseH, x, y, cropW, cropH, tileW, tileH, aperioCodecDescriptor(codec), quality)
 	b.WriteString(chain)
 	fmt.Fprintf(&b, "|OriginalWidth = %d|OriginalHeight = %d", baseW, baseH)
@@ -231,6 +238,7 @@ func SyntheticAperioDescription(l0W, l0H, tileW, tileH uint32, quality int, mpp,
 	if srcSoftware != "" {
 		soft += " (from " + srcSoftware + ")"
 	}
+	soft += " " // see aperioBannerEnd
 	geom := fmt.Sprintf("%dx%d (%dx%d) %s Q=%d", l0W, l0H, tileW, tileH, aperioCodecDescriptor(codec), quality)
 	d := &AperioDescription{
 		SoftwareLine: soft,
