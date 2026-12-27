@@ -1,5 +1,7 @@
 package source
 
+import "github.com/wsilabs/wsireader"
+
 // StoredJPEG is how a JPEG level read from a TIFF-family file stores its
 // tiles: abbreviated bodies that rely on the level's JPEGTables (tag 347),
 // which wsireader splices into each body (TileInto) together with anything
@@ -65,16 +67,31 @@ func WithTileReader(lvl Level, read func(x, y int, dst []byte) (int, error), max
 	return keptLevel{Level: lvl, index: lvl.Index(), read: read, maxSize: maxSize}
 }
 
-type storedPhotometricLevel interface {
-	storedPhotometric() (uint16, bool)
+type storedTagsLevel interface {
+	storedTags() (wsireader.TIFFTags, bool)
 }
 
-func (l *opentileLevel) storedPhotometric() (uint16, bool) {
-	tags, ok := l.lvl.TIFFTags()
+func (l *opentileLevel) storedTags() (wsireader.TIFFTags, bool) { return l.lvl.TIFFTags() }
+
+// StoredTag is lvl's TIFF tag as its TIFF-family file stores it; ok is
+// false when the level has no such tag, or isn't a TIFF-family file's (a
+// level of another source, or one built in memory).
+func StoredTag(lvl Level, tag uint16) (wsireader.TIFFTag, bool) {
+	l, ok := lvl.(storedTagsLevel)
 	if !ok {
-		return 0, false
+		return wsireader.TIFFTag{}, false
 	}
-	t, ok := tags.Tag(262)
+	tags, ok := l.storedTags()
+	if !ok {
+		return wsireader.TIFFTag{}, false
+	}
+	return tags.Tag(tag)
+}
+
+// StoredShort is lvl's one-value integer TIFF tag that fits a SHORT, as
+// StoredTag reads it.
+func StoredShort(lvl Level, tag uint16) (uint16, bool) {
+	t, ok := StoredTag(lvl, tag)
 	if !ok {
 		return 0, false
 	}
@@ -88,9 +105,4 @@ func (l *opentileLevel) storedPhotometric() (uint16, bool) {
 // StoredPhotometric is lvl's Photometric tag (262) as its TIFF-family file
 // stores it; ok is false for a level of any other source, or one built in
 // memory.
-func StoredPhotometric(lvl Level) (uint16, bool) {
-	if l, ok := lvl.(storedPhotometricLevel); ok {
-		return l.storedPhotometric()
-	}
-	return 0, false
-}
+func StoredPhotometric(lvl Level) (uint16, bool) { return StoredShort(lvl, 262) }

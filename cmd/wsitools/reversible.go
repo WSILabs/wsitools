@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/wsilabs/wsireader"
+	wsijxl "github.com/wsilabs/wsireader/decoder/jpegxl"
 
 	"github.com/wsilabs/wsitools/internal/codec/jpegxl"
 	"github.com/wsilabs/wsitools/internal/source"
@@ -36,9 +37,11 @@ func addReversibleFlag(f *pflag.FlagSet, dst *bool) {
 			"to the same JPEG bytes (svs, tiff, ome-tiff and cog-wsi, into the same format)")
 }
 
-// reversibleArchive is a --reversible archive's settings.
+// reversibleArchive is --reversible's settings: archiving, or restoring
+// an archive.
 type reversibleArchive struct {
-	effort  int // libjxl's, 1 to 9
+	restore bool
+	effort  int // libjxl's, 1 to 9; archiving only
 	workers int
 }
 
@@ -60,10 +63,11 @@ func checkReversible(cmd *cobra.Command, input, target string) (*reversibleArchi
 	if !cvReversible {
 		return nil, nil
 	}
+	restore := false
 	switch cvCodec {
 	case "jpegxl":
 	case "jpeg":
-		return nil, errors.New("--reversible --codec jpeg restores an archive, which isn't built yet")
+		restore = true
 	default:
 		return nil, errors.New("--reversible needs --codec jpegxl (archive) or --codec jpeg (restore)")
 	}
@@ -82,9 +86,16 @@ func checkReversible(cmd *cobra.Command, input, target string) (*reversibleArchi
 			return nil, fmt.Errorf("--reversible keeps the JPEG tiles as they are; it can't be combined with %s", f.name)
 		}
 	}
-	effort, err := parseReversibleQuality(cvQuality)
-	if err != nil {
-		return nil, err
+	effort := 0
+	if restore {
+		if cvQuality != "" {
+			return nil, errors.New("--reversible --codec jpeg restores the archived JPEG tiles; it takes no --quality")
+		}
+	} else {
+		var err error
+		if effort, err = parseReversibleQuality(cvQuality); err != nil {
+			return nil, err
+		}
 	}
 
 	f, err := wsireader.OpenFile(input)
@@ -104,7 +115,7 @@ func checkReversible(cmd *cobra.Command, input, target string) (*reversibleArchi
 	if workers <= 0 {
 		workers = runtime.NumCPU()
 	}
-	return &reversibleArchive{effort: effort, workers: workers}, nil
+	return &reversibleArchive{restore: restore, effort: effort, workers: workers}, nil
 }
 
 // parseReversibleQuality parses --quality for --reversible: empty, or
@@ -125,42 +136,82 @@ func parseReversibleQuality(q string) (int, error) {
 	return n, nil
 }
 
-// checkReversibleSource refuses a source whose levels aren't all JPEG.
-func checkReversibleSource(src source.Source) error {
+// checkSource refuses a source --reversible can't archive (a level that
+// isn't JPEG) or restore (a level that isn't a reversible JPEG XL
+// archive's).
+func (a *reversibleArchive) checkSource(src source.Source) error {
 	for _, lvl := range src.Levels() {
-		if c := lvl.Compression(); c != source.CompressionJPEG {
-			return fmt.Errorf("--reversible archives JPEG tiles; level %d is %s", lvl.Index(), c)
+		if err := a.checkLevel(lvl); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// levelArchive recompresses one level's tiles as reversible JPEG XL.
+func (a *reversibleArchive) checkLevel(lvl source.Level) error {
+	c := lvl.Compression()
+	if !a.restore {
+		if c != source.CompressionJPEG {
+			return fmt.Errorf("--reversible archives JPEG tiles; level %d is %s", lvl.Index(), c)
+		}
+		return nil
+	}
+	// The stored compression: wsireader's SVS and OME-TIFF readers don't
+	// name JPEG XL, which their formats don't define.
+	comp, _ := source.StoredShort(lvl, tiff.TagCompression)
+	if _, ok := source.StoredShort(lvl, tiff.TagWSISourcePhotometric); comp != tiff.CompressionJPEGXL || !ok {
+		return fmt.Errorf("--reversible --codec jpeg restores a reversible JPEG XL archive (made with --codec jpegxl --reversible); level %d isn't one (compression %d, no tag %d)",
+			lvl.Index(), comp, tiff.TagWSISourcePhotometric)
+	}
+	return nil
+}
+
+// levelArchive archives one level's tiles as reversible JPEG XL, or
+// restores them.
 type levelArchive struct {
-	// lvl reads the level's tiles as stored: bodies without the tables the
-	// reader splices in, for a level with JPEGTables.
+	// lvl reads the level's tiles as stored: for archiving a level with
+	// JPEGTables, bodies without the tables the reader splices in.
 	lvl source.Level
-	// tables is the level's JPEGTables, as stored; nil when its tiles are
+	// tables is the JPEG level's JPEGTables: the source's when archiving,
+	// the restored level's when restoring. nil when its tiles are
 	// standalone JPEGs.
 	tables []byte
-	// tags are the level's private tags (65088–65090).
+	// tags are an archived level's private tags (65088–65090).
 	tags []tiff.RawTag
+	// photometric is a restored level's Photometric.
+	photometric uint16
 
+	restore       bool
 	prefix        []byte
 	width, height int
 	effort        int
 }
 
-// level sets up archiving orig: a JPEG level of a TIFF-family source.
+// level sets up archiving or restoring orig, a level of a TIFF-family
+// source.
 func (a *reversibleArchive) level(orig source.Level) (*levelArchive, error) {
-	if orig.Compression() != source.CompressionJPEG {
-		return nil, fmt.Errorf("--reversible archives JPEG tiles; level %d is %s", orig.Index(), orig.Compression())
+	if err := a.checkLevel(orig); err != nil {
+		return nil, err
+	}
+	ts := orig.TileSize()
+	if a.restore {
+		la := &levelArchive{lvl: orig, restore: true, width: ts.X, height: ts.Y}
+		la.photometric, _ = source.StoredShort(orig, tiff.TagWSISourcePhotometric)
+		tables, tok := source.StoredTag(orig, tiff.TagWSISourceJPEGTables)
+		prefix, pok := source.StoredTag(orig, tiff.TagWSISourceTilePrefix)
+		if tok != pok {
+			return nil, fmt.Errorf("--reversible: level %d has one of tags %d and %d, not both",
+				orig.Index(), tiff.TagWSISourceJPEGTables, tiff.TagWSISourceTilePrefix)
+		}
+		if tok {
+			la.tables, la.prefix = tables.Raw, prefix.Raw
+		}
+		return la, nil
 	}
 	photometric, ok := source.StoredPhotometric(orig)
 	if !ok {
 		return nil, fmt.Errorf("--reversible: level %d has no Photometric tag to keep", orig.Index())
 	}
-	ts := orig.TileSize()
 	la := &levelArchive{lvl: orig, width: ts.X, height: ts.Y, effort: a.effort}
 	if sj, ok := source.StoredJPEGOf(orig); ok {
 		la.lvl = source.WithTileReader(orig, sj.BodyInto, sj.BodyMaxSize)
@@ -172,6 +223,14 @@ func (a *reversibleArchive) level(orig source.Level) (*levelArchive, error) {
 	}
 	la.tags = append(la.tags, tiff.RawTag{Tag: tiff.TagWSISourcePhotometric, Type: tiff.TypeSHORT, Value: []uint16{photometric}})
 	return la, nil
+}
+
+// convert archives or restores a stored tile.
+func (la *levelArchive) convert(stored []byte) ([]byte, error) {
+	if la.restore {
+		return la.rebuild(stored)
+	}
+	return la.recompress(stored)
 }
 
 // recompress turns a stored tile into its reversible JPEG XL: the tables
@@ -192,15 +251,45 @@ func (la *levelArchive) recompress(stored []byte) ([]byte, error) {
 	return jpegxl.RecompressJPEG(jpg, la.width, la.height, la.effort)
 }
 
-// archiveTile is a tile of a batch archiveBatch recompresses.
-type archiveTile struct {
-	x, y uint32
-	data []byte // the stored tile, then its JPEG XL
-	skip bool   // written as something else (shared or empty): not recompressed
+// rebuild turns an archived tile back into the tile it was archived from:
+// the JPEG rebuilt from its reconstruction data (checked against its
+// digest), with the tables archiving spliced in taken out again.
+func (la *levelArchive) rebuild(jxl []byte) ([]byte, error) {
+	jpg, err := wsijxl.ReconstructJPEG(jxl, la.width, la.height)
+	if err != nil {
+		return nil, err
+	}
+	if la.prefix == nil {
+		return jpg, nil
+	}
+	ref, err := wsireader.ReferencedJPEGTables(la.prefix, jpg)
+	if err != nil {
+		return nil, err
+	}
+	return wsireader.UnspliceJPEGTile(ref, jpg)
 }
 
-// archiveBatch recompresses the tiles of batch not marked skip, on up to
-// workers goroutines, in place. The first error names its tile.
+// jpegFirstTile is a restored level's tile (0, 0) as a complete JPEG, for
+// reading its framing; ok is false when it can't be read.
+func (la *levelArchive) jpegFirstTile() ([]byte, bool) {
+	buf := make([]byte, la.lvl.TileMaxSize())
+	n, err := la.lvl.TileInto(0, 0, buf)
+	if err != nil {
+		return nil, false
+	}
+	jpg, err := wsijxl.ReconstructJPEG(buf[:n], la.width, la.height)
+	return jpg, err == nil
+}
+
+// archiveTile is a tile of a batch archiveBatch converts.
+type archiveTile struct {
+	x, y uint32
+	data []byte // the stored tile, then the tile to write
+	skip bool   // written as something else (empty): not converted
+}
+
+// archiveBatch archives or restores the tiles of batch not marked skip, on
+// up to workers goroutines, in place. The first error names its tile.
 func (la *levelArchive) archiveBatch(batch []archiveTile, workers int) error {
 	if workers < 1 {
 		workers = 1
@@ -217,7 +306,7 @@ func (la *levelArchive) archiveBatch(batch []archiveTile, workers int) error {
 			defer wg.Done()
 			for i := range next {
 				t := &batch[i]
-				jxl, err := la.recompress(t.data)
+				out, err := la.convert(t.data)
 				if err != nil {
 					mu.Lock()
 					if ferr == nil {
@@ -226,7 +315,7 @@ func (la *levelArchive) archiveBatch(batch []archiveTile, workers int) error {
 					mu.Unlock()
 					continue
 				}
-				t.data = jxl
+				t.data = out
 			}
 		}()
 	}

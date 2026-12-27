@@ -15,8 +15,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   format as the source (a Philips TIFF becomes a generic TIFF); SVS and
   OME-TIFF archives need `--allow-nonconformant`. `--quality effort=N` sets
   libjxl's effort (default 7). A tile libjxl can't recompress reversibly
-  refuses the slide. Restoring an archive comes next. CMU-1.svs's archive is
-  38% smaller.
+  refuses the slide. CMU-1.svs's archive is 38% smaller.
+  `--codec jpeg --reversible` restores an archive: each level JPEG again,
+  with the source's JPEGTables, Photometric and stored tiles byte for byte
+  (each tile checked against its digest). CMU-1.svs restores in 9 s.
 
 ## [0.48.0] - 2026-12-27
 

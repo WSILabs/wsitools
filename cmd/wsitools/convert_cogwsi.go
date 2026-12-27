@@ -66,13 +66,13 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 	tileSizeDiffers := cvTileSize > 0 && cvTileSize != l0.TileSize().X
 	reencode := overlapping || cvCodec != "" || tileSizeDiffers
 	if cvArchive != nil {
-		if err := checkReversibleSource(src); err != nil {
+		if err := cvArchive.checkSource(src); err != nil {
 			return err
 		}
 		reencode = false
 	}
 
-	if !reencode {
+	if !reencode && cvArchive == nil {
 		// Verbatim tile-copy: honor the capability table for non-standard codecs
 		// (htj2k/avif/webp are conformant for cog-wsi and now copy verbatim). (#33)
 		var copyWarn string

@@ -44,7 +44,8 @@ const cogwsiEmptyNoData = "255"
 // into each: a COG stores a level's tiles at ascending offsets in
 // BLOCK_ORDER, which one copy pointed at from many slots breaks
 // (wsitools#178), and making it empty would change its color. arch, when
-// set, recompresses the JPEG tiles as reversible JPEG XL (--reversible).
+// set, recompresses the JPEG tiles as reversible JPEG XL, or restores an
+// archive's (--reversible).
 func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan, drops *tileDrops, arch *reversibleArchive) error {
 	levels := src.Levels()
 	var total int64
@@ -92,8 +93,14 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			IsL0:            lvl.Index() == 0,
 		}
 		// An archived level is JPEG XL, keeping what restoring it needs in
-		// its private tags.
-		if la != nil {
+		// its private tags; a restored level is JPEG again, with the
+		// source's tables and Photometric those tags kept.
+		switch {
+		case la != nil && la.restore:
+			spec.Compression = tiff.CompressionJPEG
+			spec.Photometric = la.photometric
+			spec.JPEGTables = la.tables
+		case la != nil:
 			spec.Compression = tiff.CompressionJPEGXL
 			spec.Photometric = 2
 			spec.ExtraTags = la.tags
