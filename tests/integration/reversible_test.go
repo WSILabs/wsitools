@@ -4,6 +4,7 @@ package integration
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,6 +180,68 @@ func restore(t *testing.T, bin, archive, out, to string) {
 	}
 }
 
+// reversibleMarks is what info --json and validate --json say about a
+// reversible archive.
+type reversibleMarks struct {
+	provenance string // info's metadata.reversible_archive
+	levels     int    // info's levels marked reversible
+	validated  string // the severity of validate's reversible-jpegxl finding, or ""
+	ok         bool   // validate passed
+}
+
+// levelCount is the number of levels of the slide at path.
+func levelCount(t *testing.T, path string) int {
+	t.Helper()
+	s, err := wsireader.OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	return len(s.Default().Levels)
+}
+
+func marksOf(t *testing.T, bin, path string) reversibleMarks {
+	t.Helper()
+	o, err := runCLI(bin, "info", "--json", path)
+	if err != nil {
+		t.Fatalf("info: %v\n%s", err, o)
+	}
+	var info struct {
+		Metadata struct {
+			ReversibleArchive string `json:"reversible_archive"`
+		} `json:"metadata"`
+		Levels []struct {
+			Reversible bool `json:"reversible"`
+		} `json:"levels"`
+	}
+	if err := json.Unmarshal([]byte(o), &info); err != nil {
+		t.Fatalf("info --json: %v\n%s", err, o)
+	}
+	m := reversibleMarks{provenance: info.Metadata.ReversibleArchive}
+	for _, l := range info.Levels {
+		if l.Reversible {
+			m.levels++
+		}
+	}
+	o, err = runCLI(bin, "validate", "--json", path)
+	m.ok = err == nil
+	var v struct {
+		Findings []struct {
+			Severity string `json:"severity"`
+			Code     string `json:"code"`
+		} `json:"findings"`
+	}
+	if jerr := json.Unmarshal([]byte(o), &v); jerr != nil {
+		t.Fatalf("validate --json: %v\n%s", jerr, o)
+	}
+	for _, f := range v.Findings {
+		if f.Code == "reversible-jpegxl" {
+			m.validated = f.Severity
+		}
+	}
+	return m
+}
+
 // TestReversibleArchive (wsitools#176 phase 3): --codec jpegxl --reversible
 // recompresses the JPEG tiles of an SVS, TIFF, OME-TIFF and COG-WSI, into
 // the same format, so every tile and every level's JPEGTables can be had
@@ -217,11 +280,56 @@ func TestReversibleArchive(t *testing.T) {
 			if a, b := fileSize(t, src), fileSize(t, out); b >= a {
 				t.Errorf("archive %d bytes, the source %d", b, a)
 			}
+			// The marks: info's levels and provenance, validate's finding (a
+			// warning where the format's readers have no JPEG XL).
+			sev := "info"
+			if c.to == "svs" || c.to == "ome-tiff" {
+				sev = "warning"
+			}
+			m := marksOf(t, bin, out)
+			srcLevels := levelCount(t, src)
+			if !strings.Contains(m.provenance, " transcode reversible-jpegxl libjxl=") || !strings.Contains(m.provenance, " lfs=0 effort=7") ||
+				m.levels != srcLevels || m.validated != sev || !m.ok {
+				t.Errorf("archive marks %+v; want the provenance, %d reversible levels, a %s finding, valid", m, srcLevels, sev)
+			}
 			back := filepath.Join(dir, "restored-"+c.to+c.ext)
 			restore(t, bin, out, back, "")
 			checkRestored(t, bin, src, back)
+			if m := marksOf(t, bin, back); m != (reversibleMarks{ok: true}) {
+				t.Errorf("restored slide's marks %+v; want none, valid", m)
+			}
 		})
 	}
+
+	t.Run("damaged", func(t *testing.T) {
+		// A tile whose JPEG doesn't rebuild fails validate.
+		out := filepath.Join(dir, "archive-tiff.tiff")
+		if _, err := os.Stat(out); err != nil {
+			t.Skip("no TIFF archive")
+		}
+		bad := filepath.Join(dir, "damaged.tiff")
+		b, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := wsireader.OpenFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		loc, err := a.Default().Levels[0].TileLocation(1, 1)
+		a.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b[loc.Offset+loc.Length-2] ^= 0xFF
+		if err := os.WriteFile(bad, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		o, err := runCLI(bin, "validate", bad)
+		if err == nil || !strings.Contains(o, "irreversible-tile") || !strings.Contains(o, "tile (1,1)") {
+			t.Errorf("validate passed a damaged archive, or didn't name its tile:\n%s", o)
+		}
+	})
 
 	t.Run("sparsified", func(t *testing.T) {
 		sp := filepath.Join(dir, "sparse.svs")

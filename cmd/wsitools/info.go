@@ -54,13 +54,16 @@ func init() {
 }
 
 type infoLevel struct {
-	Index       int           `json:"index"`
-	Width       int           `json:"width"`
-	Height      int           `json:"height"`
-	TileWidth   int           `json:"tile_width"`
-	TileHeight  int           `json:"tile_height"`
-	Compression string        `json:"compression"`
-	Quality     *quality.Info `json:"quality,omitempty"`
+	Index       int    `json:"index"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	TileWidth   int    `json:"tile_width"`
+	TileHeight  int    `json:"tile_height"`
+	Compression string `json:"compression"`
+	// Reversible marks a reversible JPEG XL archive's level (--reversible):
+	// its tiles rebuild the JPEGs they were recompressed from.
+	Reversible bool          `json:"reversible,omitempty"`
+	Quality    *quality.Info `json:"quality,omitempty"`
 	// TileOrder is the order the level's tile data is stored in, measured
 	// from the tile offsets (wsitools#86): a tileorder name, "unordered"
 	// when no known order fits, or "" when the reader builds the tiles
@@ -106,6 +109,9 @@ type infoMetadata struct {
 	// Depyramidized is the provenance `wsitools depyramidize` recorded:
 	// the dropped levels' geometry, codec and quality.
 	Depyramidized string `json:"depyramidized,omitempty"`
+	// ReversibleArchive is the provenance a reversible JPEG XL archive
+	// recorded (transcode --codec jpegxl --reversible).
+	ReversibleArchive string `json:"reversible_archive,omitempty"`
 }
 
 type infoResult struct {
@@ -160,19 +166,20 @@ func runInfo(cmd *cobra.Command, args []string) error {
 		SizeBytes: slideSize(path, src.Format(), stat),
 		Format:    src.Format(),
 		Metadata: infoMetadata{
-			Make:            md.Make,
-			Model:           md.Model,
-			SerialNumber:    md.SerialNumber,
-			Software:        md.Software,
-			Writer:          md.Writer,
-			MPP:             md.MPP,
-			MPPX:            md.MPPX,
-			MPPY:            md.MPPY,
-			Magnification:   md.Magnification,
-			ICCProfileBytes: len(md.ICCProfile),
-			Properties:      md.Properties,
-			Sparsified:      sparsifiedOf(src, path),
-			Depyramidized:   provenanceOf(src, path, "depyramidize"),
+			Make:              md.Make,
+			Model:             md.Model,
+			SerialNumber:      md.SerialNumber,
+			Software:          md.Software,
+			Writer:            md.Writer,
+			MPP:               md.MPP,
+			MPPX:              md.MPPX,
+			MPPY:              md.MPPY,
+			Magnification:     md.Magnification,
+			ICCProfileBytes:   len(md.ICCProfile),
+			Properties:        md.Properties,
+			Sparsified:        sparsifiedOf(src, path),
+			Depyramidized:     provenanceOf(src, path, "depyramidize"),
+			ReversibleArchive: reversibleProvenanceOf(src, path),
 		},
 	}
 	if !md.AcquisitionDateTime.IsZero() {
@@ -182,9 +189,19 @@ func runInfo(cmd *cobra.Command, args []string) error {
 	for i, lvl := range src.Levels() {
 		order := ""
 		st := levelStorage{tiles: lvl.Grid().X * lvl.Grid().Y}
+		compression, reversible := lvl.Compression().String(), false
+		var qual *quality.Info
 		if i < len(slideLevels) {
 			order = measuredTileOrder(cmd.Context(), &slideLevels[i])
 			st = measureLevelStorage(cmd.Context(), &slideLevels[i])
+			if levelReversible(&slideLevels[i]) {
+				// Named so even where the format's reader has no JPEG XL.
+				compression, reversible = source.CompressionJPEGXL.String(), true
+				qual = inspectReversibleLevel(&slideLevels[i])
+			}
+		}
+		if !reversible {
+			qual = inspectLevel(lvl)
 		}
 		result.Levels = append(result.Levels, infoLevel{
 			Index:       lvl.Index(),
@@ -192,8 +209,9 @@ func runInfo(cmd *cobra.Command, args []string) error {
 			Height:      lvl.Size().Y,
 			TileWidth:   lvl.TileSize().X,
 			TileHeight:  lvl.TileSize().Y,
-			Compression: lvl.Compression().String(),
-			Quality:     inspectLevel(lvl),
+			Compression: compression,
+			Reversible:  reversible,
+			Quality:     qual,
 			TileOrder:   order,
 			Tiles:       st.tiles,
 			StoredTiles: st.stored,
@@ -246,6 +264,9 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 	if r.Metadata.Depyramidized != "" {
 		fmt.Fprintf(w, "Depyramidized: %s\n", r.Metadata.Depyramidized)
 	}
+	if r.Metadata.ReversibleArchive != "" {
+		fmt.Fprintf(w, "Reversible archive: %s\n", r.Metadata.ReversibleArchive)
+	}
 	// MPP/Magnification == 0 means "unknown/unset" per source.Metadata; omit
 	// from human text. JSON always serializes the raw value for scripting.
 	if r.Metadata.MPPX > 0 && r.Metadata.MPPX == r.Metadata.MPPY {
@@ -286,9 +307,13 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 			fmt.Fprintln(w, "Levels:")
 		}
 		for _, lvl := range r.Levels {
+			comp := lvl.Compression
+			if lvl.Reversible {
+				comp += " (reversible)"
+			}
 			fmt.Fprintf(w, "  L%d  %d × %d   tile %d×%d   %s",
 				lvl.Index, lvl.Width, lvl.Height,
-				lvl.TileWidth, lvl.TileHeight, lvl.Compression)
+				lvl.TileWidth, lvl.TileHeight, comp)
 			if lvl.Quality != nil {
 				fmt.Fprintf(w, "  %s", formatQuality(lvl.Quality))
 			}

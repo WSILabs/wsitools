@@ -204,6 +204,11 @@ func probeUndecodableL0(path string) (int, []validateFinding) {
 			var msg string
 			if len(pl.Levels) == 0 {
 				msg = "no pyramid levels to decode"
+			} else if isReversibleLevel(&pl.Levels[0]) {
+				// A reversible JPEG XL archive's level: probeReversible
+				// rebuilds every tile's JPEG instead.
+				decoded++
+				continue
 			} else if x, y, err := probeFirstTile(&pl.Levels[0]); err != nil {
 				msg = fmt.Sprintf("L0 tile (%d,%d) is not decodable (unsupported/unregistered tile codec?): %v", x, y, err)
 			} else {
@@ -392,6 +397,25 @@ func runValidate(cmd *cobra.Command, args []string) error {
 			result.Worst = wsireader.Warning.String()
 			if validateStrict {
 				failed = true
+			}
+		}
+	}
+	// A reversible JPEG XL archive: every archived tile must rebuild its
+	// JPEG (the design's §5).
+	if !failed {
+		if levels, tiles, bad := probeReversible(path); len(bad) > 0 {
+			result.Findings = append(result.Findings, bad...)
+			result.OK = false
+			result.Worst = wsireader.Error.String()
+			failed = true
+		} else if levels > 0 {
+			f := reversibleArchiveFinding(result.Format, levels, tiles)
+			result.Findings = append(result.Findings, f)
+			if f.Severity == wsireader.Warning.String() {
+				result.Worst = wsireader.Warning.String()
+				failed = failed || validateStrict
+			} else if result.Worst == "" {
+				result.Worst = f.Severity
 			}
 		}
 	}

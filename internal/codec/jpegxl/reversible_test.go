@@ -57,6 +57,9 @@ func TestRecompressJPEG(t *testing.T) {
 			if !wsijxl.HasJPEGReconstruction(jxl) {
 				t.Error("no JPEG reconstruction data")
 			}
+			if !HasJPEGDigest(jxl) {
+				t.Error("no JPEG digest")
+			}
 			back, err := wsijxl.ReconstructJPEG(jxl, c.w, c.h)
 			if err != nil || !bytes.Equal(back, jpg) {
 				t.Errorf("rebuilt %d bytes (err %v), want the %d-byte JPEG", len(back), err, len(jpg))

@@ -19,6 +19,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `--codec jpeg --reversible` restores an archive: each level JPEG again,
   with the source's JPEGTables, Photometric and stored tiles byte for byte
   (each tile checked against its digest). CMU-1.svs restores in 9 s.
+  An archive says what it is: `info` shows its levels as `jpegxl
+  (reversible)`, with the quality of the JPEGs they rebuild (`"reversible":
+  true` in `--json`), and its provenance (`metadata.reversible_archive`);
+  `validate` rebuilds every archived tile against its digest, reporting a
+  `reversible-jpegxl` finding (a warning for SVS and OME-TIFF, whose viewers
+  have no JPEG XL) or `irreversible-tile` errors.
 
 ## [0.48.0] - 2026-12-27
 

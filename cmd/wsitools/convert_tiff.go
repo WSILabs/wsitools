@@ -250,6 +250,13 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 	default:
 		opts.ImageDescription = buildProvenanceDesc(src, "tile-copy", md)
 	}
+	if r := p.Reversible; r != nil {
+		if r.restore {
+			srcImageDesc = withoutReversibleProvenance(srcImageDesc)
+		} else {
+			p.Provenance = reversibleProvenance(r.effort)
+		}
+	}
 	if p.Provenance != "" {
 		switch container {
 		case "svs":
