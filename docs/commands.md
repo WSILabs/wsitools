@@ -691,10 +691,12 @@ Each target keeps it where its readers look for one:
 wsitools crop --rect 14633,18984,8105,7398 --description "tumor margin, block A2" -o roi.svs slide.svs
 ```
 
-An SVS crop's level 0 then reads, as ImageScope's would:
+An SVS crop's level 0 then reads as ImageScope's would, with a first line
+naming wsitools (ImageScope's names its own library, `Aperio Image Library
+v12.4.7`):
 
 ```
-Aperio Image Library v0.47.1
+Aperio Image, wsitools/0.49.0
 49152x40960 [14633,18984 8105x7398] (512x512) JPEG/RGB Q=88;tumor margin, block A2;<the source's description>
 ```
 
@@ -702,6 +704,10 @@ Aperio Image Library v0.47.1
   before them.
 - `|`, line breaks and other control characters are refused: SVS readers
   split the description on them.
+- Into SVS, TIFF and COG-WSI, text outside ASCII is refused: those keep it
+  in a TIFF ASCII field, and ImageScope reads its bytes in the Windows code
+  page, so UTF-8 shows garbled there (`café` as `cafÃ©`). OME-TIFF and DICOM
+  take any text.
 - DZI, SZI, IFE and BIF have no place for a description, so `--description`
   into them is refused, as it is with `--anonymous`.
 - `capabilities --json` shows the targets that take one as `description`.

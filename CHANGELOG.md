@@ -39,6 +39,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- An SVS crop, and an SVS thumbnail given `--description`, start their
+  ImageDescription `Aperio Image, wsitools/<version>`. They started
+  `Aperio Image Library v<wsitools version>`, which readers took for Aperio's
+  library: wsireader reported that as the writer and Aperio as the scanner's
+  maker. Conversions to SVS already wrote the new form.
+- `--description` refuses text outside ASCII into SVS, TIFF and COG-WSI,
+  which keep it in a TIFF ASCII field: Aperio ImageScope reads those bytes in
+  the Windows code page, so UTF-8 showed garbled (`café` as `cafÃ©`).
+  OME-TIFF and DICOM take any text.
+
 - `crop`, `downsample`, a lossless crop, `sparsify --rect` and `convert
   --factor` keep a lossless SVS lossless (wsitools#218). An LZW or
   uncompressed source into SVS was re-encoded as JPEG without notice; it is

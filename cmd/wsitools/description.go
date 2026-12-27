@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/spf13/pflag"
 
@@ -53,13 +54,29 @@ func applyDescription(text string) (reset func(), err error) {
 	return func() { outDescription = "" }, nil
 }
 
+// asciiDescriptionTargets keep the description in a TIFF ASCII field, which
+// is 7-bit: Aperio ImageScope reads its bytes in the Windows code page, so
+// UTF-8 shows garbled there ("café" as "cafÃ©"). OME-XML is UTF-8, and DICOM
+// declares its character set.
+var asciiDescriptionTargets = map[string]bool{"svs": true, "tiff": true, "cog-wsi": true}
+
 // checkDescriptionTarget refuses --description for a target with no place
-// for it.
+// for it, and text outside ASCII for a target that keeps it as ASCII.
 func checkDescriptionTarget(target string) error {
-	if outDescription == "" || descriptionTargets[target] {
+	if outDescription == "" {
 		return nil
 	}
-	return withCode(codeUsage, "", fmt.Errorf("--description: %s has no place for a description", target))
+	if !descriptionTargets[target] {
+		return withCode(codeUsage, "", fmt.Errorf("--description: %s has no place for a description", target))
+	}
+	if asciiDescriptionTargets[target] {
+		if i := strings.IndexFunc(outDescription, func(r rune) bool { return r > unicode.MaxASCII }); i >= 0 {
+			r, _ := utf8.DecodeRuneInString(outDescription[i:])
+			return withCode(codeUsage, "", fmt.Errorf("--description: %s keeps the description as ASCII, so it can't contain %q "+
+				"(Aperio ImageScope would show it garbled); OME-TIFF and DICOM take any text", target, r))
+		}
+	}
+	return nil
 }
 
 // describedL0 is L0's ImageDescription desc with the description added, by
@@ -106,7 +123,7 @@ func svsThumbnailDescription(im streamwriter.Image) string {
 	if strings.HasPrefix(im.Desc, "Aperio") {
 		return withAperioSegment(im.Desc, outDescription)
 	}
-	return fmt.Sprintf("Aperio Image Library v%s%s%dx%d -> %dx%d - ;%s", Version, aperioBannerEnd, im.L0W, im.L0H, im.W, im.H, outDescription)
+	return fmt.Sprintf("%s%s%dx%d -> %dx%d - ;%s", wsitoolsAperioBanner(), aperioBannerEnd, im.L0W, im.L0H, im.W, im.H, outDescription)
 }
 
 // describeImage is the streamwriter Describe hook: it adds the description

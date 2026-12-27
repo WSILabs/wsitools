@@ -240,12 +240,12 @@ func setAperioCodecDescriptor(d *AperioDescription, codec string) {
 // BuildCropImageDescription constructs the ImageDescription (tag 270) for a
 // crop, following Aperio ImageScope's recipe (docs/aperio-svs-crop-analysis.md):
 //
-//	Aperio Image Library v<wsitools-version>
+//	Aperio Image, wsitools/<wsitools-version>
 //	<baseW>x<baseH> [x,y cropWxcropH] (tileWxtileH) <codec> Q=q;<SOURCE-DESC-VERBATIM>|OriginalWidth = baseW|OriginalHeight = baseH
 //
-// The new header line keeps the literal "Aperio Image Library v" prefix so
+// The new header line is wsitoolsAperioBanner: it starts "Aperio", so
 // wsireader's SVS detector (matchSVS: HasPrefix "Aperio") recognizes the
-// output. The entire source description is appended verbatim after the ';'
+// output, and it names wsitools as the writer. The entire source description is appended verbatim after the ';'
 // (the provenance chain), so MPP/AppMag/ImageID/Left/Top and all scanner fields
 // are preserved unchanged. A fresh OriginalWidth/OriginalHeight pair (the
 // pre-crop base dims) is appended at the end.
@@ -256,11 +256,18 @@ func setAperioCodecDescriptor(d *AperioDescription, codec string) {
 // slide size ("v0.47.149152x40960"). Readers trim it.
 const aperioBannerEnd = " \r\n"
 
+// wsitoolsAperioBanner is the first line of an Aperio ImageDescription
+// wsitools writes, without aperioBannerEnd: "Aperio Image, wsitools/<v>",
+// in the form third-party writers use ("Aperio Image, Grundium Ocus"). It
+// starts "Aperio", as SVS readers require, and doesn't pass wsitools off as
+// Aperio's library ("Aperio Image Library v<v>"), which readers report as
+// the writer, with Aperio as the scanner's maker.
+func wsitoolsAperioBanner() string { return "Aperio Image, wsitools/" + Version }
+
 func BuildCropImageDescription(srcDesc string, baseW, baseH, x, y, cropW, cropH, tileW, tileH, quality int, codec string) string {
 	chain := strings.ReplaceAll(srcDesc, "\r\n", "\n")
 	var b strings.Builder
-	b.WriteString("Aperio Image Library v")
-	b.WriteString(Version)
+	b.WriteString(wsitoolsAperioBanner())
 	b.WriteString(aperioBannerEnd)
 	fmt.Fprintf(&b, "%dx%d [%d,%d %dx%d] (%dx%d) %s;", baseW, baseH, x, y, cropW, cropH, tileW, tileH, aperioCodecToken(codec, quality))
 	b.WriteString(chain)
