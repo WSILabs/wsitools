@@ -173,12 +173,41 @@ func (d *AperioDescription) Quality() (int, bool) {
 
 // aperioCodecDescriptor maps an output codec to the Aperio geometry-line codestream
 // descriptor: jpeg → "JPEG/RGB", jpeg2000 → "J2K/YUV16" (per Aperio's J2K SVS, e.g.
-// JP2K-33003-1.svs). Only the conformant SVS codecs are handled.
+// JP2K-33003-1.svs), lzw → "LZW" and none → "RAW" (as ImageScope's exports write
+// them). Only the SVS codecs are handled.
 func aperioCodecDescriptor(codec string) string {
-	if codec == "jpeg2000" {
+	switch codec {
+	case "jpeg2000":
 		return "J2K/YUV16"
+	case "lzw":
+		return "LZW"
+	case "none":
+		return "RAW"
 	}
 	return "JPEG/RGB"
+}
+
+// aperioCodecToken is the geometry line's codec token: the descriptor with
+// its quality ("JPEG/RGB Q=70"), or "LZW" or "RAW" alone, as ImageScope
+// writes a lossless one.
+func aperioCodecToken(codec string, quality int) string {
+	if isLosslessTIFFCodec(codec) {
+		return aperioCodecDescriptor(codec)
+	}
+	return fmt.Sprintf("%s Q=%d", aperioCodecDescriptor(codec), quality)
+}
+
+// aperioCodecTokenRE finds a geometry line's codec token and its quality.
+var aperioCodecTokenRE = regexp.MustCompile(`(JPEG/RGB|J2K/YUV16|J2K/MIL|LZW|RAW)( Q=\d+)?`)
+
+// svsTransformCodec reports whether the SVS crop/downsample writers take
+// codec ("" for the default).
+func svsTransformCodec(codec string) bool {
+	switch codec {
+	case "", "jpeg", "jpeg2000", "lzw":
+		return true
+	}
+	return false
 }
 
 // setAperioCodecDescriptor rewrites the codestream descriptor token on a parsed
@@ -186,12 +215,26 @@ func aperioCodecDescriptor(codec string) string {
 // codec differs from the source's).
 func setAperioCodecDescriptor(d *AperioDescription, codec string) {
 	want := aperioCodecDescriptor(codec)
-	for _, old := range []string{"JPEG/RGB", "J2K/YUV16"} {
-		if strings.Contains(d.GeometryLine, old) {
-			d.GeometryLine = strings.Replace(d.GeometryLine, old, want, 1)
-			return
-		}
+	if strings.Contains(d.GeometryLine, want) {
+		return
 	}
+	// A lossless token carries no quality; a lossy one gains or keeps one.
+	m := aperioCodecTokenRE.FindStringSubmatchIndex(d.GeometryLine)
+	if m == nil {
+		return
+	}
+	q := ""
+	if m[4] >= 0 {
+		q = d.GeometryLine[m[4]:m[5]]
+	}
+	tok := want
+	if !isLosslessTIFFCodec(codec) {
+		if q == "" {
+			q = " Q=85"
+		}
+		tok += q
+	}
+	d.GeometryLine = d.GeometryLine[:m[0]] + tok + d.GeometryLine[m[1]:]
 }
 
 // BuildCropImageDescription constructs the ImageDescription (tag 270) for a
@@ -219,7 +262,7 @@ func BuildCropImageDescription(srcDesc string, baseW, baseH, x, y, cropW, cropH,
 	b.WriteString("Aperio Image Library v")
 	b.WriteString(Version)
 	b.WriteString(aperioBannerEnd)
-	fmt.Fprintf(&b, "%dx%d [%d,%d %dx%d] (%dx%d) %s Q=%d;", baseW, baseH, x, y, cropW, cropH, tileW, tileH, aperioCodecDescriptor(codec), quality)
+	fmt.Fprintf(&b, "%dx%d [%d,%d %dx%d] (%dx%d) %s;", baseW, baseH, x, y, cropW, cropH, tileW, tileH, aperioCodecToken(codec, quality))
 	b.WriteString(chain)
 	fmt.Fprintf(&b, "|OriginalWidth = %d|OriginalHeight = %d", baseW, baseH)
 	return b.String()
@@ -239,7 +282,7 @@ func SyntheticAperioDescription(l0W, l0H, tileW, tileH uint32, quality int, mpp,
 		soft += " (from " + srcSoftware + ")"
 	}
 	soft += " " // see aperioBannerEnd
-	geom := fmt.Sprintf("%dx%d (%dx%d) %s Q=%d", l0W, l0H, tileW, tileH, aperioCodecDescriptor(codec), quality)
+	geom := fmt.Sprintf("%dx%d (%dx%d) %s", l0W, l0H, tileW, tileH, aperioCodecToken(codec, quality))
 	d := &AperioDescription{
 		SoftwareLine: soft,
 		GeometryLine: geom,

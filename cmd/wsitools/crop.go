@@ -276,14 +276,14 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	}
 	// crop only crops — it preserves the source codec (to change codec, use
 	// convert). When the source codec has a wsitools encoder (jpeg/jpeg2000/…),
-	// re-encode in the SAME codec. A lossless source (LZW / uncompressed /
-	// Deflate) stays lossless only where the target's emitter can write it
-	// (tiff/ome-tiff/cog-wsi, #18); otherwise fall back to the jpeg default.
+	// re-encode in the SAME codec; a lossless source stays lossless, or is
+	// refused (keptSourceCodec, wsitools#18, #218).
 	if codecName == "" {
-		if c, cerr := reencodeCodecFor(source.CompressionOf(srcL0.Compression), ""); cerr == nil &&
-			(!isLosslessTIFFCodec(c) || transformKeepsLossless(target)) {
-			codecName = c
+		c, cerr := keptSourceCodec(source.CompressionOf(srcL0.Compression), target)
+		if cerr != nil {
+			return cerr
 		}
+		codecName = c
 	}
 	fac, knobs, resolvedCodec, err := resolveTransformCodec(codecName, qualityStrForResolve)
 	if err != nil {
@@ -298,8 +298,8 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	// SVS guard: SVS emitters support jpeg and jpeg2000 only (Aperio format
 	// constraint). Reject any other explicit --codec so the user gets a clear
 	// error instead of a silent fallback.
-	if target == "svs" && codecName != "" && codecName != "jpeg" && codecName != "jpeg2000" {
-		return withCode(codeUnsupportedCodec, "", fmt.Errorf("SVS crop/downsample supports jpeg or jpeg2000; use --to tiff for %s", codecName))
+	if target == "svs" && !svsTransformCodec(codecName) {
+		return withCode(codeUnsupportedCodec, "", fmt.Errorf("SVS crop/downsample supports jpeg, jpeg2000 or lzw; use --to tiff for %s", codecName))
 	}
 
 	// Re-encode quality: derive from resolved knobs (85 by default, or the

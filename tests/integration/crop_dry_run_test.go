@@ -43,7 +43,9 @@ func TestCropDryRunMatchesCrop(t *testing.T) {
 		{"cog-wsi", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", ".tiff", false, "100,150,1500,1300"},
 		{"cog-wsi lossless", "cog-wsi/CMU-1-Small-Region_cog-wsi.tiff", ".tiff", true, "100,150,1500,1300"},
 		{"dicom", "dicom/3DHISTECH-JP2K", "", false, "100,150,1500,1300"},
-		{"dicom lossless", "dicom/3DHISTECH-JP2K", "", true, "100,150,1500,1300"},
+		// A lossless crop into DICOM copies JPEG level-0 tiles only: it
+		// rebuilds the smaller levels as JPEG (wsitools#218).
+		{"dicom lossless", "dicom/Leica-4", "", true, "100,150,1500,1300"},
 	} {
 		c := c
 		t.Run(c.name, func(t *testing.T) {
