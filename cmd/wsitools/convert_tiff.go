@@ -1299,7 +1299,9 @@ func newSubfileTypeForAssoc(container, typ string) uint32 {
 func buildProvenanceDesc(src source.Source, codecName string, md source.Metadata) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "wsi-tools/%s transcode source=%s codec=%s", Version, src.Format(), codecName)
-	if md.MPP > 0 {
+	// mpp= only for square pixels: readers take it for both axes, over the
+	// XResolution/YResolution that carry each (wsitools#203).
+	if md.MPP > 0 && md.MPPX == md.MPPY {
 		fmt.Fprintf(&b, " mpp=%v", md.MPP)
 	}
 	if md.Magnification > 0 {

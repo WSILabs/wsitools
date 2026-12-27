@@ -171,6 +171,9 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	if err := checkDescriptionTarget(cvTo); err != nil {
 		return err
 	}
+	if err := checkSquarePixels(input, cvTo); err != nil {
+		return err
+	}
 	if err := checkAllZ(cmd); err != nil {
 		return err
 	}

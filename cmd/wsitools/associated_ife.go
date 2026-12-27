@@ -104,7 +104,7 @@ func rebuildIFEWithPlan(input, outPath string, plan ifeEditPlan) error {
 		Encoding:      encByte,
 		XExtent:       uint32(l0.X),
 		YExtent:       uint32(l0.Y),
-		MPP:           md.MPP.X,
+		MPP:           oneMPP(md.MPP.X, md.MPP.Y),
 		Magnification: md.Magnification,
 		Order:         order,
 	})

@@ -402,7 +402,7 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 	case "ife":
 		md := slide.Metadata()
 		_, err := copyIFE(dropped, j.output, ifeCopyOpts{
-			order: tileorder.RowMajor, mpp: md.MPP.X, mag: md.Magnification,
+			order: tileorder.RowMajor, mpp: oneMPP(md.MPP.X, md.MPP.Y), mag: md.Magnification,
 			emptyTiles: true, noAssociated: j.noAssociated,
 			attrs: map[string]string{j.ifeAttribute: prov},
 		})

@@ -64,7 +64,7 @@ func omeL0Description(src source.Source, noAssociated bool) (string, bool) {
 	l0 := src.Levels()[0]
 	return SyntheticOMEDescriptionWithMag(
 		uint32(l0.Size().X), uint32(l0.Size().Y),
-		md.MPP, md.MPP, md.Magnification, "Image", strings.TrimSpace(md.Make+" "+md.Model),
+		md.MPPX, md.MPPY, md.Magnification, "Image", strings.TrimSpace(md.Make+" "+md.Model),
 		OMEIdentity{Make: md.Make, Model: md.Model, SerialNumber: md.SerialNumber, Acquired: md.AcquisitionDateTime},
 		omeAssociatedSpecs(src, omeEditPlan{dropAll: noAssociated}),
 	), true

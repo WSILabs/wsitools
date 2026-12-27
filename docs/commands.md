@@ -387,6 +387,13 @@ during conversion), `--workers`.
   images, attributes). A 256px-tiled JPEG/AVIF source tile-copies verbatim;
   otherwise the pyramid is re-encoded.
 
+**Pixel size (MPP):** scanners often report slightly different X and Y pixel
+sizes (NDPI, MIRAX, Philips and 3DHISTECH slides differ by up to 0.3%).
+TIFF, COG-WSI, OME-TIFF, DICOM, DZI and SZI keep both. SVS, BIF and IFE have
+room for one value, so they get the mean of the two. A slide whose X and Y
+sizes are more than 1% apart has non-square pixels: converting it into SVS,
+BIF or IFE is refused, since one value would misstate an axis.
+
 ### `downsample`
 Reduce a slide by a power-of-2 `--factor N` (default 2) or to a `--target-mag M`,
 **preserving the source container** (SVS→SVS, OME-TIFF→OME-TIFF, generic

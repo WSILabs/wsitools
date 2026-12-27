@@ -114,10 +114,7 @@ func writeBIF(j bifJob) (int, error) {
 
 	md := src.Metadata()
 	baseMag := md.Magnification
-	mpp := md.MPPX
-	if mpp == 0 {
-		mpp = md.MPP
-	}
+	mpp := md.MPP // one value (source.OneMPP); non-square pixels are refused up front
 
 	// Per-level magnification (baseMag scaled by each level's downsample) +
 	// per-level TileSource (verbatim copy or JPEG re-encode).

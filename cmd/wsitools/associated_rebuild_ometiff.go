@@ -42,7 +42,7 @@ func rebuildOMETIFF(src source.Source, outPath string, plan omeEditPlan, fsync b
 	//   name, srcSoftware string, assoc []OMEAssoc).
 	l0Desc := SyntheticOMEDescription(
 		uint32(l0.Size().X), uint32(l0.Size().Y),
-		md.MPP, md.MPP, "Image", srcSoft,
+		md.MPPX, md.MPPY, "Image", srcSoft,
 		omeAssociatedSpecs(src, plan),
 	)
 	opts := streamwriter.Options{
