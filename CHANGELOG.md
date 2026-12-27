@@ -4,11 +4,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.47.1] - 2026-12-26
+
 ### Changed
 
 - An SVS always carries a thumbnail (wsitools#197), since SVS readers take
-  the image after level 0 as one: without it, they read the label as the
-  thumbnail, or ImageScope drops a reduced level.
+  the image after level 0 as one: without it, a reader can take the label
+  or a reduced level for the thumbnail. (ImageScope, told to leave the
+  thumbnail out, writes no reduced levels at all.)
   - `thumbnail remove` on an SVS is refused; use `thumbnail replace`.
   - `--no-associated` and `--drop-associated thumbnail` into SVS write a
     thumbnail rendered from the pyramid instead of none.
