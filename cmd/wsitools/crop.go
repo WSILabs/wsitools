@@ -193,6 +193,11 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		return source.OpenFailed(input, err)
 	}
 	defer src.Close()
+	// A lossless crop copies level 0's tiles but rebuilds the smaller
+	// levels, which couldn't be restored (wsitools#216).
+	if lossless && slideIsArchive(src) {
+		return errArchive("a lossless crop")
+	}
 
 	// Crop/downsample-with-rect decode → re-encode → write, so the SOURCE only
 	// needs to be readable; the writer comes from --to. The source-format→writer

@@ -415,6 +415,14 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 		})
 	}
 
+	if err := checkArchiveCopy(src, "cog-wsi"); err != nil {
+		return err
+	}
+	desc := fmt.Sprintf("source=%s; %s", src.Format(), prov)
+	// A copy of an archive keeps its provenance (wsitools#216).
+	if ap := reversibleProvenanceOf(src, j.input); ap != "" {
+		desc += " " + ap
+	}
 	md := src.Metadata()
 	w, err := createCOG(j.output, cogwsiwriter.Options{
 		BigTIFF:         cogwsiwriter.BigTIFFAuto,
@@ -426,7 +434,7 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 			ICCProfile: md.ICCProfile, Make: md.Make, Model: md.Model, Software: md.Software,
 			AcquisitionDateTime: md.AcquisitionDateTime,
 			SourceFormat:        src.Format(),
-			SourceImageDesc:     fmt.Sprintf("source=%s; %s", src.Format(), prov),
+			SourceImageDesc:     desc,
 		},
 	})
 	if err != nil {

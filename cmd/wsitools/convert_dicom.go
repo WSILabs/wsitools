@@ -50,6 +50,11 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	if src, err = keepConvertLevels(src); err != nil {
 		return err
 	}
+	// DICOM would copy an archive's tiles without its restore tags
+	// (wsitools#216; DICOM archives are wsitools#214).
+	if cvCodec == "" && sourceIsArchive(src) {
+		return errArchive("a copy into DICOM")
+	}
 
 	// Re-encode routing. Three triggers force a re-tile/re-encode through the engine
 	// (which owns the jpeg2000/htj2k DICOM frame encoders and can change tile size):

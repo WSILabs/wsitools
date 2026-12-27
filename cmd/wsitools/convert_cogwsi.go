@@ -73,6 +73,9 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 	}
 
 	if !reencode && cvArchive == nil {
+		if err := checkArchiveCopy(src, "cog-wsi"); err != nil {
+			return err
+		}
 		// Verbatim tile-copy: honor the capability table for non-standard codecs
 		// (htj2k/avif/webp are conformant for cog-wsi and now copy verbatim). (#33)
 		var copyWarn string
@@ -108,8 +111,14 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 		},
 	}
 
-	if cvArchive != nil && !cvArchive.restore {
+	switch {
+	case cvArchive != nil && !cvArchive.restore:
 		opts.Metadata.SourceImageDesc += " " + reversibleProvenance(cvArchive.effort)
+	case cvArchive == nil && !reencode:
+		// A copy of an archive keeps its provenance (wsitools#216).
+		if prov := reversibleProvenanceOf(src, input); prov != "" {
+			opts.Metadata.SourceImageDesc += " " + prov
+		}
 	}
 	w, err := createCOG(cvOutput, opts)
 	if err != nil {
