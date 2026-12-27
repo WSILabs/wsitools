@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -74,7 +75,12 @@ func reversibleTarget(target string) bool {
 // for (nil when --reversible is off).
 func checkReversible(cmd *cobra.Command, input, target string) (*reversibleArchive, error) {
 	if !cvReversible {
+		lossyJPEGXLNote(input)
 		return nil, nil
+	}
+	// Both directions need libjxl (wsitools#215).
+	if jpegxl.EncoderVersion() == "" {
+		return nil, unsupportedOp(errors.New("--reversible needs JPEG XL, which this build leaves out (-tags nojxl)"))
 	}
 	restore := false
 	switch cvCodec {
@@ -129,6 +135,25 @@ func checkReversible(cmd *cobra.Command, input, target string) (*reversibleArchi
 		workers = runtime.NumCPU()
 	}
 	return &reversibleArchive{restore: restore, effort: effort, workers: workers}, nil
+}
+
+// lossyJPEGXLNote notes on stderr that --codec jpegxl re-encodes a JPEG
+// slide's pixels, which is lossy, and that --reversible keeps its JPEGs
+// exactly (wsitools#215). A plain re-encode is what was asked for, so it's
+// a note, not a refusal.
+func lossyJPEGXLNote(input string) {
+	if cvCodec != "jpegxl" {
+		return
+	}
+	f, err := wsireader.OpenFile(input)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	if ls := f.Default().Levels; len(ls) > 0 && source.CompressionOf(ls[0].Compression) == source.CompressionJPEG {
+		fmt.Fprintln(os.Stderr, "note: --codec jpegxl re-encodes this slide's JPEG tiles from pixels, which loses detail; "+
+			"--reversible recompresses them instead, so they can be restored byte for byte")
+	}
 }
 
 // parseReversibleQuality parses --quality for --reversible: empty, or
