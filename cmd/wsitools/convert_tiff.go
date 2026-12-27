@@ -67,7 +67,7 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 	}
 
 	if cvArchive != nil {
-		if err := checkReversibleSource(src); err != nil {
+		if err := cvArchive.checkSource(src); err != nil {
 			return err
 		}
 		return runConvertTIFFTileCopy(cmd, src, input, target, start)
@@ -164,6 +164,9 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 	// instead of a blanket "no standard TIFF Compression tag" rejection). (#33)
 	var copyWarn string
 	for _, lvl := range src.Levels() {
+		if p.Reversible != nil {
+			break // a JPEG level, archived or restored (checkSource)
+		}
 		warn, err := checkTileCopyCodec(target, lvl.Compression(), p.AllowNonconformant)
 		if err != nil {
 			return fmt.Errorf("level %d: %w", lvl.Index(), err)
@@ -271,11 +274,25 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 	// also carries it by Aperio convention even when the photometric is RGB. It
 	// is omitted for a non-SVS RGB-tagged JPEG (the tag would be meaningless).
 	// Sampled from tile (0,0), independent of the write loop below.
-	if compressionTagFor(l0.Compression()) == tiff.CompressionJPEG && p.Reversible == nil {
+	// A restored slide's tiles are those its archive rebuilds; an archive's
+	// are JPEG XL, with none.
+	firstJPEG := func() ([]byte, bool) {
 		buf := make([]byte, l0.TileMaxSize())
-		if n, err := l0.TileInto(0, 0, buf); err == nil {
-			if container == "svs" || jpegTilePhotometric(buf[:n]) == codec.PhotometricYCbCr {
-				if h, v, ok := qualityjpeg.LumaSampling(buf[:n]); ok {
+		n, err := l0.TileInto(0, 0, buf)
+		return buf[:n], err == nil
+	}
+	isJPEG := compressionTagFor(l0.Compression()) == tiff.CompressionJPEG && p.Reversible == nil
+	if r := p.Reversible; r != nil && r.restore {
+		la, err := r.level(l0)
+		if err != nil {
+			return err
+		}
+		firstJPEG, isJPEG = la.jpegFirstTile, true
+	}
+	if isJPEG {
+		if tile, ok := firstJPEG(); ok {
+			if container == "svs" || jpegTilePhotometric(tile) == codec.PhotometricYCbCr {
+				if h, v, ok := qualityjpeg.LumaSampling(tile); ok {
 					opts.YCbCrSubSampling = []uint16{h, v}
 				}
 			}
@@ -961,7 +978,14 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		}
 		// An archived level is JPEG XL, keeping what restoring it needs in
 		// its private tags; the stored tiles' tables are spliced into each.
-		if la != nil {
+		// A restored level is JPEG again, with the source's tables and
+		// Photometric those tags kept.
+		switch {
+		case la != nil && la.restore:
+			spec.Compression = tiff.CompressionJPEG
+			spec.Photometric = la.photometric
+			spec.JPEGTables = la.tables
+		case la != nil:
 			spec.Compression = tiff.CompressionJPEGXL
 			spec.Photometric = codec.PhotometricRGB
 			spec.JPEGTables = nil
@@ -982,11 +1006,11 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		newShared := lh.NewSharedTile
 		if la != nil {
 			newShared = func(b []byte) (*streamwriter.SharedTile, error) {
-				jxl, err := la.recompress(b)
+				out, err := la.convert(b)
 				if err != nil {
 					return nil, reversibleError(lvl.Index(), fmt.Errorf("shared tile: %w", err))
 				}
-				return lh.NewSharedTile(jxl)
+				return lh.NewSharedTile(out)
 			}
 		}
 		var blank *streamwriter.SharedTile
@@ -1030,6 +1054,10 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		// The source's shared tiles stay shared, and its missing tiles become
 		// the level's white blank (tileSharing).
 		share := newTileSharing(context.Background(), lvl, func() ([]byte, error) {
+			if la != nil && la.restore {
+				// An archive stores every tile, as the copy that made it did.
+				return nil, fmt.Errorf("--reversible: level %d of the archive is missing a tile", lvl.Index())
+			}
 			return copyBlank(orig, lvl, tables, srcRawJP2K, [3]uint8{255, 255, 255})
 		}, newShared)
 		// fail aborts the level and waits for its drain to stop.

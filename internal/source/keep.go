@@ -72,7 +72,12 @@ func (l keptLevel) TileMaxSize() int {
 }
 
 func (l keptLevel) storedJPEG() (StoredJPEG, bool) { return StoredJPEGOf(l.Level) }
-func (l keptLevel) storedPhotometric() (uint16, bool) { return StoredPhotometric(l.Level) }
+func (l keptLevel) storedTags() (wsireader.TIFFTags, bool) {
+	if in, ok := l.Level.(storedTagsLevel); ok {
+		return in.storedTags()
+	}
+	return nil, false
+}
 
 func (l keptLevel) tileLocation(x, y int) (wsireader.TileLocation, error) {
 	if in, ok := l.Level.(tileLocationLevel); ok {

@@ -113,10 +113,76 @@ func checkArchive(t *testing.T, src, archive string) {
 	}
 }
 
+// checkRestored checks that restored has src's levels back: JPEG, with
+// src's JPEGTables and Photometric, none of the archive's tags 65088–65090,
+// and each stored tile src's; and src's pixels.
+func checkRestored(t *testing.T, bin, src, restored string) {
+	t.Helper()
+	s, err := wsireader.OpenFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	r, err := wsireader.OpenFile(restored)
+	if err != nil {
+		t.Fatalf("open the restored slide: %v", err)
+	}
+	defer r.Close()
+	sl, rl := s.Default().Levels, r.Default().Levels
+	if len(rl) != len(sl) {
+		t.Fatalf("%d levels, the source %d", len(rl), len(sl))
+	}
+	if n, m := len(r.AssociatedImages()), len(s.AssociatedImages()); n != m {
+		t.Errorf("%d associated images, the source %d", n, m)
+	}
+	for i := range sl {
+		sv, rv := &sl[i], &rl[i]
+		if c := levelShort(t, rv, 259); c != 7 {
+			t.Fatalf("L%d: compression %d, want JPEG (7)", i, c)
+		}
+		if p, want := levelShort(t, rv, 262), levelShort(t, sv, 262); p != want {
+			t.Errorf("L%d: Photometric %d, the source's %d", i, p, want)
+		}
+		if !bytes.Equal(levelTag(rv, 347), levelTag(sv, 347)) {
+			t.Fatalf("L%d: JPEGTables aren't the source's", i)
+		}
+		for _, tag := range []uint16{65088, 65089, 65090} {
+			if levelTag(rv, tag) != nil {
+				t.Errorf("L%d: the restored level has tag %d", i, tag)
+			}
+		}
+		g := sv.Grid
+		for y := range g.H {
+			for x := range g.W {
+				if !bytes.Equal(body(t, rv, x, y), body(t, sv, x, y)) {
+					t.Fatalf("L%d (%d,%d): the restored tile isn't the source's", i, x, y)
+				}
+			}
+		}
+	}
+	if h, want := pixelHash(t, bin, restored), pixelHash(t, bin, src); h != want {
+		t.Errorf("pixels %s, the source's %s", h, want)
+	}
+}
+
+// restore restores archive into out with transcode, or convert --to when
+// to is set.
+func restore(t *testing.T, bin, archive, out, to string) {
+	t.Helper()
+	args := []string{"transcode"}
+	if to != "" {
+		args = []string{"convert", "--to", to}
+	}
+	args = append(args, "--codec", "jpeg", "--reversible", "-o", out, archive)
+	if o, err := runCLI(bin, args...); err != nil {
+		t.Fatalf("restore: %v\n%s", err, o)
+	}
+}
+
 // TestReversibleArchive (wsitools#176 phase 3): --codec jpegxl --reversible
 // recompresses the JPEG tiles of an SVS, TIFF, OME-TIFF and COG-WSI, into
 // the same format, so every tile and every level's JPEGTables can be had
-// back byte for byte.
+// back byte for byte, and restoring the archive gives them back.
 func TestReversibleArchive(t *testing.T) {
 	bin := buildOnce(t)
 	in := filepath.Join(testdir(t), "svs/CMU-1-Small-Region.svs")
@@ -151,6 +217,9 @@ func TestReversibleArchive(t *testing.T) {
 			if a, b := fileSize(t, src), fileSize(t, out); b >= a {
 				t.Errorf("archive %d bytes, the source %d", b, a)
 			}
+			back := filepath.Join(dir, "restored-"+c.to+c.ext)
+			restore(t, bin, out, back, "")
+			checkRestored(t, bin, src, back)
 		})
 	}
 
@@ -164,6 +233,9 @@ func TestReversibleArchive(t *testing.T) {
 			t.Fatalf("archive: %v\n%s", err, o)
 		}
 		checkArchive(t, sp, out)
+		back := filepath.Join(dir, "restored-sparse.svs")
+		restore(t, bin, out, back, "")
+		checkRestored(t, bin, sp, back)
 	})
 
 	t.Run("keep-levels", func(t *testing.T) {
@@ -192,6 +264,9 @@ func TestReversibleArchive(t *testing.T) {
 			t.Fatalf("archive: %v\n%s", err, o)
 		}
 		checkArchive(t, ph, out)
+		back := filepath.Join(dir, "restored-philips.tiff")
+		restore(t, bin, out, back, "tiff")
+		checkRestored(t, bin, ph, back)
 	})
 }
 
@@ -213,7 +288,9 @@ func TestReversibleRefusals(t *testing.T) {
 	}{
 		{"no codec", []string{"convert", "--reversible"}, in, "needs --codec jpegxl"},
 		{"other codec", []string{"transcode", "--codec", "avif", "--reversible"}, in, "needs --codec jpegxl"},
-		{"restore", []string{"transcode", "--codec", "jpeg", "--reversible"}, in, "isn't built yet"},
+		{"restore a non-archive", []string{"transcode", "--codec", "jpeg", "--reversible"}, in, "isn't one"},
+		{"restore quality", []string{"transcode", "--codec", "jpeg", "--reversible", "--quality", "90"}, in, "takes no --quality"},
+		{"restore keep-levels", []string{"convert", "--codec", "jpeg", "--reversible", "--keep-levels", "0"}, in, "--keep-levels"},
 		{"cross format", []string{"convert", "--to", "tiff", "--codec", "jpegxl", "--reversible"}, in, "as svs only"},
 		{"quality", []string{"transcode", "--codec", "jpegxl", "--reversible", "--quality", "90"}, in, "only --quality effort=N"},
 		{"effort", []string{"transcode", "--codec", "jpegxl", "--reversible", "--quality", "effort=10"}, in, "want 1 to 9"},
