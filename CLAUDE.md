@@ -71,7 +71,7 @@ external names as they are (e.g. a `LICENCE` filename glob).
 - Source layer = `internal/source` (slide open + IFD walk). `WalkIFDs` is
   the slim format-aware walk; `WalkIFDsRaw` captures every directory entry
   for `dump-ifds --raw`.
-- WSI private TIFF tag namespace: 65080–65087 (see `internal/tiff/tags.go`).
+- WSI private TIFF tag namespace: 65080–65090 (see `internal/tiff/tags.go`).
 - Pipeline = `internal/pipeline` (worker-pool decode/process/encode), used
   by `convert --to svs|tiff|ome-tiff` and `downsample`.
 - Memory cap = `internal/memlimit`: sets `GOMEMLIMIT` to 75% of physical

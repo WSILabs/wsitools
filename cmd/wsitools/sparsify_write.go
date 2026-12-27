@@ -432,7 +432,7 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
-	if err := writeCOGWSI(w, src, j.rawJP2K, assocEditPlan{dropAll: j.noAssociated}, drops); err != nil {
+	if err := writeCOGWSI(w, src, j.rawJP2K, assocEditPlan{dropAll: j.noAssociated}, drops, nil); err != nil {
 		w.Abort()
 		return err
 	}

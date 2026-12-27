@@ -95,6 +95,7 @@ func init() {
 	convertCmd.Flags().BoolVar(&cvNoAssociated, "no-associated", false, "skip label/macro/thumbnail/overview")
 	addDropAssociatedFlag(convertCmd.Flags(), &cvDropAssoc)
 	addDescriptionFlag(convertCmd.Flags(), &cvDescription)
+	addReversibleFlag(convertCmd.Flags(), &cvReversible)
 	convertCmd.Flags().StringVar(&cvTileOrder, "tile-order", "row-major",
 		"Tile emission order within each level (row-major|column-major|hilbert|morton). "+
 			"COG-WSI / TIFF / OME-TIFF / IFE / DICOM accept all of them (DICOM writes "+
@@ -180,6 +181,10 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	if err := checkKeepLevels(cmd); err != nil {
 		return err
 	}
+	if cvArchive, err = checkReversible(cmd, input, cvTo); err != nil {
+		return err
+	}
+	defer func() { cvArchive = nil }()
 
 	codecSet := cmd.Flags().Changed("codec")
 	if cvLossless && !isDeepZoom(cvTo) {

@@ -59,9 +59,12 @@ WSI image classification when present.
 | 65085 | WSIMPPx | DOUBLE | L0 only | Microns per pixel, X axis. |
 | 65086 | WSIMPPy | DOUBLE | L0 only | Microns per pixel, Y axis. |
 | 65087 | WSIMagnification | DOUBLE | L0 only | Scanner objective magnification (e.g. `20`, `40`). |
+| 65088 | WSISourceJPEGTables | UNDEFINED | reversible JPEG XL levels | The source level's JPEGTables (tag 347), verbatim, for restoring its JPEG tiles. Absent when the source level had none. |
+| 65089 | WSISourceTilePrefix | UNDEFINED | reversible JPEG XL levels | The bytes the reader spliced into each source tile before its SOS marker (the tables' segments, then any marker the format adds), for taking them back out on restore. Absent when the source level had no JPEGTables. |
+| 65090 | WSISourcePhotometric | SHORT | reversible JPEG XL levels | The source level's Photometric (262), restored with its tiles. |
 
 The constants live in `internal/tiff/tags.go`. The reserved namespace is
-65080–65087; all eight are assigned, and all have names in the
+65080–65090; all eleven are assigned, and all have names in the
 `internal/tiff/tagnames.go` dictionary so `dump-ifds --raw` shows them by
 name.
 

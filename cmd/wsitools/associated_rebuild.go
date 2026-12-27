@@ -43,8 +43,9 @@ const cogwsiEmptyNoData = "255"
 // source stores once for many slots (a sparsified slide's blank) is copied
 // into each: a COG stores a level's tiles at ascending offsets in
 // BLOCK_ORDER, which one copy pointed at from many slots breaks
-// (wsitools#178), and making it empty would change its color.
-func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan, drops *tileDrops) error {
+// (wsitools#178), and making it empty would change its color. arch, when
+// set, recompresses the JPEG tiles as reversible JPEG XL (--reversible).
+func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan, drops *tileDrops, arch *reversibleArchive) error {
 	levels := src.Levels()
 	var total int64
 	for _, l := range levels {
@@ -69,6 +70,14 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		// JPEG tiles stay abbreviated, with the source's JPEGTables (the
 		// spec's §5; storedFraming).
 		lvl, tables := storedFraming(orig, false)
+		var la *levelArchive
+		if arch != nil {
+			var err error
+			if la, err = arch.level(orig); err != nil {
+				return err
+			}
+			lvl, tables = la.lvl, nil
+		}
 		spec := cogwsiwriter.LevelSpec{
 			ImageWidth:      uint32(lvl.Size().X),
 			ImageHeight:     uint32(lvl.Size().Y),
@@ -81,6 +90,13 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			BitsPerSample:   []uint16{8, 8, 8},
 			JPEGTables:      tables,
 			IsL0:            lvl.Index() == 0,
+		}
+		// An archived level is JPEG XL, keeping what restoring it needs in
+		// its private tags.
+		if la != nil {
+			spec.Compression = tiff.CompressionJPEGXL
+			spec.Photometric = 2
+			spec.ExtraTags = la.tags
 		}
 		h, err := w.AddLevel(spec)
 		if err != nil {
@@ -95,6 +111,36 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		// sequentially; for a source stored in that order this is also its
 		// file order (wsitools#86).
 		order := w.Order()
+		// An archive reads a batch of tiles, recompresses them together,
+		// then writes them in order; empty tiles stay empty.
+		var batch []archiveTile
+		write := func(t archiveTile) error {
+			var err error
+			if t.skip {
+				err = h.WriteEmptyTile(t.x, t.y)
+			} else {
+				err = h.WriteTile(t.x, t.y, t.data)
+			}
+			if err != nil {
+				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), t.x, t.y, err)
+			}
+			return bar.Tick()
+		}
+		flush := func() error {
+			if len(batch) == 0 {
+				return nil
+			}
+			if err := la.archiveBatch(batch, arch.workers); err != nil {
+				return reversibleError(lvl.Index(), err)
+			}
+			for _, t := range batch {
+				if err := write(t); err != nil {
+					return err
+				}
+			}
+			batch = batch[:0]
+			return nil
+		}
 		for i := 0; i < grid.X*grid.Y; i++ {
 			x, y := order.IndexToXY(uint32(i), uint32(grid.X), uint32(grid.Y))
 			tx, ty := int(x), int(y)
@@ -103,20 +149,32 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 			if !empty {
 				n, err = lvl.TileInto(tx, ty, buf)
 			}
+			t := archiveTile{x: x, y: y}
 			switch {
 			case empty, errors.Is(err, wsireader.ErrSparseTile):
-				err = h.WriteEmptyTile(x, y)
+				t.skip = true
 			case err != nil:
 				return fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
+			case la != nil:
+				t.data = append([]byte(nil), buf[:n]...)
 			default:
-				err = h.WriteTile(x, y, buf[:n])
+				t.data = buf[:n]
 			}
-			if err != nil {
-				return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err)
+			if la == nil {
+				if err := write(t); err != nil {
+					return err
+				}
+				continue
 			}
-			if err := bar.Tick(); err != nil {
-				return err
+			batch = append(batch, t)
+			if len(batch) >= arch.batchSize() {
+				if err := flush(); err != nil {
+					return err
+				}
 			}
+		}
+		if err := flush(); err != nil {
+			return err
 		}
 	}
 
@@ -220,7 +278,7 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
-	if err := writeCOGWSI(w, src, 0, plan, nil); err != nil {
+	if err := writeCOGWSI(w, src, 0, plan, nil, nil); err != nil {
 		w.Abort()
 		os.Remove(tmp)
 		return err
