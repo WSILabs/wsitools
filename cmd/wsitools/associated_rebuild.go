@@ -216,7 +216,7 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 		// Keep the source's tile order (wsitools#86).
 		DefaultOrder: sourceTileOrder(src),
 	}
-	w, err := cogwsiwriter.Create(tmp, opts)
+	w, err := createCOG(tmp, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}

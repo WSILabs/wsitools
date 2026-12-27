@@ -30,5 +30,7 @@ func init() {
 // dicomIdentity resolves the slide identity for a DICOM write of the slide at
 // input whose metadata is md.
 func dicomIdentity(md source.Metadata, input string) dicomwriter.Identity {
-	return dicomwriter.ResolveIdentity(md, input, dicomContainerID, dicomAnonymous)
+	id := dicomwriter.ResolveIdentity(md, input, dicomContainerID, dicomAnonymous)
+	id.ImageComments = outDescription
+	return id
 }

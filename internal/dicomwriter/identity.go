@@ -34,6 +34,9 @@ type Identity struct {
 	Barcode string
 	// PatientID (0010,0020). Type 2.
 	PatientID string
+	// ImageComments (0020,4000), user-supplied comments on the image
+	// (wsitools --description). LT; omitted when empty.
+	ImageComments string
 }
 
 const (
@@ -106,7 +109,7 @@ func (id Identity) withDefaults(md source.Metadata) Identity {
 // nonASCII reports whether any identity value needs a non-default character
 // repertoire (the writer then declares ISO_IR 192, UTF-8).
 func (id Identity) nonASCII() bool {
-	for _, s := range []string{id.ContainerID, id.SeriesDescription, id.AccessionNumber, id.Barcode, id.PatientID} {
+	for _, s := range []string{id.ContainerID, id.SeriesDescription, id.AccessionNumber, id.Barcode, id.PatientID, id.ImageComments} {
 		for _, r := range s {
 			if r > unicode.MaxASCII {
 				return true

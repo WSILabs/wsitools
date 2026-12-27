@@ -371,6 +371,7 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.InstanceNumber, []string{strconv.Itoa(spec.InstanceNumber)}),
 		mk(tag.FrameOfReferenceUID, []string{uids.FrameOfReference}),
 		mk(tag.PositionReferenceIndicator, []string{"SLIDE_CORNER"}),
+		mk(tag.ImageComments, strs(id.ImageComments)), // filtered when empty
 
 		// DimensionOrganization: TILED_FULL, or TILED_SPARSE with a
 		// Dimension Index Sequence (filtered out below for TILED_FULL).
@@ -473,6 +474,9 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 				continue
 			}
 			if id.SeriesDescription == "" && e.Tag == tag.SeriesDescription {
+				continue
+			}
+			if id.ImageComments == "" && e.Tag == tag.ImageComments {
 				continue
 			}
 			if spec.Derivation == "" && (e.Tag == tag.DerivationDescription || e.Tag == tag.ContributingEquipmentSequence) {

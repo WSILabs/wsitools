@@ -152,7 +152,7 @@ func cropToTIFF(p cropEmitParams) error {
 		codecLabel = "verbatim" // L0 tiles copied byte-identical; lower levels re-encoded JPEG
 	}
 	imageDesc := fmt.Sprintf("wsi-tools/%s crop source=%s codec=%s mpp=%v mag=%vx", Version, p.src.Format(), codecLabel, mppX, mag)
-	w, err := streamwriter.Create(p.output, streamwriter.Options{
+	w, err := createStream(p.output, streamwriter.Options{
 		BigTIFF:          bigtiffMode,
 		ImageDescription: imageDesc,
 		ToolsVersion:     Version,
@@ -269,7 +269,7 @@ func cropToSVS(p cropEmitParams) error {
 	// downsampled output dims, matching the old cropEmitSVS behavior.
 	bigtiffMode := streamwriterBigTIFF(p.bigtiffFlag, p.l0W, p.l0H)
 
-	wtr, err := streamwriter.Create(p.output, streamwriter.Options{
+	wtr, err := createStream(p.output, streamwriter.Options{
 		BigTIFF:          bigtiffMode,
 		ImageDescription: cropDesc,
 		ToolsVersion:     Version,
@@ -388,7 +388,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 	omeXML := SyntheticOMEDescriptionWithMag(uint32(p.outW), uint32(p.outH), mppX, mppY, mag, "Image", string(p.src.Format()),
 		OMEIdentity{Make: omeMD.ScannerManufacturer, Model: omeMD.ScannerModel, SerialNumber: omeMD.ScannerSerial, Acquired: omeMD.AcquisitionDateTime}, omeAssocs)
 
-	w, err := streamwriter.Create(p.output, streamwriter.Options{
+	w, err := createStream(p.output, streamwriter.Options{
 		BigTIFF:              bigtiffMode,
 		ImageDescription:     omeXML,
 		ToolsVersion:         Version,
@@ -486,7 +486,7 @@ func cropToCOGWSI(p cropEmitParams) error {
 		}
 	}
 
-	w, err := cogwsiwriter.Create(p.output, cogwsiwriter.Options{
+	w, err := createCOG(p.output, cogwsiwriter.Options{
 		BigTIFF:      bigTIFFMode,
 		ToolsVersion: Version,
 		DefaultOrder: p.order,

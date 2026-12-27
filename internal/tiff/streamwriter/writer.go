@@ -63,6 +63,7 @@ type Writer struct {
 
 	// L0 metadata from Options.
 	imageDescription string
+	describe         func(Image) string
 	make_            string
 	model            string
 	software         string
@@ -101,6 +102,7 @@ func Create(path string, opts Options) (*Writer, error) {
 		f:                f,
 		bigtiff:          bigtiff,
 		imageDescription: opts.ImageDescription,
+		describe:         opts.Describe,
 		make_:            opts.Make,
 		model:            opts.Model,
 		software:         opts.Software,
@@ -417,12 +419,10 @@ func (w *Writer) buildEntryBuilder(entry *imageEntry, isL0 bool) (*tiff.EntryBui
 	return w.buildStrippedEntries(entry, isL0)
 }
 
-// addL0Metadata appends ImageDescription, Make, Model, Software,
-// DateTime, SourceFormat, ToolsVersion to b when set.
+// addL0Metadata appends Make, Model, Software, DateTime, SourceFormat,
+// ToolsVersion to b when set (the ImageDescription is added by
+// addDescriptionAndExtras).
 func (w *Writer) addL0Metadata(b *tiff.EntryBuilder) {
-	if w.imageDescription != "" {
-		b.AddASCII(tiff.TagImageDescription, w.imageDescription)
-	}
 	if w.make_ != "" {
 		b.AddASCII(tiff.TagMake, w.make_)
 	}

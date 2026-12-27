@@ -416,7 +416,7 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 	}
 
 	md := src.Metadata()
-	w, err := cogwsiwriter.Create(j.output, cogwsiwriter.Options{
+	w, err := createCOG(j.output, cogwsiwriter.Options{
 		BigTIFF:         cogwsiwriter.BigTIFFAuto,
 		ToolsVersion:    Version,
 		DefaultOrder:    tileorder.RowMajor,

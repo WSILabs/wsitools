@@ -136,13 +136,15 @@ refuses something the document says otherwise.
       },
       "tile_orders": ["row-major"],
       "lossless_crop": {"source_codecs": ["jpeg", "jpeg2000", "lzw"]},
-      "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"]
+      "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"],
+      "description": true
     },
     "ife": {
       "codecs": {"conformant": ["jpeg", "avif"], "nonconformant": []},
       "tile_orders": ["column-major", "hilbert", "morton", "row-major"],
       "lossless_crop": {"source_codecs": ["jpeg", "avif"], "tile_size": 256},
-      "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"]
+      "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"],
+      "description": false
     }
   }
 }
@@ -175,6 +177,10 @@ refuses something the document says otherwise.
     leave out of the target, named as `info` names them. An SVS whose
     thumbnail is left out gets one rendered from the pyramid. A slide's own
     kinds are in `info --json`.
+  - `description`: whether `--description` can write to the target (SVS,
+    TIFF, COG-WSI, OME-TIFF and DICOM; see
+    [commands.md](commands.md#describing-the-image)). It's refused for the
+    others.
 
 Every target accepts `--factor`/`--target-mag` and `--rect`. When `--codec`
 is absent, `convert` copies the source's tiles if their codec is conformant

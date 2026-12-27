@@ -102,7 +102,7 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 		},
 	}
 
-	w, err := cogwsiwriter.Create(cvOutput, opts)
+	w, err := createCOG(cvOutput, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}

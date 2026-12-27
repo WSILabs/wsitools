@@ -59,7 +59,7 @@ func finalizeRebuild(src source.Source, outPath, container, l0Desc string, omeSy
 		return fmt.Errorf("source has no pyramid levels")
 	}
 	tmp := osutil.TempPath(outPath, ".tmp")
-	w, err := streamwriter.Create(tmp, opts)
+	w, err := createStream(tmp, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}

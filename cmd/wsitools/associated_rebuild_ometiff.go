@@ -70,7 +70,7 @@ func rebuildOMETIFF(src source.Source, outPath string, plan omeEditPlan, fsync b
 		opts.DateTime = md.AcquisitionDateTime
 	}
 	tmp := osutil.TempPath(outPath, ".tmp")
-	w, err := streamwriter.Create(tmp, opts)
+	w, err := createStream(tmp, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}

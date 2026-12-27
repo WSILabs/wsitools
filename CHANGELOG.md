@@ -4,6 +4,18 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- `--description TEXT` on `convert`, `crop`, `downsample`, `sparsify` and
+  `depyramidize` (wsitools#135) writes a description of the image where each
+  target keeps one: in an SVS, a `;` segment after the geometry in level 0's
+  and the thumbnail's ImageDescription, where Aperio ImageScope's Extract
+  Image Region puts it; `description="..."` in a TIFF or COG-WSI's
+  provenance; the OME-XML `<Description>`; DICOM Image Comments. Refused for
+  DZI, SZI, IFE and BIF, with `--anonymous`, and for text with `|` or
+  control characters. `capabilities --json` reports it per target as
+  `description`.
+
 ## [0.47.1] - 2026-12-26
 
 ### Changed
