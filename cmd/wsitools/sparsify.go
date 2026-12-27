@@ -264,6 +264,10 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 	if err := source.CheckBrightfield(s); err != nil {
 		return nil, source.OpenFailed(o.Input, err)
 	}
+	// Its shared blank tile couldn't be restored (wsitools#216).
+	if slideIsArchive(s) {
+		return nil, errArchive("sparsify")
+	}
 	if n := len(s.Pyramids()); n != 1 {
 		return nil, unsupportedOp(fmt.Errorf("sparsify: %s holds %d images (scanned regions); only a single image is supported", o.Input, n))
 	}

@@ -32,6 +32,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `reversible` per target. A refusal now names its reason and is an
   `unsupported_operation` error; a refused flag combination is a usage
   error. See docs/commands.md, "Reversible JPEG XL archives".
+  A copy of an archive into its own format (`convert`, `--keep-levels`,
+  `depyramidize`, associated-image edits) keeps each level's restore tags
+  and the provenance, so it still restores; `sparsify`, a lossless crop and
+  a copy into another format or DICOM refuse an archive (wsitools#216).
 
 ### Fixed
 

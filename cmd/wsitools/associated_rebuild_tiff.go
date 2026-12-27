@@ -92,5 +92,9 @@ func rebuildGenericTIFF(src source.Source, outPath string, plan omeEditPlan, fsy
 		return err
 	}
 	opts.ImageDescription = buildProvenanceDesc(src, "associated-edit", src.Metadata())
+	// A copy of an archive keeps its provenance (wsitools#216).
+	if prov := reversibleProvenanceOf(src, ""); prov != "" {
+		opts.ImageDescription += " " + prov
+	}
 	return finalizeRebuild(src, outPath, "tiff", "" /*l0Desc*/, false /*omeSynthetic*/, opts, plan, fsync)
 }
