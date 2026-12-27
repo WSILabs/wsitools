@@ -119,15 +119,22 @@ Three marks, from the tile up:
 2. **Each level:** tags 65088–65090, which only archived levels carry.
 3. **The slide:** provenance in the format's native place, as sparsify
    writes it: `wsitools/<v> transcode reversible-jpegxl libjxl=<version>
-   lfs=0 effort=<n>`. SVS: `|WSITools Reversible = ...`; OME:
-   `CommentAnnotation`; TIFF and COG-WSI: the provenance string.
+   lfs=0 effort=<n>`. SVS: `|WSITools Transcode = ...` (the key sparsify's
+   and depyramidize's helpers derive from the command); OME:
+   `CommentAnnotation` `Annotation:wsitools-transcode`; TIFF and COG-WSI:
+   the provenance string. Restore removes it.
 
 wsitools shows it:
 - `info` marks the level `jpegxl (reversible)`. `info --json` adds
   `"reversible": true` per level, from the level tags and the first stored
   tile.
+- `info` shows the quality of the JPEG a level's tiles rebuild.
 - `validate` checks that every tile of a marked level has reconstruction
-  data and a digest.
+  data and a digest, and rebuilds its JPEG against the digest; that stands
+  in for the decode probe, which an SVS or OME-TIFF reader can't run on
+  JPEG XL. A good archive gets a `reversible-jpegxl` finding: a warning for
+  SVS and OME-TIFF (their viewers have no JPEG XL), information otherwise.
+  A tile that fails is an `irreversible-tile` error.
 
 ## Archive, per tile
 

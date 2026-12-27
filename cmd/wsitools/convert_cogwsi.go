@@ -108,6 +108,9 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 		},
 	}
 
+	if cvArchive != nil && !cvArchive.restore {
+		opts.Metadata.SourceImageDesc += " " + reversibleProvenance(cvArchive.effort)
+	}
 	w, err := createCOG(cvOutput, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
