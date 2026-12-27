@@ -192,8 +192,8 @@ func downsampleToSVS(
 	}
 
 	// The source scale comes from its Aperio ImageDescription only for an SVS
-	// source, so AppMag/MPP and every scanner property round-trip verbatim via
-	// MutateForDownsample; any other source uses the reader's metadata, and
+	// source, so AppMag/MPP and every scanner property are kept
+	// (BuildDownsampleImageDescription); any other source uses the reader's metadata, and
 	// its output description is synthesized below.
 	r, err := openReduceSource(input, factor, targetMag, tileOrderName, true)
 	if err != nil {
@@ -207,14 +207,19 @@ func downsampleToSVS(
 	outMPP, _ := source.OneMPP(outMPPX, outMPPY) // non-square pixels are refused up front
 
 	// Build the output Aperio ImageDescription. An SVS source's description is
-	// mutated in place (preserving every scanner property); any other source
+	// chained after wsitools' banner and the reduced geometry, as a crop's is
+	// (every scanner property kept, MPP and AppMag scaled); any other source
 	// gets a synthetic Aperio-shaped document so the output still re-detects as
 	// SVS — the same fallback convert --to svs uses for non-SVS sources.
 	var imageDesc string
 	if svsSource {
-		desc.MutateForDownsample(factor, uint32(outW), uint32(outH))
-		setAperioCodecDescriptor(desc, resolvedCodec)
-		imageDesc = desc.Encode()
+		raw, rerr := source.ReadSourceImageDescription(input)
+		if rerr != nil || !strings.HasPrefix(raw, "Aperio") {
+			raw = desc.Encode()
+		}
+		outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
+		imageDesc = BuildDownsampleImageDescription(raw, srcL0.Size.W, srcL0.Size.H, outTile, outTile,
+			outW, outH, factor, qFromKnobs(knobs), resolvedCodec)
 	} else {
 		md := src.Metadata()
 		srcSoft := strings.TrimSpace(md.ScannerManufacturer + " " + md.ScannerModel)

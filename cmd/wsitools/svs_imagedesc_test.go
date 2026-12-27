@@ -25,18 +25,18 @@ func TestParseImageDescription(t *testing.T) {
 	}
 }
 
-func TestMutateForDownsample_Factor2(t *testing.T) {
-	d, _ := ParseImageDescription(sampleDesc)
-	d.MutateForDownsample(2, 23000, 16457) // new W/H = source/2
-	out := d.Encode()
-	if !strings.Contains(out, "AppMag = 20") {
-		t.Errorf("expected AppMag=20 in:\n%s", out)
+// TestBuildDownsampleImageDescription: wsitools' banner, the reduced
+// geometry in ImageScope's reduced-level form, then the source's
+// description chained, its MPP and AppMag scaled to the output's.
+func TestBuildDownsampleImageDescription(t *testing.T) {
+	got := BuildDownsampleImageDescription(cropTestOrigDesc, 78000, 30462, 256, 256, 39000, 15231, 2, 85, "jpeg")
+	want := "Aperio Image, wsitools/" + Version + " \r\n78000x30462 [0,0 78000x30462] (256x256) -> 39000x15231 JPEG/RGB Q=85;" +
+		"Aperio Image Library v10.0.51\n79560x30562 [0,100 78000x30462] (256x256) JPEG/RGB Q=30|AppMag = 10|MPP = 0.998|"
+	if !strings.HasPrefix(got, want) {
+		t.Errorf("got\n%q\nwant prefix\n%q", got, want)
 	}
-	if !strings.Contains(out, "MPP = 0.4994") {
-		t.Errorf("expected MPP=0.4994 in:\n%s", out)
-	}
-	if !strings.Contains(out, "23000x16457") {
-		t.Errorf("expected 23000x16457 in:\n%s", out)
+	if got := BuildDownsampleImageDescription(cropTestOrigDesc, 78000, 30462, 256, 256, 39000, 15231, 2, 85, "lzw"); !strings.Contains(got, "-> 39000x15231 LZW;") {
+		t.Errorf("an LZW output's token: %q", got)
 	}
 }
 
@@ -56,13 +56,12 @@ func TestAperioDescription_Quality(t *testing.T) {
 }
 
 func TestAperioCodecDescriptor(t *testing.T) {
-	if aperioCodecDescriptor("jpeg") != "JPEG/RGB" || aperioCodecDescriptor("jpeg2000") != "J2K/YUV16" {
-		t.Fatal("descriptor mapping wrong")
-	}
-	d := &AperioDescription{GeometryLine: "1000x1000 (256x256) JPEG/RGB Q=90"}
-	setAperioCodecDescriptor(d, "jpeg2000")
-	if !strings.Contains(d.GeometryLine, "J2K/YUV16") || strings.Contains(d.GeometryLine, "JPEG/RGB") {
-		t.Fatalf("not rewritten: %q", d.GeometryLine)
+	for codec, want := range map[string]string{
+		"jpeg": "JPEG/RGB Q=90", "jpeg2000": "J2K/YUV16 Q=90", "lzw": "LZW", "none": "RAW",
+	} {
+		if got := aperioCodecToken(codec, 90); got != want {
+			t.Errorf("%s: %q, want %q", codec, got, want)
+		}
 	}
 }
 

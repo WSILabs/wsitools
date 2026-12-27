@@ -39,11 +39,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
-- An SVS crop, and an SVS thumbnail given `--description`, start their
-  ImageDescription `Aperio Image, wsitools/<version>`. They started
+- An SVS crop or downsample, and an SVS thumbnail given `--description`,
+  start their ImageDescription `Aperio Image, wsitools/<version>`. They started
   `Aperio Image Library v<wsitools version>`, which readers took for Aperio's
   library: wsireader reported that as the writer and Aperio as the scanner's
-  maker. Conversions to SVS already wrote the new form.
+  maker. Conversions to SVS already wrote the new form. A downsample kept the
+  source's first line ("Aperio Image Library v10.0.51") although it
+  re-encoded every tile; like a crop, it now chains the source's description
+  after its own geometry (`<W>x<H> [0,0 <W>x<H>] (<tile>) -> <outW>x<outH>
+  ...`, ImageScope's form for a reduced level), with MPP and AppMag scaled.
 - `--description` refuses text outside ASCII into SVS, TIFF and COG-WSI,
   which keep it in a TIFF ASCII field: Aperio ImageScope reads those bytes in
   the Windows code page, so UTF-8 showed garbled (`café` as `cafÃ©`).
