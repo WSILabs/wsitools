@@ -616,9 +616,10 @@ func cropToDICOM(p cropEmitParams) error {
 				return fmt.Errorf("regenerate crop thumbnail: %w", rerr)
 			}
 		}
+		// The rebuilt levels are JPEG (checkLosslessTarget, wsitools#218).
 		comp := src.Levels()[0].Compression()
-		if comp != source.CompressionJPEG && comp != source.CompressionJPEG2000 {
-			return fmt.Errorf("--lossless into DICOM needs JPEG or JPEG 2000 source frames; got %s", comp)
+		if comp != source.CompressionJPEG {
+			return fmt.Errorf("--lossless into DICOM rebuilds the smaller levels as JPEG only; level 0 is %s", comp)
 		}
 		// L0 is verbatim (keeps its exact subsampling); honor the source's chroma
 		// subsampling on the re-encoded lower levels too so the pyramid is consistent

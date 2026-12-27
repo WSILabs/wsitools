@@ -89,8 +89,8 @@ func dispatchDownsampleByTarget(
 	}
 	// SVS emitters support jpeg and jpeg2000 only. Reject any other explicit
 	// --codec early so the user gets a clear error instead of silent fallback.
-	if target == "svs" && codecName != "" && codecName != "jpeg" && codecName != "jpeg2000" {
-		return withCode(codeUnsupportedCodec, "", fmt.Errorf("SVS crop/downsample supports jpeg or jpeg2000; use --to tiff for %s", codecName))
+	if target == "svs" && !svsTransformCodec(codecName) {
+		return withCode(codeUnsupportedCodec, "", fmt.Errorf("SVS crop/downsample supports jpeg, jpeg2000 or lzw; use --to tiff for %s", codecName))
 	}
 	switch target {
 	case "svs":
@@ -130,7 +130,10 @@ func runConvertFactor(cmd *cobra.Command, input, target string, start time.Time)
 	// codec (jpeg/jpeg2000) rather than forcing jpeg.
 	cn := cvCodec
 	if cn == "" {
-		cn = preservedSourceCodec(input, target)
+		var err error
+		if cn, err = preservedSourceCodec(input, target); err != nil {
+			return err
+		}
 	}
 	knobs, err := factorKnobs(input, cn, cvQuality)
 	if err != nil {

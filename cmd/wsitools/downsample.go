@@ -176,6 +176,13 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// downsample only downsamples: it keeps the source codec, a lossless one
+	// lossless, or refuses (wsitools#218); use convert to change codec.
+	codecName, err := preservedSourceCodec(input, target)
+	if err != nil {
+		return err
+	}
+
 	// Delegate to the shared dispatch (same engines used by convert --to X --factor N).
 	// bigtiff="" means auto; noAssociated=false (downsample always passes through associated images).
 	if err := dispatchDownsampleByTarget(
@@ -191,9 +198,7 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		"", // bigtiff: "" means auto (downsample has no --bigtiff flag)
 		dsForce,
 		false, // noAssociated: downsample always passes through associated images
-		// downsample only downsamples — preserve the source codec (jpeg/jpeg2000);
-		// use convert to change codec. Falls back to jpeg for un-encodable sources.
-		preservedSourceCodec(input, target),
+		codecName,
 		// qualityStr: downsample is jpeg-only, so bridge the int flag (default 85,
 		// the jpeg codec default) directly to the encoder's knob resolution. This is
 		// what makes `downsample --quality N` reach the encoder (the emitters resolve

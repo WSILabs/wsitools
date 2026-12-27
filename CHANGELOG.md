@@ -33,6 +33,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `unsupported_operation` error; a refused flag combination is a usage
   error. See docs/commands.md, "Reversible JPEG XL archives".
 
+### Fixed
+
+- `crop`, `downsample`, a lossless crop, `sparsify --rect` and `convert
+  --factor` keep a lossless SVS lossless (wsitools#218). An LZW or
+  uncompressed source into SVS was re-encoded as JPEG without notice; it is
+  now LZW, SVS's lossless codec, named `LZW` in the geometry line as
+  ImageScope writes it. A lossless source into DICOM, which has no lossless
+  codec wsitools writes, is refused rather than made JPEG; pass `--codec`
+  to `convert` to re-encode it. A lossless crop into DICOM refuses a level 0
+  that isn't JPEG, whose smaller levels it would have rebuilt as JPEG.
+
 ## [0.48.0] - 2026-12-27
 
 ### Added

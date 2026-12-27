@@ -78,9 +78,11 @@ func cropSource(ctx context.Context, src source.Source, slide *wsireader.Slide, 
 	if src.Format() == string(wsireader.FormatSVS) {
 		if d, err := ParseImageDescription(c.desc); err == nil {
 			q, _ := d.Quality()
+			// Level 0's tiles are copied as stored: name their codec.
 			name := "jpeg"
-			if ls[0].Compression() == source.CompressionJPEG2000 {
-				name = "jpeg2000"
+			switch c := ls[0].Compression(); c {
+			case source.CompressionJPEG2000, source.CompressionLZW, source.CompressionNone:
+				name = c.String()
 			}
 			base := ls[0].Size()
 			ts := ls[0].TileSize()
@@ -102,15 +104,15 @@ type rebuildCodec struct {
 }
 
 // sparsifyRebuildCodec picks the codec for a crop's rebuilt levels, by crop
-// --lossless's rule: the source's codec where wsitools encodes it and the
-// target can hold it (a lossless one only in tiff, ome-tiff and cog-wsi),
-// else JPEG; DICOM and IFE levels are JPEG. The quality is crop's default,
-// raised to the source's own; a JPEG keeps the source's chroma subsampling.
+// --lossless's rule: the source's codec where wsitools encodes it, a
+// lossless one kept lossless (keptSourceCodec, wsitools#218). A codec the
+// rebuild can't write is refused rather than made JPEG. The quality is
+// crop's default, raised to the source's own; a JPEG keeps the source's
+// chroma subsampling.
 func sparsifyRebuildCodec(slide *wsireader.Slide, l0 *wsireader.Level, target string) (rebuildCodec, error) {
-	name := "jpeg"
-	if c, err := reencodeCodecFor(source.CompressionOf(l0.Compression), ""); err == nil &&
-		(!isLosslessTIFFCodec(c) || transformKeepsLossless(target)) && target != "dicom" && target != "ife" {
-		name = c
+	name, err := keptSourceCodec(source.CompressionOf(l0.Compression), target)
+	if err != nil {
+		return rebuildCodec{}, err
 	}
 	fac, knobs, name, err := resolveTransformCodec(name, "")
 	if err != nil {
