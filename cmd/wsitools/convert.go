@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -214,6 +215,16 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		if warn != "" {
 			fmt.Fprintln(os.Stderr, "warning:", warn)
 		}
+	}
+
+	if cvDryRun || cvJSON {
+		switch {
+		case cvArchive == nil:
+			return withCode(codeUsage, "", errors.New("--dry-run and --json are for --reversible"))
+		case !cvDryRun:
+			return withCode(codeUsage, "", errors.New("--json needs --dry-run"))
+		}
+		return runReversibleDryRun(cmd.Context(), cmd.OutOrStdout(), input, cvTo, cvArchive)
 	}
 
 	if rectFlagsSet(cmd) && !isDeepZoom(cvTo) {

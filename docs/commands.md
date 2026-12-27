@@ -563,6 +563,78 @@ wsitools depyramidize --dry-run -o archive.svs slide.svs
 wsitools depyramidize -o archive.svs slide.svs
 ```
 
+### Reversible JPEG XL archives
+
+`--reversible` on `convert` and `transcode` is an archival step
+(wsitools#176): it recompresses a slide's JPEG tiles as JPEG XL with no
+further image loss, and restores them later byte for byte.
+
+```sh
+wsitools transcode --codec jpegxl --reversible --dry-run -o archive.svs slide.svs
+wsitools transcode --codec jpegxl --reversible --allow-nonconformant -o archive.svs slide.svs   # archive
+wsitools transcode --codec jpeg --reversible -o restored.svs archive.svs                        # restore
+```
+
+**Archiving** (`--codec jpegxl`) copies the slide into its own format (SVS,
+TIFF, OME-TIFF or COG-WSI; a Philips TIFF becomes a generic TIFF), and
+recompresses each JPEG tile with libjxl's JPEG reconstruction. Each JPEG XL
+tile carries the data to rebuild its JPEG exactly, LF smoothing is off, and
+a digest of the JPEG is stored in the tile. Every tile is checked to rebuild
+as it is written. The associated images are copied unchanged. Tiles are
+about a third smaller: CMU-1.svs, 177.6 MB, archives to 109.9 MB.
+`--quality effort=N` sets libjxl's effort, 1 to 9 (default 7). Each level
+keeps what restoring it needs in private tags 65088–65090 (its JPEGTables,
+the bytes its reader added to each tile, and its Photometric; see
+[tiff-tags.md](tiff-tags.md)).
+
+**Restoring** (`--codec jpeg`) gives back every level's JPEG tiles and
+JPEGTables byte for byte, each tile checked against its digest. The file
+itself isn't the original byte for byte: its directories and offsets differ.
+
+| | Guaranteed | Not guaranteed |
+|---|---|---|
+| Archive | every tile's JPEG and every level's JPEGTables recoverable byte for byte; no new image loss | readability in viewers without JPEG XL |
+| Restore | the original tiles and JPEGTables exactly | the original file byte for byte |
+
+**Reading an archive.** Few viewers open JPEG XL: OpenSlide and
+Bio-Formats/QuPath can't, nor can any SVS or OME-TIFF reader, which is why
+those archives need `--allow-nonconformant`. wsireader reads every archive,
+and tifffile/imagecodecs and GDAL read JPEG XL tiles in a TIFF (compression
+50002). Restore an archive before viewing it elsewhere.
+
+**How to tell an archive.** `info` shows its levels as
+`jpegxl (reversible)`, with the quality of the JPEGs they rebuild, and its
+provenance as `Reversible archive`, such as
+`wsitools/<version> transcode reversible-jpegxl libjxl=0.13.0 lfs=0 effort=7`.
+The provenance is in the SVS ImageDescription (`WSITools Transcode`), a
+CommentAnnotation in the OME-XML, or the TIFF and COG-WSI provenance string,
+and restoring removes it. `validate` rebuilds every archived tile against
+its digest: a good archive gets a `reversible-jpegxl` note (a warning for SVS
+and OME-TIFF), and a tile that doesn't rebuild is an `irreversible-tile`
+error.
+
+**Dry run.** `--dry-run` reads every tile's JPEG header for what libjxl
+can't recompress, recompresses 24 tiles per level to estimate the archive's
+size, and writes nothing; `--json` prints the report as JSON (see
+[machine-interface.md](machine-interface.md#reversible-dry-run)).
+
+**Refused**, writing nothing:
+- a JPEG libjxl can't recompress reversibly (arithmetic-coded, 12-bit,
+  lossless or CMYK, or tables it can't keep): a level holds one compression,
+  so the whole slide is refused, naming the tile;
+- levels that aren't JPEG, and other formats (DICOM, BIF, IFE, DZI, SZI,
+  NDPI, MRXS);
+- a different target from the source's format;
+- `--factor`, `--target-mag`, `--rect`, `--tile-size`, `--lossless`,
+  `--z all` and `--pyramid all`, and `--quality` other than `effort=N`;
+- for a restore, a slide that isn't an archive, `--quality` and
+  `--keep-levels`.
+
+Archiving composes with `--keep-levels` (archive level 0 alone, say) and
+with a sparsified slide, whose shared blank tiles stay shared.
+`capabilities --json` shows the targets that take `--reversible` as
+`reversible`.
+
 ### Choosing associated images
 
 `convert`, `crop`, `downsample`, `sparsify` and `depyramidize` copy a

@@ -1,11 +1,11 @@
 # Reversible JPEG XL: Design
 
-**Status:** settled with the maintainer on 2026-12-27; not built yet. Phase 3
+**Status:** settled with the maintainer on 2026-12-27; built in `WSILabs/wsitools#207` to `WSILabs/wsitools#211`. Phase 3
 of WSILabs/wsitools#176. Each question below ends with the decision.
 
 **Goal:** an archival step that recompresses a slide's JPEG tiles as JPEG XL
 with no further image loss, and a restore step that gives back every tile's
-JPEG and every level's JPEGTables byte for byte. On #176's sample, the tiles
+JPEG and every level's JPEGTables byte for byte. On `WSILabs/wsitools#176`'s sample, the tiles
 were about 31% smaller.
 
 ## What's already built
@@ -18,11 +18,11 @@ were about 31% smaller.
 | Tell whether a JPEG XL tile carries reconstruction data, without decoding | `jpegxl.HasJPEGReconstruction` (wsireader) |
 | Take the spliced tables back out, byte for byte | `wsireader.UnspliceJPEGTile` |
 | JPEG XL tiles in TIFF (compression 50002), read by wsireader, tifffile/imagecodecs, GDAL | `internal/codec/jpegxl` (from pixels), wsireader's `decoder/jpegxl` |
-| Tile copy that keeps shared and missing tiles, JPEG tiles abbreviated | `copyTIFFLevels`, `writeCOGWSI` (#179, #182, #193) |
-| libjxl 0.13 in every build | #205 (vcpkg), Homebrew, msys2 |
+| Tile copy that keeps shared and missing tiles, JPEG tiles abbreviated | `copyTIFFLevels`, `writeCOGWSI` (`WSILabs/wsitools#179`, `WSILabs/wsitools#182`, `WSILabs/wsitools#193`) |
+| libjxl 0.13 in every build | `WSILabs/wsitools#205` (vcpkg), Homebrew, msys2 |
 | Native provenance per format | sparsify, depyramidize (`sparsify_write.go`) |
 
-## Settled by #176's findings and wsireader#156/#166
+## Settled by `WSILabs/wsitools#176`'s findings and `WSILabs/wsireader#156` and `WSILabs/wsireader#166`
 
 - **Only TIFF compression 50002 can hold it.** Reconstruction data lives in
   the JPEG XL container's `jbrd` box. Compression 52546 (DNG 1.7) is a bare

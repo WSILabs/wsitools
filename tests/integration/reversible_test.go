@@ -426,3 +426,131 @@ func TestReversibleRefusals(t *testing.T) {
 		})
 	}
 }
+
+// TestReversibleDryRun: --dry-run checks every tile and estimates the
+// archive's size from a sample, writing nothing; a tile libjxl can't
+// recompress refuses the slide, in the dry run and the real run alike.
+func TestReversibleDryRun(t *testing.T) {
+	bin := buildOnce(t)
+	in := filepath.Join(testdir(t), "svs/CMU-1-Small-Region.svs")
+	if _, err := os.Stat(in); err != nil {
+		t.Skip("CMU-1-Small-Region.svs missing")
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.tiff")
+	if o, err := runCLI(bin, "convert", "--to", "tiff", "-o", src, in); err != nil {
+		t.Fatalf("build the source: %v\n%s", err, o)
+	}
+
+	type report struct {
+		DryRun               bool   `json:"dry_run"`
+		Target               string `json:"target"`
+		LibJXL               string `json:"libjxl"`
+		Effort               int    `json:"effort"`
+		InputBytes           int64  `json:"input_bytes"`
+		EstimatedOutputBytes *int64 `json:"estimated_output_bytes"`
+		RefusedTiles         int    `json:"refused_tiles"`
+		Levels               []struct {
+			StoredTiles  int `json:"stored_tiles"`
+			SampledTiles int `json:"sampled_tiles"`
+			RefusedTiles int `json:"refused_tiles"`
+			Refused      []struct {
+				X, Y   int
+				Reason string
+			} `json:"refused"`
+		} `json:"levels"`
+	}
+	dryRun := func(t *testing.T, path, out string, extra ...string) (report, string, error) {
+		t.Helper()
+		args := append([]string{"transcode", "--codec", "jpegxl", "--reversible", "--dry-run", "--json", "-o", out}, extra...)
+		o, err := runCLI(bin, append(args, path)...)
+		var r report
+		if i := strings.Index(o, "{"); i >= 0 {
+			if jerr := json.NewDecoder(strings.NewReader(o[i:])).Decode(&r); jerr != nil {
+				t.Fatalf("the report: %v\n%s", jerr, o)
+			}
+		}
+		if _, serr := os.Stat(out); serr == nil {
+			t.Errorf("the dry run wrote %s", out)
+		}
+		return r, o, err
+	}
+
+	t.Run("estimate", func(t *testing.T) {
+		out := filepath.Join(dir, "a.tiff")
+		r, o, err := dryRun(t, src, out, "--quality", "effort=5")
+		if err != nil {
+			t.Fatalf("%v\n%s", err, o)
+		}
+		if !r.DryRun || r.Target != "tiff" || r.Effort != 5 || r.LibJXL == "" || r.RefusedTiles != 0 || len(r.Levels) == 0 ||
+			r.Levels[0].SampledTiles == 0 || r.Levels[0].StoredTiles != 130 || r.EstimatedOutputBytes == nil {
+			t.Fatalf("report %+v", r)
+		}
+		if o, err := runCLI(bin, "transcode", "--codec", "jpegxl", "--reversible", "--quality", "effort=5", "-o", out, src); err != nil {
+			t.Fatalf("archive: %v\n%s", err, o)
+		}
+		got, est := fileSize(t, out), *r.EstimatedOutputBytes
+		if d := float64(est-got) / float64(got); d > 0.15 || d < -0.15 {
+			t.Errorf("estimated %d bytes, wrote %d", est, got)
+		}
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		// Tile (1,0) marked arithmetic-coded (SOF9), which libjxl can't
+		// recompress.
+		bad := filepath.Join(dir, "arith.tiff")
+		b, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := wsireader.OpenFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		loc, err := s.Default().Levels[0].TileLocation(1, 0)
+		s.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tile := b[loc.Offset : loc.Offset+loc.Length]
+		i := bytes.Index(tile, []byte{0xFF, 0xC0})
+		if i < 0 {
+			t.Fatal("tile (1,0) has no SOF0")
+		}
+		tile[i+1] = 0xC9
+		if err := os.WriteFile(bad, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out := filepath.Join(dir, "arith-archive.tiff")
+		r, o, err := dryRun(t, bad, out)
+		if err == nil || r.RefusedTiles != 1 || len(r.Levels) == 0 || r.Levels[0].RefusedTiles != 1 ||
+			len(r.Levels[0].Refused) != 1 || r.Levels[0].Refused[0].X != 1 || r.Levels[0].Refused[0].Y != 0 ||
+			!strings.Contains(r.Levels[0].Refused[0].Reason, "arithmetic coding") {
+			t.Errorf("dry run: %v, report %+v\n%s", err, r, o)
+		}
+		o, err = runCLI(bin, "transcode", "--codec", "jpegxl", "--reversible", "-o", out, bad)
+		if err == nil || !strings.Contains(o, "tile (1,0)") || !strings.Contains(o, "arithmetic coding") {
+			t.Errorf("archive: %v\n%s", err, o)
+		}
+		if _, err := os.Stat(out); err == nil {
+			t.Error("the refused archive was written")
+		}
+	})
+
+	t.Run("refusals", func(t *testing.T) {
+		for _, c := range []struct {
+			args []string
+			want string
+		}{
+			{[]string{"transcode", "--codec", "jpegxl", "--dry-run"}, "are for --reversible"},
+			{[]string{"transcode", "--codec", "jpegxl", "--reversible", "--json"}, "--json needs --dry-run"},
+			{[]string{"transcode", "--codec", "jpeg", "--reversible", "--dry-run"}, "doesn't report a restore"},
+		} {
+			out := filepath.Join(dir, "r.tiff")
+			o, err := runCLI(bin, append(append([]string{}, c.args...), "-o", out, src)...)
+			if err == nil || !strings.Contains(o, c.want) {
+				t.Errorf("%v: %v\n%s", c.args, err, o)
+			}
+		}
+	})
+}

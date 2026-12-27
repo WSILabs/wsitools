@@ -137,14 +137,16 @@ refuses something the document says otherwise.
       "tile_orders": ["row-major"],
       "lossless_crop": {"source_codecs": ["jpeg", "jpeg2000", "lzw"]},
       "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"],
-      "description": true
+      "description": true,
+      "reversible": true
     },
     "ife": {
       "codecs": {"conformant": ["jpeg", "avif"], "nonconformant": []},
       "tile_orders": ["column-major", "hilbert", "morton", "row-major"],
       "lossless_crop": {"source_codecs": ["jpeg", "avif"], "tile_size": 256},
       "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"],
-      "description": false
+      "description": false,
+      "reversible": false
     }
   }
 }
@@ -181,6 +183,10 @@ refuses something the document says otherwise.
     TIFF, COG-WSI, OME-TIFF and DICOM; see
     [commands.md](commands.md#describing-the-image)). It's refused for the
     others.
+  - `reversible`: whether `--reversible` archives a slide of this format as
+    reversible JPEG XL, and restores it (SVS, TIFF, OME-TIFF and COG-WSI, in
+    a build with libjxl's encoder; see
+    [commands.md](commands.md#reversible-jpeg-xl-archives)).
 
 Every target accepts `--factor`/`--target-mag` and `--rect`. When `--codec`
 is absent, `convert` copies the source's tiles if their codec is conformant
@@ -393,6 +399,64 @@ two documents for every container.
   `rect`'s origin for the source's), and `bytes` counts level 0 alone.
 
 Without `--json`, `--dry-run` prints the same as a summary.
+
+## Reversible dry run
+
+`wsitools transcode --codec jpegxl --reversible --dry-run --json -o OUT SLIDE`
+(or `convert ... --reversible --dry-run --json`) makes every check the
+archive makes, reads every stored tile's JPEG header for what libjxl can't
+recompress, recompresses a sample of tiles per level to estimate the
+archive's size, and prints the report on stdout. It writes nothing. A
+refusal of the flags or the slide is reported as the real run reports it. A
+tile that would be refused is listed in the report, and the run then ends
+with the real run's error (`unsupported_operation`).
+
+```json
+{
+  "schema": 1,
+  "dry_run": true,
+  "input": "CMU-1.svs",
+  "output": "archive.svs",
+  "target": "svs",
+  "would_overwrite": false,
+  "libjxl": "0.13.0",
+  "effort": 7,
+  "levels": [
+    {"index": 0, "size": {"w": 46000, "h": 32914}, "tile_size": {"w": 256, "h": 256},
+     "tiles": 23220, "stored_tiles": 23220, "stored_bytes": 157121023, "empty_tiles": 0,
+     "sampled_tiles": 24, "sampled_bytes": 195590, "sampled_archive_bytes": 123729,
+     "estimated_bytes": 99393767, "refused_tiles": 0}
+  ],
+  "input_bytes": 177552579,
+  "stored_bytes": 176601421,
+  "estimated_bytes": 111818087,
+  "estimated_output_bytes": 112769245,
+  "refused_tiles": 0
+}
+```
+
+The example is CMU-1.svs, with its levels 1 and 2 left out of `levels`. Its
+archive is 109,920,379 bytes: the estimate was 2.6% high.
+
+- `target` is the output format, the input's own (a Philips TIFF's is
+  `tiff`). `libjxl` is the encoder's version, `effort` its effort.
+- `levels` lists the levels the archive would hold, level 0 first.
+  `stored_tiles` and `stored_bytes` count the distinct stored tiles (a tile
+  several cells share counts once), `empty_tiles` the cells with none.
+  `sampled_tiles` were recompressed, `sampled_bytes` stored and
+  `sampled_archive_bytes` as JPEG XL; `estimated_bytes` is `stored_bytes`
+  scaled by their ratio, an estimate.
+- `refused_tiles` counts a level's tiles that would refuse the slide, and
+  `refused` lists the first ten, each `{"x", "y", "reason"}` (such as
+  `arithmetic coding: libjxl can't recompress this JPEG reversibly`).
+- `input_bytes` is the input's size, `stored_bytes` and `estimated_bytes`
+  the sums over the levels, and `estimated_output_bytes` the input less its
+  stored tiles plus their estimate. It is `null` with `--no-associated`,
+  `--drop-associated` or `--keep-levels`.
+- `would_overwrite` is true when the output exists and `--force` was given.
+
+Without `--json`, `--dry-run` prints the same as a summary. A restore
+(`--codec jpeg --reversible`) has no dry run.
 
 ## Depyramidize dry run
 
