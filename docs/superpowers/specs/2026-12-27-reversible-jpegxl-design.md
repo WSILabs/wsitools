@@ -73,8 +73,10 @@ wsitools transcode --codec jpeg --reversible -o restored.svs archive.svs        
 
 **Decided: the TIFF family, each into its own format:** SVS, TIFF,
 OME-TIFF and COG-WSI. Restore is then mechanical.
-- An SVS archive needs `--allow-nonconformant`, as any SVS with JPEG XL
-  tiles does (`capabilities.go`).
+- An SVS or OME-TIFF archive needs `--allow-nonconformant`, as any SVS or
+  OME-TIFF with JPEG XL tiles does (`capabilities.go`; Bio-Formats has no
+  JPEG XL). Found while building step 2.
+- A Philips TIFF archives into a generic TIFF, the TIFF it is.
 - `--reversible` refuses a cross-format target and every other target.
   DICOM's JPEG XL JPEG Recompression (1.2.840.10008.1.2.4.111) stays phase 4.
 

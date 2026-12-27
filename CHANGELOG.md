@@ -4,6 +4,20 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- `--reversible` on `convert` and `transcode` (wsitools#176): with `--codec
+  jpegxl`, an SVS, TIFF, OME-TIFF or COG-WSI slide's JPEG tiles are
+  recompressed as JPEG XL that rebuilds each JPEG byte for byte (libjxl's
+  JPEG reconstruction data, LF smoothing off, a digest in every tile, and
+  every tile checked on write). Each level keeps its JPEGTables, tile prefix
+  and Photometric in private tags 65088–65090. The output is the same
+  format as the source (a Philips TIFF becomes a generic TIFF); SVS and
+  OME-TIFF archives need `--allow-nonconformant`. `--quality effort=N` sets
+  libjxl's effort (default 7). A tile libjxl can't recompress reversibly
+  refuses the slide. Restoring an archive comes next. CMU-1.svs's archive is
+  38% smaller.
+
 ## [0.48.0] - 2026-12-27
 
 ### Added

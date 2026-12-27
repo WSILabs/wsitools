@@ -65,6 +65,12 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 	// JPEG-family codecs; cog-wsi has always tile-copied the wider set.)
 	tileSizeDiffers := cvTileSize > 0 && cvTileSize != l0.TileSize().X
 	reencode := overlapping || cvCodec != "" || tileSizeDiffers
+	if cvArchive != nil {
+		if err := checkReversibleSource(src); err != nil {
+			return err
+		}
+		reencode = false
+	}
 
 	if !reencode {
 		// Verbatim tile-copy: honor the capability table for non-standard codecs
@@ -111,7 +117,7 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 	if reencode {
 		err = reencodeCOGWSI(cmd.Context(), slide, src, w, plan, srcCodec, overlapping)
 	} else {
-		err = writeCOGWSI(w, src, rawJP2KTileCopyTag(input, src), plan, nil)
+		err = writeCOGWSI(w, src, rawJP2KTileCopyTag(input, src), plan, nil, cvArchive)
 	}
 	if err != nil {
 		w.Abort()

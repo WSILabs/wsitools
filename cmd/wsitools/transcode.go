@@ -16,7 +16,8 @@ crop (space) and downsample (resolution); to combine axes, use convert.
 Examples:
 
   wsitools transcode --codec avif -o slide.avif.tiff slide.tiff
-  wsitools transcode --codec jpeg2000 --quality reversible=true -o out.svs in.svs`,
+  wsitools transcode --codec jpeg2000 --quality reversible=true -o out.svs in.svs
+  wsitools transcode --codec jpegxl --reversible -o archive.tiff slide.tiff`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cvTo = ""
@@ -35,6 +36,7 @@ func init() {
 	transcodeCmd.Flags().BoolVar(&cvNoAssociated, "no-associated", false, "skip label/macro/thumbnail/overview")
 	addDropAssociatedFlag(transcodeCmd.Flags(), &cvDropAssoc)
 	addDescriptionFlag(transcodeCmd.Flags(), &cvDescription)
+	addReversibleFlag(transcodeCmd.Flags(), &cvReversible)
 	transcodeCmd.Flags().StringVar(&cvTileOrder, "tile-order", "row-major", "tile emission order (row-major|column-major|hilbert|morton)")
 	transcodeCmd.Flags().StringVar(&cvBigTIFFFlag, "bigtiff", "auto", "auto|on|off")
 	transcodeCmd.Flags().BoolVar(&cvAllowNonconformant, "allow-nonconformant", false, "write a valid-but-non-readable output with a warning")

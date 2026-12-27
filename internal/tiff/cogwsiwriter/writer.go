@@ -54,6 +54,9 @@ type LevelSpec struct {
 	// Predictor is TIFF tag 317, emitted only when > 1 (2 = horizontal
 	// differencing in the tile bytes).
 	Predictor uint16
+	// ExtraTags are written on the level's IFD as given, after the tags
+	// above: a reversible JPEG XL archive's private tags 65088–65090.
+	ExtraTags []tiff.RawTag
 }
 
 // LevelHandle is the per-level tile sink.
@@ -328,6 +331,7 @@ func (w *Writer) Close() error {
 			Compression:    lv.spec.Compression,
 			Predictor:      lv.spec.Predictor,
 			JPEGTables:     lv.spec.JPEGTables,
+			ExtraTags:      lv.spec.ExtraTags,
 			IsL0:           i == 0,
 			L0MetaExternal: l0MetaExternal,
 			NoData:         levelOpts.EmptyTileNoData,
@@ -613,6 +617,11 @@ func populateLevelIFD(b *tiff.EntryBuilder, spec LevelSpec, tileOffsets []uint64
 	b.AddASCII(tiff.TagWSIImageType, tiff.WSIImageTypePyramid)
 	b.AddLong(tiff.TagWSILevelIndex, []uint32{uint32(levelIdx)})
 	b.AddLong(tiff.TagWSILevelCount, []uint32{uint32(totalLevels)})
+	for _, t := range spec.ExtraTags {
+		if err := b.AddRaw(t); err != nil {
+			return fmt.Errorf("cogwsi: extra tag %d: %w", t.Tag, err)
+		}
+	}
 	if levelIdx == 0 {
 		if opts.Metadata.SourceImageDesc != "" {
 			b.AddASCII(270 /*ImageDescription*/, opts.Metadata.SourceImageDesc)

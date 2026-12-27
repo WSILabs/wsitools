@@ -66,8 +66,9 @@ const ResolutionUnitCentimeter uint16 = 3
 // empty tile (offset and byte count 0) as, and treats as no data.
 const TagGDALNoData uint16 = 42113
 
-// WSI private tag IDs (range 65080–65087) reserved by wsitools.
-// See docs/superpowers/specs/2026-05-20-cog-wsi-format.md §5.2.
+// WSI private tag IDs (range 65080–65090) reserved by wsitools.
+// See docs/superpowers/specs/2026-05-20-cog-wsi-format.md §5.2; 65088–65090
+// are reversible JPEG XL's (docs/superpowers/specs/2026-12-27-reversible-jpegxl-design.md).
 const (
 	TagWSIImageType     uint16 = 65080
 	TagWSILevelIndex    uint16 = 65081
@@ -77,4 +78,12 @@ const (
 	TagWSIMPPX          uint16 = 65085
 	TagWSIMPPY          uint16 = 65086
 	TagWSIMagnification uint16 = 65087
+
+	// A reversible JPEG XL archive's level (--reversible) keeps what
+	// restoring its JPEG tiles needs: the source level's JPEGTables (tag
+	// 347) verbatim, the prefix wsireader spliced into its tiles
+	// (Level.TilePrefix), and its Photometric.
+	TagWSISourceJPEGTables  uint16 = 65088 // UNDEFINED
+	TagWSISourceTilePrefix  uint16 = 65089 // UNDEFINED
+	TagWSISourcePhotometric uint16 = 65090 // SHORT
 )

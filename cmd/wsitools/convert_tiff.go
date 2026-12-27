@@ -66,6 +66,12 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 		return runConvertTIFFReencode(cmd, input, target, codecName, cvQuality, cvWorkers, start)
 	}
 
+	if cvArchive != nil {
+		if err := checkReversibleSource(src); err != nil {
+			return err
+		}
+		return runConvertTIFFTileCopy(cmd, src, input, target, start)
+	}
 	if tileCopyEligible(target, cvCodec, srcCodec, tiled, cvTileSize, l0.TileSize().X) {
 		return runConvertTIFFTileCopy(cmd, src, input, target, start)
 	}
@@ -111,6 +117,7 @@ func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target s
 	if err := tiffTileCopy(src, input, tiffCopyParams{
 		Output: cvOutput, Target: target, BigTIFF: cvBigTIFFFlag, TileOrder: cvTileOrder,
 		NoAssociated: cvNoAssociated, AllowNonconformant: cvAllowNonconformant,
+		Reversible: cvArchive,
 	}); err != nil {
 		return err
 	}
@@ -136,6 +143,9 @@ type tiffCopyParams struct {
 	// Drops, when set, replaces the tiles it names with its shared blank
 	// tiles (sparsify).
 	Drops *tileDrops
+	// Reversible, when set, recompresses the JPEG tiles as reversible
+	// JPEG XL (--reversible).
+	Reversible *reversibleArchive
 	// Provenance, when set, is recorded in the output's description
 	// (sparsify): an Aperio property, a CommentAnnotation in the OME-XML, or
 	// appended to the provenance string.
@@ -261,7 +271,7 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 	// also carries it by Aperio convention even when the photometric is RGB. It
 	// is omitted for a non-SVS RGB-tagged JPEG (the tag would be meaningless).
 	// Sampled from tile (0,0), independent of the write loop below.
-	if compressionTagFor(l0.Compression()) == tiff.CompressionJPEG {
+	if compressionTagFor(l0.Compression()) == tiff.CompressionJPEG && p.Reversible == nil {
 		buf := make([]byte, l0.TileMaxSize())
 		if n, err := l0.TileInto(0, 0, buf); err == nil {
 			if container == "svs" || jpegTilePhotometric(buf[:n]) == codec.PhotometricYCbCr {
@@ -291,7 +301,7 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 		defer s.Close()
 		slide = s
 	}
-	if err := writeTIFFTileCopy(w, src, rawJP2KTileCopyTag(input, src), container, srcImageDesc, omeSynthetic, omeEditPlan{dropAll: p.NoAssociated}, slide, false, p.Drops); err != nil {
+	if err := writeTIFFTileCopy(w, src, rawJP2KTileCopyTag(input, src), container, srcImageDesc, omeSynthetic, omeEditPlan{dropAll: p.NoAssociated}, slide, false, p.Drops, p.Reversible); err != nil {
 		w.Abort()
 		return err
 	}
@@ -853,10 +863,10 @@ func tileCopyLevelCompression(c source.Compression, srcRawJP2K uint16) uint16 {
 // each level out in the order the source stores it (an associated-image edit
 // rebuild, wsitools#86) where the source's order is a known one the container
 // accepts; otherwise levels use w's default order (--tile-order).
-func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide, keepOrder bool, drops *tileDrops) error {
+func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide, keepOrder bool, drops *tileDrops, arch *reversibleArchive) error {
 	bar := newTileProgress("copying", tileCount(src))
 	defer bar.Wait()
-	if err := copyTIFFLevels(w, src, srcRawJP2K, container, l0Desc, 0, keepOrder, bar, drops, func(level int) error {
+	if err := copyTIFFLevels(w, src, srcRawJP2K, container, l0Desc, 0, keepOrder, bar, drops, arch, func(level int) error {
 		_, err := emitSVSThumbnailAtL0(src, w, level, container, omeSynthetic, plan, slide)
 		return err
 	}); err != nil {
@@ -889,8 +899,9 @@ func levelJPEGPhotometric(lvl source.Level, fallback uint16) uint16 {
 // series (streamwriter.LevelSpec.Series), ticking bar per tile and calling
 // afterLevel after each level. l0Desc, when set, is the ImageDescription of
 // the level-0 IFD (SVS / OME-TIFF). drops, when set, names tiles to store as
-// the level's shared blank tile instead of copying (sparsify).
-func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, series int, keepOrder bool, bar *progressBar, drops *tileDrops, afterLevel func(level int) error) error {
+// the level's shared blank tile instead of copying (sparsify). arch, when
+// set, recompresses the JPEG tiles as reversible JPEG XL (--reversible).
+func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, series int, keepOrder bool, bar *progressBar, drops *tileDrops, arch *reversibleArchive, afterLevel func(level int) error) error {
 	levels := src.Levels()
 	// A verbatim-copied JPEG tile must be tagged with the photometric matching
 	// its own framing (JFIF/Adobe-YCbCr → YCbCr(6); bare/Aperio → RGB(2)).
@@ -910,9 +921,22 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		}
 		// A JPEG level keeps its tiles abbreviated, as stored, with the
 		// source's JPEGTables, where the output's reader decodes them so.
-		lvl, tables := storedFraming(orig, container == "svs")
-		if container == "svs" && tables != nil {
-			photometric = svsPhotometric(orig, photometric)
+		var (
+			lvl    source.Level
+			tables []byte
+			la     *levelArchive
+		)
+		if arch != nil {
+			var err error
+			if la, err = arch.level(orig); err != nil {
+				return err
+			}
+			lvl, tables = la.lvl, la.tables
+		} else {
+			lvl, tables = storedFraming(orig, container == "svs")
+			if container == "svs" && tables != nil {
+				photometric = svsPhotometric(orig, photometric)
+			}
 		}
 		spec := streamwriter.LevelSpec{
 			ImageWidth:      uint32(lvl.Size().X),
@@ -935,6 +959,14 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		if lvl.Index() == 0 && l0Desc != "" && (container == "svs" || container == "ome-tiff") {
 			spec.ExtraTags = buildL0ImageDescriptionTag(l0Desc)
 		}
+		// An archived level is JPEG XL, keeping what restoring it needs in
+		// its private tags; the stored tiles' tables are spliced into each.
+		if la != nil {
+			spec.Compression = tiff.CompressionJPEGXL
+			spec.Photometric = codec.PhotometricRGB
+			spec.JPEGTables = nil
+			spec.ExtraTags = append(spec.ExtraTags, la.tags...)
+		}
 
 		if keepOrder {
 			if o := source.StoredOrder(context.Background(), lvl); o != nil && w.AcceptsOrder(o) {
@@ -946,6 +978,17 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		if err != nil {
 			return fmt.Errorf("add level %d: %w", lvl.Index(), err)
 		}
+		// newShared makes a shared tile from a tile as stored.
+		newShared := lh.NewSharedTile
+		if la != nil {
+			newShared = func(b []byte) (*streamwriter.SharedTile, error) {
+				jxl, err := la.recompress(b)
+				if err != nil {
+					return nil, reversibleError(lvl.Index(), fmt.Errorf("shared tile: %w", err))
+				}
+				return lh.NewSharedTile(jxl)
+			}
+		}
 		var blank *streamwriter.SharedTile
 		if b := drops.blankFor(lvl.Index()); b != nil {
 			if tables != nil {
@@ -954,7 +997,7 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 					return fmt.Errorf("level %d: %w", lvl.Index(), err)
 				}
 			}
-			if blank, err = lh.NewSharedTile(b); err != nil {
+			if blank, err = newShared(b); err != nil {
 				return fmt.Errorf("level %d: %w", lvl.Index(), err)
 			}
 		}
@@ -988,7 +1031,7 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		// the level's white blank (tileSharing).
 		share := newTileSharing(context.Background(), lvl, func() ([]byte, error) {
 			return copyBlank(orig, lvl, tables, srcRawJP2K, [3]uint8{255, 255, 255})
-		}, lh.NewSharedTile)
+		}, newShared)
 		// fail aborts the level and waits for its drain to stop.
 		fail := func(err error) error {
 			lh.Abort(err)
@@ -997,6 +1040,27 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 		}
 		buf := make([]byte, lvl.TileMaxSize())
 		grid := lvl.Grid()
+		// An archive reads a batch of tiles, recompresses them together,
+		// then writes them in order.
+		var batch []archiveTile
+		flush := func() error {
+			if len(batch) == 0 {
+				return nil
+			}
+			if err := la.archiveBatch(batch, arch.workers); err != nil {
+				return reversibleError(lvl.Index(), err)
+			}
+			for _, t := range batch {
+				if err := lh.WriteTile(t.x, t.y, t.data); err != nil {
+					return fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), t.x, t.y, err)
+				}
+				if err := bar.Tick(); err != nil {
+					return err
+				}
+			}
+			batch = batch[:0]
+			return nil
+		}
 		// Read in the level's output order, so the reorder buffer never holds
 		// or spills a tile (wsitools#86). For a source already stored in that
 		// order this is also its file order.
@@ -1025,6 +1089,21 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 					return fail(fmt.Errorf("read tile L%d(%d,%d): %w", lvl.Index(), tx, ty, rerr))
 				}
 			}
+			if la != nil && shared == nil {
+				batch = append(batch, archiveTile{x: x, y: y, data: append([]byte(nil), buf[:n]...)})
+				if len(batch) >= arch.batchSize() {
+					if err := flush(); err != nil {
+						return fail(err)
+					}
+				}
+				continue
+			}
+			if la != nil {
+				// Written after the tiles read before it.
+				if err := flush(); err != nil {
+					return fail(err)
+				}
+			}
 			if shared != nil {
 				if err := lh.WriteSharedTile(x, y, shared); err != nil {
 					return fail(fmt.Errorf("write tile L%d(%d,%d): %w", lvl.Index(), tx, ty, err))
@@ -1041,6 +1120,9 @@ func copyTIFFLevels(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16
 			if err := bar.Tick(); err != nil {
 				return fail(err)
 			}
+		}
+		if err := flush(); err != nil {
+			return fail(err)
 		}
 		// Signal end of input; wait for the concurrent drain to finish
 		// writing all tiles for this level.

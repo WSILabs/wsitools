@@ -71,7 +71,8 @@ func checkKeepLevels(cmd *cobra.Command) error {
 		set  bool
 		flag string
 	}{
-		{cmd.Flags().Changed("codec"), "--codec"},
+		// --reversible archives the kept levels' tiles exactly.
+		{cmd.Flags().Changed("codec") && !(cvReversible && cvCodec == "jpegxl"), "--codec"},
 		{cvFactor != 1 || cvTargetMag != 0, "--factor/--target-mag"},
 		{rectFlagsSet(cmd), "--rect"},
 		{cvTileSize > 0, "--tile-size"},

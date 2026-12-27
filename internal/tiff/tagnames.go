@@ -239,4 +239,7 @@ var tagNames = map[uint16]string{
 	65085: "WSIMPPx",
 	65086: "WSIMPPy",
 	65087: "WSIMagnification",
+	65088: "WSISourceJPEGTables",
+	65089: "WSISourceTilePrefix",
+	65090: "WSISourcePhotometric",
 }

@@ -33,9 +33,10 @@ type levelLayoutInput struct {
 	GridX        uint32 // tiles per row; GridY = TileCount/GridX (for emission-order placement)
 	TileGeometry tileGeom
 	Compression  uint16
-	Predictor    uint16 // tag 317 (emitted only when > 1)
-	JPEGTables   []byte // optional, abbreviated-JPEG mode
-	IsL0         bool   // true for pyramid index 0 — gets the L0 metadata tags
+	Predictor    uint16        // tag 317 (emitted only when > 1)
+	JPEGTables   []byte        // optional, abbreviated-JPEG mode
+	ExtraTags    []tiff.RawTag // written as given (LevelSpec.ExtraTags)
+	IsL0         bool          // true for pyramid index 0 — gets the L0 metadata tags
 	// L0MetaExternal is the exact upper-bound external byte size of the L0
 	// metadata tags (ImageDescription, scanner strings, MPP/mag doubles,
 	// resolution, ICC). Replaces the old fixed 2 KiB guess. 0 for non-L0.
@@ -274,6 +275,9 @@ func ifdSizeForLevel(lv levelLayoutInput, big bool) (uint64, uint64) {
 		// metadata sum below covers only the L0-specific tags).
 		external += 8
 	}
+	for _, t := range lv.ExtraTags {
+		external += rawTagExternal(t, big)
+	}
 	if lv.NoData != "" {
 		// GDAL_NODATA ASCII, NUL-terminated, external past the inline cap.
 		if n := uint64(len(lv.NoData) + 1); (!big && n > 4) || (big && n > 8) {
@@ -329,7 +333,7 @@ func countTagsForLevel(lv levelLayoutInput) int {
 	// Compression, PhotometricInterpretation, SamplesPerPixel, PlanarConfig,
 	// TileWidth, TileLength, TileOffsets, TileByteCounts, WSIImageType,
 	// WSILevelIndex, WSILevelCount. (15)
-	n := 15
+	n := 15 + len(lv.ExtraTags)
 	if lv.JPEGTables != nil {
 		n++ // JPEGTables
 	}
@@ -362,6 +366,32 @@ func countTagsForAssociated(a associatedLayoutInput) int {
 		n++ // JPEGTables (347)
 	}
 	return n
+}
+
+// rawTagExternal is the most external bytes t takes: none when its value
+// fits the entry's inline slot, else its size rounded up to a word.
+func rawTagExternal(t tiff.RawTag, big bool) uint64 {
+	var n uint64
+	switch v := t.Value.(type) {
+	case []byte:
+		n = uint64(len(v))
+	case string:
+		n = uint64(len(v) + 1)
+	case []uint16:
+		n = 2 * uint64(len(v))
+	case []uint32:
+		n = 4 * uint64(len(v))
+	case []uint64:
+		n = 8 * uint64(len(v))
+	case []float64:
+		n = 8 * uint64(len(v))
+	case [2][]uint32:
+		n = 8 * uint64(len(v[0]))
+	}
+	if inline := uint64(4); n <= inline || (big && n <= 8) {
+		return 0
+	}
+	return alignUp(n, 2)
 }
 
 func alignUp(v, align uint64) uint64 {

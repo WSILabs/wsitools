@@ -64,3 +64,33 @@ func StoredJPEGOf(lvl Level) (StoredJPEG, bool) {
 func WithTileReader(lvl Level, read func(x, y int, dst []byte) (int, error), maxSize int) Level {
 	return keptLevel{Level: lvl, index: lvl.Index(), read: read, maxSize: maxSize}
 }
+
+type storedPhotometricLevel interface {
+	storedPhotometric() (uint16, bool)
+}
+
+func (l *opentileLevel) storedPhotometric() (uint16, bool) {
+	tags, ok := l.lvl.TIFFTags()
+	if !ok {
+		return 0, false
+	}
+	t, ok := tags.Tag(262)
+	if !ok {
+		return 0, false
+	}
+	v, ok := t.Uints()
+	if !ok || len(v) != 1 || v[0] > 0xFFFF {
+		return 0, false
+	}
+	return uint16(v[0]), true
+}
+
+// StoredPhotometric is lvl's Photometric tag (262) as its TIFF-family file
+// stores it; ok is false for a level of any other source, or one built in
+// memory.
+func StoredPhotometric(lvl Level) (uint16, bool) {
+	if l, ok := lvl.(storedPhotometricLevel); ok {
+		return l.storedPhotometric()
+	}
+	return 0, false
+}
