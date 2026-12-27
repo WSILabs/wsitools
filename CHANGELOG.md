@@ -4,15 +4,6 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
-### Changed
-
-- The release binaries build libjxl 0.13.0 (was 0.11.2), as macOS CI and
-  msys2 already do. JPEG XL tiles are encoded with 0.13, and JPEG XL files
-  that libjxl 0.13 made from JPEGs decode and rebuild as 0.13 does: 0.11
-  rebuilds some of them to a different JPEG with no error
-  (WSILabs/wsireader#166). The other libraries keep their versions (vcpkg
-  overrides).
-
 ### Added
 
 - `--description TEXT` on `convert`, `crop`, `downsample`, `sparsify` and
@@ -24,6 +15,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   DZI, SZI, IFE and BIF, with `--anonymous`, and for text with `|` or
   control characters. `capabilities --json` reports it per target as
   `description`.
+
+### Changed
+
+- The release binaries build libjxl 0.13.0 (was 0.11.2), as macOS CI and
+  msys2 already do. JPEG XL tiles are encoded with 0.13, and JPEG XL files
+  that libjxl 0.13 made from JPEGs decode and rebuild as 0.13 does: 0.11
+  rebuilds some of them to a different JPEG with no error
+  (WSILabs/wsireader#166). The other libraries keep their versions (vcpkg
+  overrides).
 
 ### Fixed
 
