@@ -51,6 +51,7 @@ const (
 var (
 	dsOutput    string
 	dsDropAssoc []string
+	dsDesc      string
 	dsFactor    int
 	dsPyramid   int
 	dsZ         int
@@ -99,6 +100,7 @@ func init() {
 	downsampleCmd.Flags().IntVar(&dsWorkers, "workers", runtime.NumCPU(), "worker goroutines")
 	downsampleCmd.Flags().BoolVarP(&dsForce, "force", "f", false, "overwrite output if it exists")
 	addDropAssociatedFlag(downsampleCmd.Flags(), &dsDropAssoc)
+	addDescriptionFlag(downsampleCmd.Flags(), &dsDesc)
 	downsampleCmd.Flags().StringVar(&dsTileOrder, "tile-order", "row-major",
 		"Tile emission order within each level (row-major|column-major|hilbert|morton). "+
 			"COG-WSI / TIFF / OME-TIFF / IFE / DICOM accept all of them (DICOM writes "+
@@ -125,6 +127,11 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer resetDrop()
+	resetDesc, err := applyDescription(dsDesc)
+	if err != nil {
+		return err
+	}
+	defer resetDesc()
 
 	slog.Info("starting downsample",
 		"input", input,
@@ -163,6 +170,9 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		)
 	}
 	if err := checkTileOrderForTarget(target, dsTileOrder); err != nil {
+		return err
+	}
+	if err := checkDescriptionTarget(target); err != nil {
 		return err
 	}
 

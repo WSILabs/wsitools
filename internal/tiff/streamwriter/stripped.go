@@ -121,14 +121,8 @@ func (w *Writer) buildStrippedEntries(entry *imageEntry, isL0 bool) (*tiff.Entry
 		b.AddASCII(tiff.TagWSIImageType, s.WSIImageType)
 	}
 
-	if isL0 {
-		w.addL0Metadata(b)
-	}
-
-	for _, et := range s.ExtraTags {
-		if err := b.AddRaw(et); err != nil {
-			return nil, fmt.Errorf("extra tag %d: %w", et.Tag, err)
-		}
+	if err := w.addDescriptionAndExtras(b, entry, isL0); err != nil {
+		return nil, err
 	}
 
 	return b, nil

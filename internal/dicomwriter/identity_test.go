@@ -149,7 +149,7 @@ func hasTag(ds dicom.Dataset, tg tag.Tag) bool {
 }
 
 func TestAssembleWSMDataset_Identity(t *testing.T) {
-	id := Identity{ContainerID: "S12-3456 A1-2", SeriesDescription: "CMU-1", AccessionNumber: "S12-3456", Barcode: "1234", PatientID: "WSITOOLS"}
+	id := Identity{ContainerID: "S12-3456 A1-2", SeriesDescription: "CMU-1", AccessionNumber: "S12-3456", Barcode: "1234", PatientID: "WSITOOLS", ImageComments: "H&E; recut"}
 	ds := assembleWithIdentity(t, source.Metadata{}, id, "YES")
 	for _, c := range []struct {
 		tg   tag.Tag
@@ -160,6 +160,7 @@ func TestAssembleWSMDataset_Identity(t *testing.T) {
 		{tag.AccessionNumber, "S12-3456"},
 		{tag.PatientID, "WSITOOLS"},
 		{tag.BarcodeValue, "1234"},
+		{tag.ImageComments, "H&E; recut"},
 	} {
 		if got := optStrA(ds, c.tg); got != c.want {
 			t.Errorf("%v = %q, want %q", c.tg, got, c.want)
@@ -187,6 +188,9 @@ func TestAssembleWSMDataset_ZeroIdentityDefaults(t *testing.T) {
 	}
 	if hasTag(ds, tag.SeriesDescription) {
 		t.Error("SeriesDescription written though empty")
+	}
+	if hasTag(ds, tag.ImageComments) {
+		t.Error("ImageComments written though empty")
 	}
 	// No caller identity, DICOM source (an in-place associated edit): the
 	// source's own identifiers.

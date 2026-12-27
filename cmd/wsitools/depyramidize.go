@@ -31,6 +31,7 @@ var (
 	depyrJSON      bool
 	depyrNoAssoc   bool
 	depyrDropAssoc []string
+	depyrDesc      string
 )
 
 var depyramidizeCmd = &cobra.Command{
@@ -62,6 +63,11 @@ regions, focal planes or channels.`,
 			return err
 		}
 		defer resetDrop()
+		resetDesc, err := applyDescription(depyrDesc)
+		if err != nil {
+			return err
+		}
+		defer resetDesc()
 		a := depyrArgs{Input: args[0], Output: depyrOutput, Force: depyrForce, NoAssociated: depyrNoAssoc, DropAssociated: depyrDropAssoc}
 		return runDepyramidize(cmd.Context(), cmd.OutOrStdout(), a, depyrDryRun, depyrJSON)
 	},
@@ -75,6 +81,7 @@ func init() {
 	f.BoolVar(&depyrJSON, "json", false, "print the report as JSON")
 	f.BoolVar(&depyrNoAssoc, "no-associated", false, "leave out the label, macro, thumbnail and overview")
 	addDropAssociatedFlag(f, &depyrDropAssoc)
+	addDescriptionFlag(f, &depyrDesc)
 	rootCmd.AddCommand(depyramidizeCmd)
 }
 
@@ -158,6 +165,9 @@ func planDepyramidize(ctx context.Context, a depyrArgs) (r *depyrRun, err error)
 		return nil, unsupportedOp(errors.New("depyramidize: a BIF with fewer levels is untested with real readers"))
 	}
 	r.target = t
+	if err := checkDescriptionTarget(r.target); err != nil {
+		return nil, err
+	}
 	p := s.Default()
 	for i := range p.Levels {
 		if p.Levels[i].Overlapping {

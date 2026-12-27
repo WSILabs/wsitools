@@ -31,6 +31,7 @@ var (
 	cropForce     bool
 	cropNoAssoc   bool
 	cropDropAssoc []string
+	cropDesc      string
 	cropLossless  bool
 	cropPyramid   int
 	cropZ         int
@@ -76,6 +77,11 @@ effective snapped rect when the input is not already tile-aligned.`,
 			return err
 		}
 		defer resetDrop()
+		resetDesc, err := applyDescription(cropDesc)
+		if err != nil {
+			return err
+		}
+		defer resetDesc()
 		return runCrop(cmd.Context(), args[0], cropOutput, x, y, w, h,
 			cropQuality, workers, 1, cropTileOrder, cropBigTIFF, cropForce, cropNoAssoc, cropLossless, "", "", "", time.Now())
 	},
@@ -96,6 +102,7 @@ func init() {
 	cropCmd.Flags().BoolVarP(&cropForce, "force", "f", false, "Overwrite existing output")
 	cropCmd.Flags().BoolVar(&cropNoAssoc, "no-associated", false, "Skip label/macro/thumbnail/overview")
 	addDropAssociatedFlag(cropCmd.Flags(), &cropDropAssoc)
+	addDescriptionFlag(cropCmd.Flags(), &cropDesc)
 	cropCmd.Flags().BoolVar(&cropDryRun, "dry-run", false, "resolve and check the crop, report the rectangle and output pyramid it would write, and write nothing")
 	cropCmd.Flags().BoolVar(&cropJSON, "json", false, "with --dry-run: print the report as JSON")
 	cropCmd.Flags().BoolVar(&cropLossless, "lossless", false, "Lossless crop: snap to the tile grid and copy L0 tiles verbatim (byte-identical; output is a tile-aligned superset of the rect)")
@@ -203,6 +210,9 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		target = srcTarget
 	}
 	if err := checkTileOrderForTarget(target, tileOrderName); err != nil {
+		return err
+	}
+	if err := checkDescriptionTarget(target); err != nil {
 		return err
 	}
 	if err := checkMultiPlane(target, lossless, tileOrderName); err != nil {

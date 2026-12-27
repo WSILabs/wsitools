@@ -359,7 +359,8 @@ wsitools convert --to cog-wsi --no-associated -o slide.cog.tiff slide.svs
 Common flags: `--codec`, `--quality k=v`, `--tile-size`, `--bigtiff
 {auto,on,off}` (auto promotes when the predicted output exceeds ~2 GiB),
 `--no-associated` or `--drop-associated KINDS` (see
-[Choosing associated images](#choosing-associated-images)), `--factor N` /
+[Choosing associated images](#choosing-associated-images)), `--description
+TEXT` (see [Describing the image](#describing-the-image)), `--factor N` /
 `--target-mag M` (downsample during conversion), `--rect X,Y,W,H` (crop
 during conversion), `--workers`.
 
@@ -584,6 +585,38 @@ wsitools crop --rect 0,0,8192,8192 --drop-associated label,overview -o roi.tiff 
 - `capabilities --json` lists the kinds each target takes as
   `drop_associated`.
 
+### Describing the image
+
+`convert`, `crop`, `downsample`, `sparsify` and `depyramidize` take
+`--description TEXT`, a note about the image, such as what a crop shows.
+Each target keeps it where its readers look for one:
+
+| Target | Where |
+|---|---|
+| SVS | the `ImageDescription` of level 0 and of the thumbnail, as a `;` segment after the geometry, where Aperio ImageScope's Extract Image Region puts it |
+| TIFF, COG-WSI | `description="..."` in level 0's provenance `ImageDescription` |
+| OME-TIFF | the main image's `<Description>` in the OME-XML (replacing one there) |
+| DICOM | Image Comments (0020,4000) on every instance |
+
+```sh
+wsitools crop --rect 14633,18984,8105,7398 --description "tumor margin, block A2" -o roi.svs slide.svs
+```
+
+An SVS crop's level 0 then reads, as ImageScope's would:
+
+```
+Aperio Image Library v0.47.1
+49152x40960 [14633,18984 8105x7398] (512x512) JPEG/RGB Q=88;tumor margin, block A2;<the source's description>
+```
+
+- An SVS keeps the descriptions already in its source: a new one goes
+  before them.
+- `|`, line breaks and other control characters are refused: SVS readers
+  split the description on them.
+- DZI, SZI, IFE and BIF have no place for a description, so `--description`
+  into them is refused, as it is with `--anonymous`.
+- `capabilities --json` shows the targets that take one as `description`.
+
 ---
 
 ## DICOM output
@@ -706,7 +739,8 @@ Report what this build can write: the commands, the codecs it can encode and
 decode, and for each `convert --to` target its conformant and
 non-conformant codecs, the tile orders it accepts, which sources a
 `--rect --lossless` crop into it can copy, and which associated images
-`--drop-associated` can leave out. `--json` prints a versioned
+`--drop-associated` can leave out, and whether it takes `--description`.
+`--json` prints a versioned
 document for front ends and scripts (see
 [machine-interface.md](machine-interface.md#capabilities)).
 

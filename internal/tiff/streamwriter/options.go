@@ -75,4 +75,9 @@ type Options struct {
 	// strategies allowed" (the "tiff" default). For SVS callers
 	// should set this to ["row-major"].
 	AcceptedOrders []string
+
+	// Describe, when set, returns the ImageDescription to write for an
+	// image from what it would otherwise be ("" writes none). It sees every
+	// IFD, L0 and associated images alike.
+	Describe func(Image) string
 }

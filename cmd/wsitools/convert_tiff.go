@@ -272,7 +272,7 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 		}
 	}
 
-	w, err := streamwriter.Create(p.Output, opts)
+	w, err := createStream(p.Output, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
@@ -430,7 +430,7 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 		opts.YCbCrSubSampling = sub
 	}
 
-	w, err := streamwriter.Create(cvOutput, opts)
+	w, err := createStream(cvOutput, opts)
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}

@@ -229,7 +229,7 @@ func downsampleToSVS(
 	order := r.order
 
 	// Open writer.
-	w, err := streamwriter.Create(output, streamwriter.Options{
+	w, err := createStream(output, streamwriter.Options{
 		BigTIFF:          bigtiffMode,
 		ImageDescription: imageDesc,
 		ToolsVersion:     Version,
@@ -364,7 +364,7 @@ func downsampleToTIFF(
 	imageDesc := fmt.Sprintf("wsi-tools/%s transcode source=%s codec=%s mpp=%v mag=%vx",
 		Version, src.Format(), resolvedCodec, mppX, mag)
 
-	w, err := streamwriter.Create(output, streamwriter.Options{
+	w, err := createStream(output, streamwriter.Options{
 		BigTIFF:          bigtiffMode,
 		ImageDescription: imageDesc,
 		ToolsVersion:     Version,
@@ -470,7 +470,7 @@ func downsampleToCOGWSI(
 
 	order := r.order
 
-	w, err := cogwsiwriter.Create(output, cogwsiwriter.Options{
+	w, err := createCOG(output, cogwsiwriter.Options{
 		BigTIFF:      bigTIFFMode,
 		ToolsVersion: Version,
 		DefaultOrder: order,
@@ -606,7 +606,7 @@ func downsampleToOMETIFF(
 		omeAssocs,
 	)
 
-	w, err := streamwriter.Create(output, streamwriter.Options{
+	w, err := createStream(output, streamwriter.Options{
 		BigTIFF:              bigtiffMode,
 		ImageDescription:     omeXML,
 		ToolsVersion:         Version,

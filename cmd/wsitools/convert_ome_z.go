@@ -124,7 +124,7 @@ func omeZOptions(src source.Source, images []OMEPyramid, mppX, mppY, mag float64
 // plane's), then the associated images (writeAssoc, when set). A failure
 // removes the partial output. It returns the number of planes written.
 func writeOMEZ(output string, opts streamwriter.Options, groups []source.PlaneGroup, writePlane func(w *streamwriter.Writer, gi, z, series int) error, writeAssoc func(w *streamwriter.Writer) error) (int, error) {
-	w, err := streamwriter.Create(output, opts)
+	w, err := createStream(output, opts)
 	if err != nil {
 		return 0, fmt.Errorf("create output: %w", err)
 	}

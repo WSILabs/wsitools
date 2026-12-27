@@ -71,6 +71,8 @@ type containerEntry struct {
 	// DropAssociated are the kinds --drop-associated leaves out of this
 	// target (an SVS keeps its thumbnail unless --no-associated).
 	DropAssociated []string `json:"drop_associated"`
+	// Description is whether --description can write to this target.
+	Description bool `json:"description"`
 }
 
 // losslessCrop says which sources a --rect --lossless crop into the
@@ -158,6 +160,7 @@ func buildCapabilities(root *cobra.Command) capabilitiesDoc {
 		}
 		e.LosslessCrop = losslessCropCaps(t)
 		e.DropAssociated = droppableKinds(t)
+		e.Description = descriptionTargets[t]
 		doc.Containers[t] = e
 	}
 	for n := range names {
