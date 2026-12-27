@@ -25,6 +25,13 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `validate` rebuilds every archived tile against its digest, reporting a
   `reversible-jpegxl` finding (a warning for SVS and OME-TIFF, whose viewers
   have no JPEG XL) or `irreversible-tile` errors.
+  `--dry-run` reads every tile's JPEG header for what libjxl can't
+  recompress (arithmetic coding, 12-bit, CMYK, ...), recompresses 24 tiles
+  per level to estimate the archive's size (CMU-1.svs: 2.6% high), and writes
+  nothing; `--json` prints the report. `capabilities --json` reports
+  `reversible` per target. A refusal now names its reason and is an
+  `unsupported_operation` error; a refused flag combination is a usage
+  error. See docs/commands.md, "Reversible JPEG XL archives".
 
 ## [0.48.0] - 2026-12-27
 

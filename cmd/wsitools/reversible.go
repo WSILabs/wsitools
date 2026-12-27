@@ -34,7 +34,10 @@ var cvArchive *reversibleArchive
 func addReversibleFlag(f *pflag.FlagSet, dst *bool) {
 	f.BoolVar(dst, "reversible", false,
 		"keep the JPEG tiles exactly: with --codec jpegxl, recompress them as JPEG XL that restores\n"+
-			"to the same JPEG bytes (svs, tiff, ome-tiff and cog-wsi, into the same format)")
+			"to the same JPEG bytes; with --codec jpeg, restore such an archive (svs, tiff, ome-tiff and\n"+
+			"cog-wsi, into the same format)")
+	f.BoolVar(&cvDryRun, "dry-run", false, "with --reversible --codec jpegxl: check every tile, estimate the archive's size from a sample, and write nothing")
+	f.BoolVar(&cvJSON, "json", false, "with --dry-run: print the report as JSON")
 }
 
 // reversibleArchive is --reversible's settings: archiving, or restoring
@@ -56,6 +59,16 @@ var reversibleSourceTargets = map[wsireader.Format]string{
 	wsireader.FormatCOGWSI:      "cog-wsi",
 }
 
+// reversibleTarget reports whether --reversible writes target.
+func reversibleTarget(target string) bool {
+	for _, t := range reversibleSourceTargets {
+		if t == target {
+			return true
+		}
+	}
+	return false
+}
+
 // checkReversible checks --reversible's combination with convert's other
 // flags, for input and the resolved target, and returns the archive it asks
 // for (nil when --reversible is off).
@@ -69,7 +82,7 @@ func checkReversible(cmd *cobra.Command, input, target string) (*reversibleArchi
 	case "jpeg":
 		restore = true
 	default:
-		return nil, errors.New("--reversible needs --codec jpegxl (archive) or --codec jpeg (restore)")
+		return nil, withCode(codeUsage, "", errors.New("--reversible needs --codec jpegxl (archive) or --codec jpeg (restore)"))
 	}
 	for _, f := range []struct {
 		set  bool
@@ -83,18 +96,18 @@ func checkReversible(cmd *cobra.Command, input, target string) (*reversibleArchi
 		{source.Selection().IsMulti(), "--z all / --pyramid all"},
 	} {
 		if f.set {
-			return nil, fmt.Errorf("--reversible keeps the JPEG tiles as they are; it can't be combined with %s", f.name)
+			return nil, withCode(codeUsage, "", fmt.Errorf("--reversible keeps the JPEG tiles as they are; it can't be combined with %s", f.name))
 		}
 	}
 	effort := 0
 	if restore {
 		if cvQuality != "" {
-			return nil, errors.New("--reversible --codec jpeg restores the archived JPEG tiles; it takes no --quality")
+			return nil, withCode(codeUsage, "", errors.New("--reversible --codec jpeg restores the archived JPEG tiles; it takes no --quality"))
 		}
 	} else {
 		var err error
 		if effort, err = parseReversibleQuality(cvQuality); err != nil {
-			return nil, err
+			return nil, withCode(codeUsage, "", err)
 		}
 	}
 
@@ -106,10 +119,10 @@ func checkReversible(cmd *cobra.Command, input, target string) (*reversibleArchi
 	_ = f.Close()
 	want, ok := reversibleSourceTargets[format]
 	if !ok {
-		return nil, fmt.Errorf("--reversible archives SVS, TIFF, OME-TIFF and COG-WSI slides, not %s", format)
+		return nil, unsupportedOp(fmt.Errorf("--reversible archives SVS, TIFF, OME-TIFF and COG-WSI slides, not %s", format))
 	}
 	if target != want {
-		return nil, fmt.Errorf("--reversible writes a %s source as %s only, not --to %s", format, want, target)
+		return nil, unsupportedOp(fmt.Errorf("--reversible writes a %s source as %s only, not --to %s", format, want, target))
 	}
 	workers := cvWorkers
 	if workers <= 0 {
@@ -152,7 +165,7 @@ func (a *reversibleArchive) checkLevel(lvl source.Level) error {
 	c := lvl.Compression()
 	if !a.restore {
 		if c != source.CompressionJPEG {
-			return fmt.Errorf("--reversible archives JPEG tiles; level %d is %s", lvl.Index(), c)
+			return unsupportedOp(fmt.Errorf("--reversible archives JPEG tiles; level %d is %s", lvl.Index(), c))
 		}
 		return nil
 	}
@@ -160,8 +173,8 @@ func (a *reversibleArchive) checkLevel(lvl source.Level) error {
 	// name JPEG XL, which their formats don't define.
 	comp, _ := source.StoredShort(lvl, tiff.TagCompression)
 	if _, ok := source.StoredShort(lvl, tiff.TagWSISourcePhotometric); comp != tiff.CompressionJPEGXL || !ok {
-		return fmt.Errorf("--reversible --codec jpeg restores a reversible JPEG XL archive (made with --codec jpegxl --reversible); level %d isn't one (compression %d, no tag %d)",
-			lvl.Index(), comp, tiff.TagWSISourcePhotometric)
+		return unsupportedOp(fmt.Errorf("--reversible --codec jpeg restores a reversible JPEG XL archive (made with --codec jpegxl --reversible); level %d isn't one (compression %d, no tag %d)",
+			lvl.Index(), comp, tiff.TagWSISourcePhotometric))
 	}
 	return nil
 }
@@ -238,17 +251,28 @@ func (la *levelArchive) convert(stored []byte) ([]byte, error) {
 // reconstruction data for unused tables that differ from the used ones),
 // then recompressed and checked to rebuild the same JPEG.
 func (la *levelArchive) recompress(stored []byte) ([]byte, error) {
-	jpg := stored
-	if la.prefix != nil {
-		ref, err := wsireader.ReferencedJPEGTables(la.prefix, stored)
-		if err != nil {
-			return nil, err
-		}
-		if jpg, err = wsireader.SpliceJPEGTile(ref, stored); err != nil {
-			return nil, err
-		}
+	jpg, err := la.spliced(stored)
+	if err != nil {
+		return nil, err
+	}
+	// What libjxl refuses, named (arithmetic coding, 12-bit, CMYK, ...).
+	if err := jpegxl.CheckRecompressible(jpg); err != nil {
+		return nil, err
 	}
 	return jpegxl.RecompressJPEG(jpg, la.width, la.height, la.effort)
+}
+
+// spliced is a stored tile as the complete JPEG archiving recompresses:
+// with the tables it uses spliced in, for a level with JPEGTables.
+func (la *levelArchive) spliced(stored []byte) ([]byte, error) {
+	if la.prefix == nil {
+		return stored, nil
+	}
+	ref, err := wsireader.ReferencedJPEGTables(la.prefix, stored)
+	if err != nil {
+		return nil, err
+	}
+	return wsireader.SpliceJPEGTile(ref, stored)
 }
 
 // rebuild turns an archived tile back into the tile it was archived from:
@@ -336,7 +360,7 @@ func (a *reversibleArchive) batchSize() int { return 4 * a.workers }
 // reversibleError explains an archive's refusal.
 func reversibleError(level int, err error) error {
 	if errors.Is(err, jpegxl.ErrNotReversible) {
-		return fmt.Errorf("--reversible: level %d %w; nothing written (a level holds one compression, so the slide can't be archived)", level, err)
+		return unsupportedOp(fmt.Errorf("--reversible: level %d %w; nothing written (a level holds one compression, so the slide can't be archived)", level, err))
 	}
 	return fmt.Errorf("--reversible: level %d %w", level, err)
 }
