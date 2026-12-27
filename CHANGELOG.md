@@ -16,6 +16,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   control characters. `capabilities --json` reports it per target as
   `description`.
 
+### Fixed
+
+- The first line of an Aperio ImageDescription that wsitools writes (a crop,
+  a conversion from another format, a thumbnail's description) ends with a
+  space, as ImageScope 12.4.7's does. ImageScope's Image Information shows
+  the description without its line break, so the version ran into the
+  slide size (`v0.47.149152x40960`).
+
 ## [0.47.1] - 2026-12-26
 
 ### Changed
