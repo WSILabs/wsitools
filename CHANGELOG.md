@@ -18,6 +18,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- A slide whose X and Y pixel sizes differ slightly kept no MPP when
+  converted into SVS, and none into OME-TIFF either (wsitools#203). Every
+  real NDPI, MIRAX, Philips and 3DHISTECH slide in our fixtures differs, by
+  up to 0.3%. Now every place that needs one pixel size uses one rule: equal
+  axes give that value; axes within 1% give their mean; if only one is
+  known, it's used. SVS, BIF and IFE outputs get that value; crops into
+  them, which wrote X, now write the mean too. OME-TIFF and TIFF keep both
+  axes. A slide more than 1% apart has non-square pixels, and converting it
+  into SVS, BIF or IFE is refused.
 - The first line of an Aperio ImageDescription that wsitools writes (a crop,
   a conversion from another format, a thumbnail's description) ends with a
   space, as ImageScope 12.4.7's does. ImageScope's Image Information shows

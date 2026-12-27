@@ -154,7 +154,7 @@ type Metadata struct {
 	// the generic-TIFF wsi-tools provenance block, the cog-wsi version tag, …).
 	Writer              string
 	Magnification       float64
-	MPP                 float64 // symmetric µm/px (0 if unknown OR asymmetric)
+	MPP                 float64 // one µm/px for both axes, by OneMPP (0 if unknown or not square)
 	MPPX                float64 // µm/px, X axis; 0 if unknown
 	MPPY                float64 // µm/px, Y axis; 0 if unknown
 	ICCProfile          []byte  // embedded color profile; nil if none

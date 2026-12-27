@@ -200,7 +200,8 @@ func downsampleToSVS(
 	src, srcL0, desc, factor := r.src, r.srcL0, r.desc, r.factor
 	svsSource := r.aperioScaled(true)
 	outW, outH := r.outW, r.outH
-	outMPP, _, outMag := r.scaled()
+	outMPPX, outMPPY, outMag := r.scaled()
+	outMPP, _ := source.OneMPP(outMPPX, outMPPY) // non-square pixels are refused up front
 
 	// Build the output Aperio ImageDescription. An SVS source's description is
 	// mutated in place (preserving every scanner property); any other source

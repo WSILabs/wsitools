@@ -228,7 +228,8 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 
 	// Crop preserves resolution; --factor scales it (MPP ×factor, mag ÷factor).
 	md := slide.Metadata()
-	outMPP := md.MPP.X * float64(factor)
+	mpp, _ := source.OneMPP(md.MPP.X, md.MPP.Y) // non-square pixels are refused up front
+	outMPP := mpp * float64(factor)
 	outMag := md.Magnification / float64(factor) // factor ≥ 1; 0 mag stays 0
 	w, err := ife.Create(j.output, ife.Options{
 		Encoding:      encByte,
@@ -373,7 +374,7 @@ func ifeVerbatimEligible(src source.Source, codecOverride string, factor, target
 // (ICC/associated/attributes) is shared with the engine path.
 func writeIFEFromVerbatim(src source.Source, slide *wsireader.Slide, output string, order tileorder.OrderStrategy) (int, error) {
 	md := slide.Metadata()
-	return copyIFE(src, output, ifeCopyOpts{order: order, mpp: md.MPP.X, mag: md.Magnification, noAssociated: cvNoAssociated})
+	return copyIFE(src, output, ifeCopyOpts{order: order, mpp: oneMPP(md.MPP.X, md.MPP.Y), mag: md.Magnification, noAssociated: cvNoAssociated})
 }
 
 // ifeCopyOpts are a verbatim IFE copy's settings.

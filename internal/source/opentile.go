@@ -194,7 +194,7 @@ func (s *opentileSource) Metadata() Metadata {
 	// SVS-specific struct only when the cross-format value is absent.
 	m.MPPX = md.MPP.X
 	m.MPPY = md.MPP.Y
-	m.MPP = md.MPP.Symmetric() // single value if X==Y, else 0
+	m.MPP, _ = OneMPP(md.MPP.X, md.MPP.Y) // 0 when the pixels aren't square
 	if smd, ok := svsfmt.MetadataOf(s.t); ok {
 		if m.MPPX == 0 && smd.MPP != 0 {
 			m.MPPX, m.MPPY, m.MPP = smd.MPP, smd.MPP, smd.MPP

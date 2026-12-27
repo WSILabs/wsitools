@@ -58,8 +58,10 @@ func WriteScanProperties(w io.Writer, md source.Metadata, imgW, imgH int) error 
 	if imgH > 0 {
 		add("ImageHeight", strconv.Itoa(imgH))
 	}
-	// MicronsPerPixel is the single (symmetric) value; the spec says to take an
-	// average when X and Y differ. md.MPP is the symmetric value (0 if asymmetric).
+	// MicronsPerPixel is the single value; the spec says to take an average
+	// when X and Y differ. md.MPP is source.OneMPP's (the mean within 1%, 0
+	// beyond); beyond 1% the spec's average still applies, as SZI also keeps
+	// MicronsPerPixelX/Y.
 	mpp := md.MPP
 	if mpp == 0 && md.MPPX != 0 && md.MPPY != 0 {
 		mpp = (md.MPPX + md.MPPY) / 2

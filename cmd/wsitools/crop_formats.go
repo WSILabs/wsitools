@@ -255,7 +255,8 @@ func cropToSVS(p cropEmitParams) error {
 		// convert --to svs / --factor use for non-SVS sources. This is what lets
 		// a readable-but-writerless source be cropped into SVS (wsitools#32).
 		md := p.src.Metadata()
-		outMPP = md.MPP.X * float64(p.factor)
+		mpp, _ := source.OneMPP(md.MPP.X, md.MPP.Y) // non-square pixels are refused up front
+		outMPP = mpp * float64(p.factor)
 		outMag = md.Magnification / float64(p.factor)
 		srcSoft := strings.TrimSpace(md.ScannerManufacturer + " " + md.ScannerModel)
 		cropDesc = SyntheticAperioDescription(
