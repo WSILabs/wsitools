@@ -63,7 +63,14 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 	if x.enc != nil {
 		enc = x.enc
 	} else {
-		fe, c, err := newDicomFrameEncoder(codecName, quality, sourceJPEGSubsampling(slide))
+		var fe *dicomFrameEncoder
+		var c source.Compression
+		var err error
+		if x.xyb {
+			fe, c, err = newJXLFrameEncoder(quality, true)
+		} else {
+			fe, c, err = newDicomFrameEncoder(codecName, quality, sourceJPEGSubsampling(slide))
+		}
 		if err != nil {
 			return err
 		}
@@ -180,6 +187,9 @@ type dicomEngineExtra struct {
 	comp     source.Compression
 	// jxlMode is how JPEG XL frames are coded (set from the frame encoder).
 	jxlMode dicomwriter.JPEGXLMode
+	// xyb codes lossy JPEG XL frames in XYB (--quality xyb=true,
+	// wsitools#230); the caller sets Options.AllowXYB with it.
+	xyb bool
 }
 
 // storedL0Source is a spooled pyramid with level 0 as stored in place of
@@ -346,28 +356,36 @@ func newDicomFrameEncoder(codecName string, quality int, subsampling string) (*d
 	case "htj2k":
 		return newJ2KFrameEncoder("htj2k", quality)
 	case "jpegxl":
-		return newJXLFrameEncoder(quality)
+		return newJXLFrameEncoder(quality, false)
 	default:
 		return nil, 0, fmt.Errorf("--codec %q not supported for DICOM (jpeg, jpeg2000, htj2k, jpegxl)", codecName)
 	}
 }
 
-// newJXLFrameEncoder is a JPEG XL frame encoder at quality (100 lossless),
-// coded in RGB rather than XYB: the WSM image lists no XYB Photometric
-// Interpretation, so its frames are labeled RGB (wsitools#214).
-func newJXLFrameEncoder(quality int) (*dicomFrameEncoder, source.Compression, error) {
+// newJXLFrameEncoder is a JPEG XL frame encoder at quality (100 lossless).
+// Lossy frames are coded in RGB rather than XYB, since the WSM image lists
+// no XYB Photometric Interpretation until DICOM CP 2693 is final
+// (wsitools#214), unless xyb: then they are coded in XYB and labeled XYB
+// (wsitools#230). Lossless frames can't be XYB.
+func newJXLFrameEncoder(quality int, xyb bool) (*dicomFrameEncoder, source.Compression, error) {
 	fac, err := codec.Lookup("jpegxl")
 	if err != nil {
 		return nil, 0, err
 	}
 	ce, err := fac.NewEncoder(codec.LevelGeometry{PixelFormat: codec.PixelFormatRGB8},
-		codec.Quality{Knobs: map[string]string{"q": strconv.Itoa(quality), "xyb": "false"}})
+		codec.Quality{Knobs: map[string]string{"q": strconv.Itoa(quality), "xyb": strconv.FormatBool(xyb)}})
 	if err != nil {
 		return nil, 0, err
 	}
 	mode := dicomwriter.JPEGXLLossyRGB
-	if encoderIsLossless(ce) {
+	switch {
+	case encoderIsLossless(ce) && xyb:
+		_ = ce.Close()
+		return nil, 0, unsupportedOp(errors.New("--quality xyb=true: lossless JPEG XL can't be coded in XYB; leave out xyb, or use a quality below 100"))
+	case encoderIsLossless(ce):
 		mode = dicomwriter.JPEGXLLossless
+	case xyb:
+		mode = dicomwriter.JPEGXLLossyXYB
 	}
 	return &dicomFrameEncoder{codec: ce, jxlMode: mode}, source.CompressionJPEGXL, nil
 }

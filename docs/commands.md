@@ -819,6 +819,24 @@ wsitools convert --to dicom --level 0 -o level0.dcm slide.svs
   Lossy frames are coded in libjxl's modular mode: its default VarDCT mode,
   coded in RGB, leaves red far off in dark tissue. Coding without XYB costs
   some compression at a given quality (about 1.4× XYB's size at the default).
+- **JPEG XL in XYB, opt-in** (wsitools#230): DICOM CP 2693, which would add
+  `XYB` to the Whole Slide Microscopy image's Photometric Interpretations, is
+  still in progress (Work status). Until it is final, XYB stays opt-in.
+  - `--quality xyb=true` (or `q=85,xyb=true`) with `--codec jpegxl` codes
+    lossy frames in XYB and labels them `.112` / `XYB`. That's about 30%
+    smaller than RGB at the same distance. It warns that the label isn't in
+    the standard yet, and `validate` reports a `provisional-value` warning.
+    Lossless (`--quality 100`) can't be XYB and is refused with it.
+  - A copy of JPEG XL tiles (no `--codec`) is labeled by how each stream is
+    coded, read from its headers. RGB tiles are `.112` / `RGB`, and tiles with
+    JPEG reconstruction data are `.111`, as above. XYB tiles (wsitools' own
+    lossy JPEG XL TIFFs, for one) are refused with a hint, unless
+    `--quality xyb=true` labels them `XYB`. YCbCr tiles without
+    reconstruction data, and tiles whose coding the headers don't show, are
+    always refused: `.112` allows no label for them. Re-encode with
+    `--codec jpegxl`.
+  - DICOM's `--quality` is an integer 1 to 100 (default 90) or the knobs
+    `q` and `xyb`.
 - **Lossy history** (wsitools#227): every VOLUME instance records each
   lossy step its image has been through, not only its own frames' coding
   (PS3.3 C.7.6.1.1.5). Lossy Image Compression (0028,2110) stays `01` once

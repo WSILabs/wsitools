@@ -68,6 +68,11 @@ type Options struct {
 	// step (PS3.3 C.7.6.1.1.5; wsitools#227). Unset: the frames' own coding
 	// only.
 	LossyHistory func(level int, size image.Point) *LossyHistory
+	// AllowXYB labels JPEG XL frames coded in XYB with Photometric
+	// Interpretation XYB. The WSM image lists no XYB until DICOM CP 2693 is
+	// final, so it is opt-in; without it such frames are refused
+	// (ErrJPEGXLXYB; wsitools#230).
+	AllowXYB bool
 }
 
 // FrameCount is the number of VOLUME frames written for src's levels
@@ -459,6 +464,9 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 	}
 	if m, ok := src.Levels()[level].(JPEGXLModer); ok {
 		desc = withJPEGXLMode(desc, m.JPEGXLMode())
+	}
+	if desc.Photometric == "XYB" && !opts.AllowXYB {
+		return fmt.Errorf("level %d: %w", level, ErrJPEGXLXYB)
 	}
 	if opts.LossyHistory != nil {
 		if h := opts.LossyHistory(level, src.Levels()[level].Size()); h != nil {

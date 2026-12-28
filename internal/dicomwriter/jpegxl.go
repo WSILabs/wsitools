@@ -1,9 +1,11 @@
 package dicomwriter
 
 import (
+	"errors"
 	"fmt"
 	"image"
 
+	otdecoder "github.com/wsilabs/wsireader/decoder"
 	wsijxl "github.com/wsilabs/wsireader/decoder/jpegxl"
 
 	"github.com/wsilabs/wsitools/internal/source"
@@ -56,7 +58,43 @@ const (
 	JPEGXLLossless
 	// JPEGXLLossyRGB: lossy JPEG XL coded in RGB, not XYB (.112, RGB).
 	JPEGXLLossyRGB
+	// JPEGXLLossyXYB: lossy JPEG XL coded in XYB (.112, XYB), written only
+	// with Options.AllowXYB (wsitools#230).
+	JPEGXLLossyXYB
 )
+
+// ErrJPEGXLXYB refuses JPEG XL frames coded in XYB without
+// Options.AllowXYB: the WSM image's Photometric Interpretations (PS3.3
+// C.8.12.4.1.5) list no XYB until DICOM CP 2693 is final, and labeling them
+// RGB would misdescribe them (wsitools#230).
+var ErrJPEGXLXYB = errors.New("JPEG XL frames are coded in XYB, which the Whole Slide Microscopy image doesn't list as a Photometric Interpretation until DICOM CP 2693 is final")
+
+// ErrJPEGXLColor refuses JPEG XL frames that no Photometric Interpretation
+// allowed for JPEG XL (.112: XYB, YBR_RCT, RGB; PS3.5 Table 8.2.15-1)
+// describes: coded in YCbCr without JPEG reconstruction data, or coded in a
+// way the codestream's headers don't show (an embedded ICC profile, say).
+var ErrJPEGXLColor = errors.New("JPEG XL frames are coded in a color encoding no JPEG XL Photometric Interpretation describes")
+
+// jpegxlPhotometric is the Photometric Interpretation of a JPEG XL frame
+// copied as it is (one without JPEG reconstruction data, which
+// recompressedJPEGColor labels), from its coded color (wsireader#181).
+func jpegxlPhotometric(info otdecoder.CodestreamInfo) (string, error) {
+	switch info.ColorEncoding {
+	case otdecoder.ColorGrayscale:
+		return "MONOCHROME2", nil
+	case otdecoder.ColorRGB:
+		return "RGB", nil
+	case otdecoder.ColorXYB:
+		if info.Components == 1 {
+			return "", fmt.Errorf("%w (grayscale coded in XYB)", ErrJPEGXLColor)
+		}
+		return "XYB", nil // refused by writeInstance without Options.AllowXYB
+	case otdecoder.ColorYCbCr:
+		return "", fmt.Errorf("%w (YCbCr without JPEG reconstruction data)", ErrJPEGXLColor)
+	default:
+		return "", fmt.Errorf("%w (%s)", ErrJPEGXLColor, info.ColorEncoding)
+	}
+}
 
 // JPEGXLModer is a source level that knows how its JPEG XL frames were
 // coded.
@@ -83,6 +121,11 @@ func withJPEGXLMode(desc ImageDescriptor, mode JPEGXLMode) ImageDescriptor {
 		desc.Lossy, desc.LossyMethod = true, "ISO_18181_1"
 		if rgb {
 			desc.Photometric = "RGB"
+		}
+	case JPEGXLLossyXYB:
+		desc.Lossy, desc.LossyMethod = true, "ISO_18181_1"
+		if rgb {
+			desc.Photometric = "XYB"
 		}
 	}
 	return desc

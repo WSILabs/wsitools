@@ -72,3 +72,26 @@ conformant to the WSM list, at some cost in compression.
   archive is found by its first frame's reconstruction data, not by tags.
   The dry run leaves out `estimated_output_bytes`, since the writer writes
   every instance's attributes anew.
+
+## 3. XYB, opt-in (2026-12-28, wsitools#230)
+
+DICOM CP 2693 ("Add XYB to PhotometricInterpretation Enumeration of
+WholeSlideMicroscopyImage Module", Parts 3 and 5) is in Work status, with no
+public text. Until it is final, XYB in the WSM image is opt-in.
+
+- **Decided:** RGB stays the default. Lossy frames are coded in libjxl's
+  modular mode (#234), because VarDCT without XYB gets red far wrong
+  (libjxl#4552).
+- `--quality xyb=true` codes lossy frames in XYB and labels them `.112` /
+  `XYB` (`JPEGXLLossyXYB`, `Options.AllowXYB`), with a warning. wsireader's
+  `Validate` reports `provisional-value` (wsireader#189). Lossless can't be
+  XYB.
+- Copies are labeled by each stream's coded color (wsireader#181,
+  v0.99.0):
+  - RGB is `.112` / `RGB`;
+  - XYB is refused (`ErrJPEGXLXYB`) unless `AllowXYB`;
+  - YCbCr without reconstruction data, grayscale coded in XYB, and unknown
+    codings are refused (`ErrJPEGXLColor`).
+- **Revisit:** once CP 2693 reaches Ballot, match its text (any rules for
+  each transfer syntax, and the ICC Profile wording). Once it is final, make
+  XYB the default.
