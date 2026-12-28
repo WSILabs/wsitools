@@ -37,6 +37,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   and the provenance, so it still restores; `sparsify`, a lossless crop and
   a copy into another format or DICOM refuse an archive (wsitools#216).
 
+### Changed
+
+- wsireader v0.97.0. An SVS's scanner is read from the oldest banner in its
+  description chain, and a conversion's from its "(from X)": a wsitools
+  crop of an Aperio scan reports Aperio as the scanner and wsitools as the
+  writer, with `aperio.*` properties. Properties of SVS files that wsitools
+  converted before are keyed after their scanner too (`aperio.*`, not
+  `wsitools/0.26.10.*`). A wsitools crop's or downsample's thumbnail keeps
+  the slide's color profile (`WSILabs/wsireader#177`).
+
 ### Fixed
 
 - An SVS crop or downsample, and an SVS thumbnail given `--description`,
