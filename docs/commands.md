@@ -536,10 +536,14 @@ are slow there, and a one-level SVS may not suit SVS readers that expect the
 reduced levels. The report notes both. The reduced levels can be rebuilt
 later, though not identically.
 
-The output records the dropped levels' sizes, tile sizes, codec and quality,
-as one line such as
-`wsitools/0.47.0 depyramidize kept=0 dropped=1:11500x8228/256/jpeg/q59,2:2875x2057/256/jpeg/q79`
-(`info` shows it as `Depyramidized`). It is in the SVS ImageDescription
+The output records the dropped levels' sizes, tile sizes, codec and quality
+and, for a JPEG level, its quantization tables and colorspace (about 100 to
+200 bytes a level; a level encoded as the one before says `same`), as one
+line such as
+`wsitools/0.49.0 depyramidize kept=0 dropped=1:11500x8228/256/jpeg/q59/rgb/tq000/_9sAQw...,2:2875x2057/256/jpeg/q79/rgb/tq000/_9sAQw...`
+(`info` shows it as `Depyramidized`). `pyramidize` rebuilds the levels from
+it. A DICOM's record, in Derivation Description, holds at most 1024
+characters; one that would run longer keeps no tables. It is in the SVS ImageDescription
 (`WSITools Depyramidize`), a CommentAnnotation in the OME-XML, the TIFF and
 COG-WSI provenance string, the DICOM Derivation Description, or the IFE
 attribute `wsitools-depyramidize`.
@@ -644,6 +648,58 @@ a lossy crop) decodes the archive like any JPEG XL slide, and its output is
 an ordinary slide, not an archive.
 `capabilities --json` shows the targets that take `--reversible` as
 `reversible`.
+
+### `pyramidize`
+Rebuild a slide's reduced levels from level 0, keeping level 0's tiles and
+the label, macro and thumbnail as stored: the reverse of `depyramidize`
+(wsitools#213), in the input's format (SVS, generic TIFF, OME-TIFF, COG-WSI
+or DICOM). The levels are built by streaming level 0 through the retile
+engine, so memory stays bounded whatever the slide's size.
+
+**Which levels.**
+- A slide `depyramidize` wrote records its dropped levels, and they are
+  rebuilt as they were: at their recorded size, even where the scanner
+  rounded down (CMU-1's 11500 × 8228); their tile size and codec; and, for
+  JPEG, with their own quantization tables, in their own colorspace (RGB
+  for Aperio's, YCbCr for most others). CMU-1's levels come back RGB at
+  Q≈59 and Q≈79, with the original's tables byte for byte. The pixels are
+  recomputed from level 0, so the tiles aren't the original bytes, and a
+  level's size differs by a few percent.
+- Otherwise give the levels:
+  - `--level-ratio N`: each level N times smaller than the one above, down
+    to the first that fits a tile;
+  - `--level-factors 4,8,16`: each level's reduction from level 0, for an
+    uneven pyramid such as Grundium's.
+
+  Factors are powers of 2 (others need engine work, wsitools#136). The
+  levels then use level 0's tile size, codec, tables and colorspace, and
+  their sizes round up.
+- Either flag overrides a record. `--quality N` encodes every rebuilt level
+  at quality N instead of the recorded tables.
+
+The input's own reduced levels are replaced. A smallest level more than 16
+tiles across gets a warning (viewers decode it for every zoomed-out view),
+with factors to add. The output records how its levels were made, as
+`wsitools/<version> pyramidize from=record levels=1:11500x8228/256/jpeg/q59,...`
+(`info` shows it as `Pyramidized`), in place of depyramidize's record.
+
+`--dry-run` reports the levels it would write and writes nothing; `--json`
+prints the report (see
+[machine-interface.md](machine-interface.md#pyramidize-report)).
+`--no-associated`, `--drop-associated` and `--description` work as for
+depyramidize.
+
+Refused: reversible JPEG XL archives (restore first), IFE (for now:
+`convert --to ife --lossless --rect 0,0,<W>,<H>` rebuilds its layers), BIF,
+DZI, SZI, MRXS and NDPI inputs; slides of several scanned regions, focal
+planes or channels; a record whose levels aren't power-of-2 reductions of
+level 0.
+
+```sh
+wsitools pyramidize --dry-run -o restored.svs flat.svs
+wsitools pyramidize -o restored.svs flat.svs
+wsitools pyramidize --level-factors 4,16 -o pyramid.tiff flat.tiff
+```
 
 ### Choosing associated images
 

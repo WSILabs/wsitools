@@ -65,12 +65,24 @@ format: `wsitools pyramidize -o OUT SLIDE`, with `--dry-run` and `--json` as
   estimate Q26). Re-encoding at the estimate gives about the same quality
   and size, not the same tables. `--quality` sets every rebuilt level's
   quality, overriding the record.
+- **Encoding (settled after building a first version):** a rebuilt JPEG
+  level re-encoded at the estimated quality came out a few points under it
+  (CMU-1's q59 as Q≈52), because wsitools encoded YCbCr with libjpeg's
+  scaled standard tables where Aperio's levels are RGB with Aperio's own
+  tables. So depyramidize records each dropped JPEG level's quantization
+  tables and colorspace (100–200 bytes a level; `same` for a repeat; none
+  in a DICOM record that would pass 1024 characters), and pyramidize
+  encodes with them, in the source's colorspace (an SVS's RGB tiles without
+  the Adobe marker, which its reader adds). With factors given, level 0's
+  tables and colorspace. `--quality` replaces the tables. CMU-1's levels
+  then come back RGB at Q≈59 and Q≈79, the tables byte for byte.
 - The existing reduced levels are replaced.
 
 ### Refused
 An archive (reversible JPEG XL: restore first), a slide of several planes
 or regions, and formats wsitools can't write. IFE layers are 2× apart, so
-an IFE takes 2× steps only.
+an IFE takes 2× steps only; pyramidize refuses IFE for now (its writer
+builds its own 2× layers; `convert --to ife --lossless --rect` rebuilds them).
 
 ## 3. One dry run for convert (#215, #133)
 

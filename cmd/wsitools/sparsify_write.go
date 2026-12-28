@@ -18,6 +18,7 @@ import (
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/sparsify"
 	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
+	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
 )
 
 // tileDrops names the tiles a tile copy stores as its level's shared blank
@@ -376,6 +377,13 @@ type tileCopyJob struct {
 	// provenance is what the output records about how it was made, and
 	// ifeAttribute the IFE attribute that holds it.
 	provenance, ifeAttribute string
+	// extraLevels and extraLevelsCOG, when set, write more pyramid levels
+	// after the copied ones (pyramidize's rebuilt levels).
+	extraLevels    func(*streamwriter.Writer) error
+	extraLevelsCOG func(*cogwsiwriter.Writer) error
+	// stripProvenance names a wsitools command whose provenance the copy
+	// leaves out of the source's description (pyramidize: depyramidize's).
+	stripProvenance string
 }
 
 // writeTileCopy writes j's output from src (slide, open on j.input): a tile
@@ -412,6 +420,7 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 		return tiffTileCopy(src, j.input, tiffCopyParams{
 			Output: j.output, Target: j.target, BigTIFF: "auto", TileOrder: "row-major",
 			NoAssociated: j.noAssociated, Drops: drops, Provenance: prov,
+			ExtraLevels: j.extraLevels, StripProvenance: j.stripProvenance,
 		})
 	}
 
@@ -440,7 +449,7 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
-	if err := writeCOGWSI(w, src, j.rawJP2K, assocEditPlan{dropAll: j.noAssociated}, drops, nil); err != nil {
+	if err := writeCOGWSI(w, src, j.rawJP2K, assocEditPlan{dropAll: j.noAssociated}, drops, nil, j.extraLevelsCOG); err != nil {
 		w.Abort()
 		return err
 	}

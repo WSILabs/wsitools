@@ -112,6 +112,9 @@ type depyrLevel struct {
 	codec      string // the codec name, as convert --codec spells it
 	quality    string // "q<estimate>", "lossless", or "" when unknown
 	storage    levelStorage
+	// enc is a JPEG level's encoding (its tables and colorspace), for a
+	// later pyramidize to encode it the same way; nil when not JPEG.
+	enc *jpegEncoding
 }
 
 // planDepyramidize resolves and checks a: every check the real run makes
@@ -187,12 +190,18 @@ func planDepyramidize(ctx context.Context, a depyrArgs) (r *depyrRun, err error)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		r.levels = append(r.levels, depyrLevel{
+		dl := depyrLevel{
 			size: l.Size, tile: l.TileSize,
 			codec:   source.CompressionOf(l.Compression).String(),
 			quality: levelQualityTag(srcLevels, i),
 			storage: measureLevelStorage(ctx, l),
-		})
+		}
+		if i > 0 && i < len(srcLevels) {
+			if e, ok := jpegEncodingOf(srcLevels[i]); ok {
+				dl.enc = &e
+			}
+		}
+		r.levels = append(r.levels, dl)
 	}
 	return r, nil
 }
@@ -215,10 +224,25 @@ func levelQualityTag(ls []source.Level, i int) string {
 	return ""
 }
 
+// depyrDICOMMax is the most a DICOM Derivation Description (ST) holds.
+const depyrDICOMMax = 1024
+
+// depyramidizeProvenanceFor is depyramidize's provenance for target: with
+// each dropped level's encoding, unless that makes a DICOM's too long for
+// its Derivation Description.
+func depyramidizeProvenanceFor(levels []depyrLevel, target string) string {
+	p := depyramidizeProvenance(levels, true)
+	if target == "dicom" && len(p) > depyrDICOMMax {
+		p = depyramidizeProvenance(levels, false)
+	}
+	return p
+}
+
 // depyramidizeProvenance is what the output records: the levels kept and
-// the dropped levels' geometry, codec and quality, so a later pyramidize
-// can rebuild them alike.
-func depyramidizeProvenance(levels []depyrLevel) string {
+// the dropped levels' geometry, codec and quality and, withEncoding, a JPEG
+// level's tables and colorspace ("/rgb/tq000/<DQT>", "/same" for the level
+// before's), so a later pyramidize can rebuild them alike.
+func depyramidizeProvenance(levels []depyrLevel, withEncoding bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "wsitools/%s depyramidize kept=0", Version)
 	var dropped []string
@@ -229,6 +253,13 @@ func depyramidizeProvenance(levels []depyrLevel) string {
 		}
 		if l.quality != "" {
 			d += "/" + l.quality
+		}
+		if withEncoding && l.enc != nil {
+			var prev *jpegEncoding
+			if i > 0 {
+				prev = levels[i].enc // levels[1:][i-1]
+			}
+			d += l.enc.recordToken(prev)
 		}
 		dropped = append(dropped, d)
 	}
@@ -347,7 +378,7 @@ func newDepyrReport(r *depyrRun, dryRun bool) depyrReport {
 		NothingToDrop:  len(r.levels) == 1,
 		InputBytes:     r.inputBytes,
 		Warnings:       []string{},
-		Provenance:     depyramidizeProvenance(r.levels),
+		Provenance:     depyramidizeProvenanceFor(r.levels, r.target),
 	}
 	var kept, dropped, all int64
 	known := true

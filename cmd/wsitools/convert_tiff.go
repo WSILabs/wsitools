@@ -143,6 +143,12 @@ type tiffCopyParams struct {
 	// Drops, when set, replaces the tiles it names with its shared blank
 	// tiles (sparsify).
 	Drops *tileDrops
+	// ExtraLevels, when set, writes more pyramid levels after the copied
+	// ones (pyramidize).
+	ExtraLevels func(*streamwriter.Writer) error
+	// StripProvenance names a wsitools command whose provenance is left out
+	// of the source's description (pyramidize: depyramidize's).
+	StripProvenance string
 	// Reversible, when set, recompresses the JPEG tiles as reversible
 	// JPEG XL (--reversible).
 	Reversible *reversibleArchive
@@ -259,6 +265,9 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 			opts.ImageDescription += " " + prov
 		}
 	}
+	if p.StripProvenance != "" {
+		srcImageDesc = withoutProvenance(srcImageDesc, p.StripProvenance)
+	}
 	if r := p.Reversible; r != nil {
 		if r.restore {
 			srcImageDesc = withoutReversibleProvenance(srcImageDesc)
@@ -334,7 +343,7 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 		defer s.Close()
 		slide = s
 	}
-	if err := writeTIFFTileCopy(w, src, rawJP2KTileCopyTag(input, src), container, srcImageDesc, omeSynthetic, omeEditPlan{dropAll: p.NoAssociated}, slide, false, p.Drops, p.Reversible); err != nil {
+	if err := writeTIFFTileCopy(w, src, rawJP2KTileCopyTag(input, src), container, srcImageDesc, omeSynthetic, omeEditPlan{dropAll: p.NoAssociated}, slide, false, p.Drops, p.Reversible, p.ExtraLevels); err != nil {
 		w.Abort()
 		return err
 	}
@@ -896,7 +905,10 @@ func tileCopyLevelCompression(c source.Compression, srcRawJP2K uint16) uint16 {
 // each level out in the order the source stores it (an associated-image edit
 // rebuild, wsitools#86) where the source's order is a known one the container
 // accepts; otherwise levels use w's default order (--tile-order).
-func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide, keepOrder bool, drops *tileDrops, arch *reversibleArchive) error {
+//
+// extra, when set, writes more pyramid levels after the copied ones, before
+// the associated images (pyramidize's rebuilt levels).
+func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uint16, container, l0Desc string, omeSynthetic bool, plan omeEditPlan, slide *wsireader.Slide, keepOrder bool, drops *tileDrops, arch *reversibleArchive, extra func(*streamwriter.Writer) error) error {
 	bar := newTileProgress("copying", tileCount(src))
 	defer bar.Wait()
 	if err := copyTIFFLevels(w, src, srcRawJP2K, container, l0Desc, 0, keepOrder, bar, drops, arch, func(level int) error {
@@ -904,6 +916,11 @@ func writeTIFFTileCopy(w *streamwriter.Writer, src source.Source, srcRawJP2K uin
 		return err
 	}); err != nil {
 		return err
+	}
+	if extra != nil {
+		if err := extra(w); err != nil {
+			return err
+		}
 	}
 	return writeAssociatedImages(src, w, container, omeSynthetic, plan)
 }

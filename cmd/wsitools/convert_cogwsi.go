@@ -129,7 +129,7 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 	if reencode {
 		err = reencodeCOGWSI(cmd.Context(), slide, src, w, plan, srcCodec, overlapping)
 	} else {
-		err = writeCOGWSI(w, src, rawJP2KTileCopyTag(input, src), plan, nil, cvArchive)
+		err = writeCOGWSI(w, src, rawJP2KTileCopyTag(input, src), plan, nil, cvArchive, nil)
 	}
 	if err != nil {
 		w.Abort()

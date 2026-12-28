@@ -9,6 +9,15 @@ type TileEncoder interface {
 	EncodeTile(rgb []byte, w, h int) ([]byte, error)
 }
 
+// LevelTileEncoder is a TileEncoder that encodes each level its own way
+// (pyramidize's levels each keep their recorded quality, wsitools#213). The
+// engine calls EncodeLevelTile, with the tile's LevelSpec.Index, when the
+// encoder has it.
+type LevelTileEncoder interface {
+	TileEncoder
+	EncodeLevelTile(level int, rgb []byte, w, h int) ([]byte, error)
+}
+
 // TileSink receives encoded output tiles. level is the engine-relative level
 // index (LevelSpec.Index); the sink translates it to its container numbering.
 // The engine emits tiles for multiple levels INTERLEAVED and, within a level,
@@ -38,7 +47,13 @@ func encoderWorker(ctx context.Context, jobs <-chan encodeJob, out chan<- writeJ
 				return
 			}
 			img := job.image()
-			body, err := enc.EncodeTile(img.Pix, img.W, img.H)
+			var body []byte
+			var err error
+			if le, ok := enc.(LevelTileEncoder); ok {
+				body, err = le.EncodeLevelTile(job.level, img.Pix, img.W, img.H)
+			} else {
+				body, err = enc.EncodeTile(img.Pix, img.W, img.H)
+			}
 			releaseRGB(img)
 			if err != nil {
 				onErr(err)

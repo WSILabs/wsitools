@@ -109,6 +109,9 @@ type infoMetadata struct {
 	// Depyramidized is the provenance `wsitools depyramidize` recorded:
 	// the dropped levels' geometry, codec and quality.
 	Depyramidized string `json:"depyramidized,omitempty"`
+	// Pyramidized is the provenance `wsitools pyramidize` recorded: where
+	// its rebuilt levels came from and their geometry, codec and quality.
+	Pyramidized string `json:"pyramidized,omitempty"`
 	// ReversibleArchive is the provenance a reversible JPEG XL archive
 	// recorded (transcode --codec jpegxl --reversible).
 	ReversibleArchive string `json:"reversible_archive,omitempty"`
@@ -179,6 +182,7 @@ func runInfo(cmd *cobra.Command, args []string) error {
 			Properties:        md.Properties,
 			Sparsified:        sparsifiedOf(src, path),
 			Depyramidized:     provenanceOf(src, path, "depyramidize"),
+			Pyramidized:       provenanceOf(src, path, "pyramidize"),
 			ReversibleArchive: reversibleProvenanceOf(src, path),
 		},
 	}
@@ -263,6 +267,9 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 	}
 	if r.Metadata.Depyramidized != "" {
 		fmt.Fprintf(w, "Depyramidized: %s\n", r.Metadata.Depyramidized)
+	}
+	if r.Metadata.Pyramidized != "" {
+		fmt.Fprintf(w, "Pyramidized: %s\n", r.Metadata.Pyramidized)
 	}
 	if r.Metadata.ReversibleArchive != "" {
 		fmt.Fprintf(w, "Reversible archive: %s\n", r.Metadata.ReversibleArchive)

@@ -6,6 +6,25 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Added
 
+- `pyramidize` (wsitools#213) rebuilds a slide's reduced levels from level
+  0, keeping level 0 and the associated images as stored: the reverse of
+  `depyramidize`, in the input's format (SVS, TIFF, OME-TIFF, COG-WSI,
+  DICOM), streaming. A depyramidized slide's levels come back as they were,
+  from its record: at their recorded sizes (even a scanner's rounded-down
+  ones), tile sizes and codec, and for JPEG with their own quantization
+  tables and colorspace (CMU-1's RGB levels at Q≈59 and Q≈79, tables byte
+  for byte). Otherwise `--level-ratio` or `--level-factors` (powers of 2,
+  uneven ones too) names the levels, encoded as level 0. `--quality`,
+  `--dry-run` and `--json` (`"kind": "pyramidize"`); a warning when the
+  smallest level is still large. `info` shows `Pyramidized`. IFE isn't
+  written yet.
+- `depyramidize` also records each dropped JPEG level's quantization tables
+  and colorspace (100 to 200 bytes a level), so `pyramidize` can encode it
+  the same way. A DICOM record that would exceed Derivation Description's
+  1024 characters keeps none.
+- The JPEG encoder can store RGB as is, with or without an Adobe marker,
+  and encode with given quantization tables (knobs `colorspace`, `adobe`,
+  `dqt`, `tq`).
 - `--reversible` on `convert` and `transcode` (wsitools#176): with `--codec
   jpegxl`, an SVS, TIFF, OME-TIFF or COG-WSI slide's JPEG tiles are
   recompressed as JPEG XL that rebuilds each JPEG byte for byte (libjxl's
