@@ -178,7 +178,6 @@ func isLosslessTIFFCodec(c string) bool {
 	return c == "lzw" || c == "deflate" || c == "none"
 }
 
-
 // sourceJPEGSubsampling returns the chroma-subsampling knob ("444"/"422"/"440"/
 // "420") matching the source L0's JPEG tiles, or "" if the source isn't JPEG or
 // can't be sampled. Lets a JPEG re-encode honor the source subsampling instead
