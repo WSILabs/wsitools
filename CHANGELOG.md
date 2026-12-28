@@ -4,6 +4,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- Lossy `convert --to dicom --codec jpegxl` (and `--quality xyb=false` for any
+  target) codes its frames in libjxl's modular mode. In v0.49.0 they were
+  VarDCT coded in RGB, which libjxl 0.13 handles badly at effort 7 and more:
+  red came back up to about 100 levels off in dark nuclei, and a lower
+  distance made it worse. Modular keeps every channel close (red within 17
+  at the default distance on the JPEG XL DICOM samples) and is smaller than
+  VarDCT in RGB was. The JPEG XL DICOM sample recipe's `jxl-wsitools/` is
+  coded the same way.
+
 ## [0.49.0] - 2026-12-28
 
 ### Added

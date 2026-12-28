@@ -70,6 +70,13 @@ static int wsi_jxl_encode(
     if (JxlEncoderFrameSettingsSetOption(frame_settings, JXL_ENC_FRAME_SETTING_EFFORT, effort) != JXL_ENC_SUCCESS) goto fail;
     if (distance == 0.0f) {
         if (JxlEncoderSetFrameLossless(frame_settings, JXL_TRUE) != JXL_ENC_SUCCESS) goto fail;
+    } else if (original_profile) {
+        // Lossy without XYB is coded in modular mode: libjxl's VarDCT (0.13)
+        // quantizes the first channel, red here, as coarsely as XYB's X at
+        // effort 7 and more, putting dark tissue up to about 100 levels off
+        // in red. Modular stays close in every channel, and is smaller than
+        // VarDCT in RGB.
+        if (JxlEncoderFrameSettingsSetOption(frame_settings, JXL_ENC_FRAME_SETTING_MODULAR, 1) != JXL_ENC_SUCCESS) goto fail;
     }
 
     JxlPixelFormat pixel_format;
