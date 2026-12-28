@@ -30,17 +30,24 @@ read from its own levels 0 and 1.
 | `jxl-jpeg/` | `.111` JPEG XL JPEG Recompression | YBR_FULL_422 | container with `jbrd` | `dcmjs transcode jpeg --to jxl-jpeg` |
 | `jxl-jpeg-sparse/` | `.111`, level 0 `TILED_SPARSE` | YBR_FULL_422 | container with `jbrd` | `dcmjs transcode jpeg-sparse --to jxl-jpeg` |
 | `jxl-lossless/` | `.110` JPEG XL Lossless (of the decoded JPEG pixels) | RGB | bare codestream | `dcmjs transcode jpeg --to jxl-lossless` |
-| `jxl/` | `.112` JPEG XL, lossy (distance 1) | RGB | bare codestream | `dcmjs transcode jpeg --to jxl --lossy` |
-| `jxl-wsitools/` | `.112` levels, `.50` thumbnail | RGB | bare codestream | wsitools: its JPEG XL encoder (default quality) and DICOM writer |
+| `jxl-dcmjs-xyb/` | `.112` JPEG XL, lossy (distance 1), coded in XYB | RGB (wrong: see below) | bare codestream | `dcmjs transcode jpeg --to jxl --lossy` |
+| `jxl-wsitools/` | `.112` levels, lossy, coded in RGB; `.50` thumbnail | RGB | bare codestream | wsitools: its JPEG XL encoder (default quality, `xyb=false`) and DICOM writer |
 
 The thumbnail is in the series' transfer syntax, except in `jxl-wsitools/`:
 wsitools' DICOM writer copies only JPEG or JPEG 2000 associated images.
 
 The Photometric Interpretation of each series is what its writer chose, not
-picked by hand. dcmjs labels `.110` and lossy `.112` RGB, not XYB. Whether
-each pairing is allowed by PS3.5 Table 8.2.15-1 still needs checking against
-the rendered table: its text form doesn't show which values belong to which
-transfer syntax.
+picked by hand. PS3.5 Table 8.2.15-1 allows XYB, YBR_RCT and RGB for `.110`
+and `.112`, and the WSM image (PS3.3 C.8.12.4.1.5) lists no XYB, so a WSM
+`.112` frame must be coded in RGB to be labeled honestly
+(WSILabs/wsireader#181).
+
+`jxl-dcmjs-xyb/` is kept as a mislabeled sample from the wild: dcmjs codes
+lossy JPEG XL in XYB (codec-libjxl 1.2.1 has no setting to turn it off), and
+labels it RGB. A JPEG XL decoder ignores the label (PS3.5 8.2.15: the
+stream's own characteristics control decoding), so its pixels are right;
+its label isn't. `jxl-wsitools/` is the correctly labeled lossy `.112`
+series.
 
 Checks made by `make.sh`:
 
@@ -49,6 +56,9 @@ Checks made by `make.sh`:
   for byte.
 - `djxl` reconstructs every `.111` frame (both `.111` series) to its JPEG
   frame byte for byte.
+- `jxlinfo` shows every `jxl-wsitools/` level frame coded in RGB
+  ("(possibly) lossless", its report for a stream not coded in XYB) and
+  every `jxl-dcmjs-xyb/` frame in XYB ("lossy").
 
 ### `tiles/`: JPEG tiles and their JPEG XL forms (wsireader#156)
 
