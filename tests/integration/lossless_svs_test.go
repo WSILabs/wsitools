@@ -81,7 +81,14 @@ func TestLosslessSVSStaysLossless(t *testing.T) {
 			}
 			first := o[strings.Index(o, "(ImageDescription)"):]
 			first = first[:strings.Index(first, "\n")]
-			if !strings.Contains(first, ") LZW;") && !strings.Contains(first, ") LZW|") && !strings.HasSuffix(strings.TrimRight(first, `"`), ") LZW") {
+			// Level 0's geometry (the line after the banner, up to its first
+			// ';' or '|') ends with the codec token: "(256x256) LZW" for a
+			// crop, "-> 1250x1215 LZW" for a downsample.
+			geom := first[strings.Index(first, `\n`)+2:]
+			if i := strings.IndexAny(geom, `;|"`); i >= 0 {
+				geom = geom[:i]
+			}
+			if !strings.HasSuffix(geom, " LZW") {
 				t.Errorf("level 0's geometry doesn't name LZW: %s", first)
 			}
 			if o, err := runCLI(bin, "validate", out); err != nil {

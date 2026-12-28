@@ -75,31 +75,6 @@ func ParseImageDescription(desc string) (*AperioDescription, error) {
 	return d, nil
 }
 
-// MutateForDownsample updates AppMag, MPP, and the geometry line for a
-// power-of-2 downsample factor. newW and newH are the L0 dimensions of the
-// downsampled output (source dimensions / factor).
-func (d *AperioDescription) MutateForDownsample(factor int, newW, newH uint32) {
-	d.AppMag = d.AppMag / float64(factor)
-	d.MPP = d.MPP * float64(factor)
-	d.Properties["AppMag"] = formatAperioFloat(d.AppMag)
-	d.Properties["MPP"] = formatAperioFloat(d.MPP)
-	parts := strings.SplitN(d.GeometryLine, " ", 2)
-	if strings.Contains(parts[0], "x") {
-		newGeo := fmt.Sprintf("%dx%d", newW, newH)
-		if len(parts) == 2 {
-			d.GeometryLine = newGeo + " " + parts[1]
-		} else {
-			d.GeometryLine = newGeo
-		}
-	}
-	if _, ok := d.Properties["OriginalWidth"]; ok {
-		d.Properties["OriginalWidth"] = fmt.Sprintf("%d", newW)
-	}
-	if _, ok := d.Properties["OriginalHeight"]; ok {
-		d.Properties["OriginalHeight"] = fmt.Sprintf("%d", newH)
-	}
-}
-
 // Encode reconstructs the Aperio ImageDescription string in wire format.
 func (d *AperioDescription) Encode() string {
 	var b strings.Builder
@@ -197,9 +172,6 @@ func aperioCodecToken(codec string, quality int) string {
 	return fmt.Sprintf("%s Q=%d", aperioCodecDescriptor(codec), quality)
 }
 
-// aperioCodecTokenRE finds a geometry line's codec token and its quality.
-var aperioCodecTokenRE = regexp.MustCompile(`(JPEG/RGB|J2K/YUV16|J2K/MIL|LZW|RAW)( Q=\d+)?`)
-
 // svsTransformCodec reports whether the SVS crop/downsample writers take
 // codec ("" for the default).
 func svsTransformCodec(codec string) bool {
@@ -210,42 +182,15 @@ func svsTransformCodec(codec string) bool {
 	return false
 }
 
-// setAperioCodecDescriptor rewrites the codestream descriptor token on a parsed
-// Aperio description's geometry line (after MutateForDownsample, when the output
-// codec differs from the source's).
-func setAperioCodecDescriptor(d *AperioDescription, codec string) {
-	want := aperioCodecDescriptor(codec)
-	if strings.Contains(d.GeometryLine, want) {
-		return
-	}
-	// A lossless token carries no quality; a lossy one gains or keeps one.
-	m := aperioCodecTokenRE.FindStringSubmatchIndex(d.GeometryLine)
-	if m == nil {
-		return
-	}
-	q := ""
-	if m[4] >= 0 {
-		q = d.GeometryLine[m[4]:m[5]]
-	}
-	tok := want
-	if !isLosslessTIFFCodec(codec) {
-		if q == "" {
-			q = " Q=85"
-		}
-		tok += q
-	}
-	d.GeometryLine = d.GeometryLine[:m[0]] + tok + d.GeometryLine[m[1]:]
-}
-
 // BuildCropImageDescription constructs the ImageDescription (tag 270) for a
 // crop, following Aperio ImageScope's recipe (docs/aperio-svs-crop-analysis.md):
 //
-//	Aperio Image Library v<wsitools-version>
+//	Aperio Image, wsitools/<wsitools-version>
 //	<baseW>x<baseH> [x,y cropWxcropH] (tileWxtileH) <codec> Q=q;<SOURCE-DESC-VERBATIM>|OriginalWidth = baseW|OriginalHeight = baseH
 //
-// The new header line keeps the literal "Aperio Image Library v" prefix so
+// The new header line is wsitoolsAperioBanner: it starts "Aperio", so
 // wsireader's SVS detector (matchSVS: HasPrefix "Aperio") recognizes the
-// output. The entire source description is appended verbatim after the ';'
+// output, and it names wsitools as the writer. The entire source description is appended verbatim after the ';'
 // (the provenance chain), so MPP/AppMag/ImageID/Left/Top and all scanner fields
 // are preserved unchanged. A fresh OriginalWidth/OriginalHeight pair (the
 // pre-crop base dims) is appended at the end.
@@ -256,15 +201,43 @@ func setAperioCodecDescriptor(d *AperioDescription, codec string) {
 // slide size ("v0.47.149152x40960"). Readers trim it.
 const aperioBannerEnd = " \r\n"
 
+// wsitoolsAperioBanner is the first line of an Aperio ImageDescription
+// wsitools writes, without aperioBannerEnd: "Aperio Image, wsitools/<v>",
+// in the form third-party writers use ("Aperio Image, Grundium Ocus"). It
+// starts "Aperio", as SVS readers require, and doesn't pass wsitools off as
+// Aperio's library ("Aperio Image Library v<v>"), which readers report as
+// the writer, with Aperio as the scanner's maker.
+func wsitoolsAperioBanner() string { return "Aperio Image, wsitools/" + Version }
+
 func BuildCropImageDescription(srcDesc string, baseW, baseH, x, y, cropW, cropH, tileW, tileH, quality int, codec string) string {
 	chain := strings.ReplaceAll(srcDesc, "\r\n", "\n")
 	var b strings.Builder
-	b.WriteString("Aperio Image Library v")
-	b.WriteString(Version)
+	b.WriteString(wsitoolsAperioBanner())
 	b.WriteString(aperioBannerEnd)
 	fmt.Fprintf(&b, "%dx%d [%d,%d %dx%d] (%dx%d) %s;", baseW, baseH, x, y, cropW, cropH, tileW, tileH, aperioCodecToken(codec, quality))
 	b.WriteString(chain)
 	fmt.Fprintf(&b, "|OriginalWidth = %d|OriginalHeight = %d", baseW, baseH)
+	return b.String()
+}
+
+// BuildDownsampleImageDescription constructs a downsampled SVS's level-0
+// ImageDescription the way a crop's is built (BuildCropImageDescription):
+// wsitools' banner, then the geometry in the form ImageScope writes for a
+// reduced level, the whole source at its own size reduced to outW × outH,
+//
+//	Aperio Image, wsitools/<v>
+//	<baseW>x<baseH> [0,0 baseWxbaseH] (tileWxtileH) -> <outW>x<outH> <codec> Q=q;<SOURCE-DESC>
+//
+// then the source's description, with its MPP and AppMag scaled to the
+// output's (scaleAperioResolutionTokens), so readers see the scanner's line
+// as the chain's oldest and the output's resolution in its properties.
+func BuildDownsampleImageDescription(srcDesc string, baseW, baseH, tileW, tileH, outW, outH, factor, quality int, codec string) string {
+	chain := scaleAperioResolutionTokens(strings.ReplaceAll(srcDesc, "\r\n", "\n"), factor)
+	var b strings.Builder
+	b.WriteString(wsitoolsAperioBanner())
+	b.WriteString(aperioBannerEnd)
+	fmt.Fprintf(&b, "%dx%d [0,0 %dx%d] (%dx%d) -> %dx%d %s;", baseW, baseH, baseW, baseH, tileW, tileH, outW, outH, aperioCodecToken(codec, quality))
+	b.WriteString(chain)
 	return b.String()
 }
 

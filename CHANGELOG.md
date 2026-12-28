@@ -37,8 +37,31 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   and the provenance, so it still restores; `sparsify`, a lossless crop and
   a copy into another format or DICOM refuse an archive (wsitools#216).
 
+### Changed
+
+- wsireader v0.97.0. An SVS's scanner is read from the oldest banner in its
+  description chain, and a conversion's from its "(from X)": a wsitools
+  crop of an Aperio scan reports Aperio as the scanner and wsitools as the
+  writer, with `aperio.*` properties. Properties of SVS files that wsitools
+  converted before are keyed after their scanner too (`aperio.*`, not
+  `wsitools/0.26.10.*`). A wsitools crop's or downsample's thumbnail keeps
+  the slide's color profile (`WSILabs/wsireader#177`).
+
 ### Fixed
 
+- An SVS crop or downsample, and an SVS thumbnail given `--description`,
+  start their ImageDescription `Aperio Image, wsitools/<version>`. They started
+  `Aperio Image Library v<wsitools version>`, which readers took for Aperio's
+  library: wsireader reported that as the writer and Aperio as the scanner's
+  maker. Conversions to SVS already wrote the new form. A downsample kept the
+  source's first line ("Aperio Image Library v10.0.51") although it
+  re-encoded every tile; like a crop, it now chains the source's description
+  after its own geometry (`<W>x<H> [0,0 <W>x<H>] (<tile>) -> <outW>x<outH>
+  ...`, ImageScope's form for a reduced level), with MPP and AppMag scaled.
+- `--description` refuses text outside ASCII into SVS, TIFF and COG-WSI,
+  which keep it in a TIFF ASCII field: Aperio ImageScope reads those bytes in
+  the Windows code page, so UTF-8 showed garbled (`café` as `cafÃ©`).
+  OME-TIFF and DICOM take any text.
 - A lossless crop (`crop --lossless`, `convert --rect --lossless`) or
   `sparsify --rect` whose smaller levels it would build from more memory
   than the run may use (`--max-memory`, else physical RAM) is refused,

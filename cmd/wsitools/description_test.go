@@ -53,6 +53,19 @@ func TestCheckDescriptionTarget(t *testing.T) {
 			t.Errorf("%s: %v, want accepted %v", target, err, want)
 		}
 	}
+	// Text outside ASCII: refused where the description is a TIFF ASCII
+	// field, which ImageScope reads in the Windows code page; taken by
+	// OME-TIFF (UTF-8 XML) and DICOM (Specific Character Set).
+	setDescription(t, "café, 5 µm")
+	for target, ascii := range map[string]bool{"svs": true, "tiff": true, "cog-wsi": true, "ome-tiff": false, "dicom": false} {
+		err := checkDescriptionTarget(target)
+		if ascii != (err != nil) {
+			t.Errorf("non-ASCII into %s: %v, want refused %v", target, err, ascii)
+		}
+		if ascii && err != nil && !strings.Contains(err.Error(), `'é'`) {
+			t.Errorf("non-ASCII into %s: %v, want it to name the character", target, err)
+		}
+	}
 }
 
 // TestDescribedL0 places the description as each format's readers expect:
@@ -99,7 +112,7 @@ func TestDescribeImage(t *testing.T) {
 		t.Errorf("no description: %q", got)
 	}
 	setDescription(t, "a note")
-	if got, want := describeImage(im), "Aperio Image Library v"+Version+" \r\n2220x2967 -> 574x768 - ;a note"; got != want {
+	if got, want := describeImage(im), "Aperio Image, wsitools/"+Version+" \r\n2220x2967 -> 574x768 - ;a note"; got != want {
 		t.Errorf("svs thumbnail:\n got %q\nwant %q", got, want)
 	}
 	im.Desc = "Aperio Image Library v12.4.7 \n8105x7398 -> 841x768 - |MPP = 0.25"
