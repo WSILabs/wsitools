@@ -1,5 +1,14 @@
 package dicomwriter
 
+import (
+	"fmt"
+	"image"
+
+	wsijxl "github.com/wsilabs/wsireader/decoder/jpegxl"
+
+	"github.com/wsilabs/wsitools/internal/source"
+)
+
 // JPEG XL frames' transfer syntax and color (wsitools#214;
 // docs/superpowers/specs/2026-12-27-dicom-jpegxl-design.md). A JPEG XL
 // header doesn't say whether its stream is lossless or coded in XYB, so a
@@ -8,8 +17,33 @@ package dicomwriter
 // Photometric Interpretations (PS3.3 C.8.12.4.1.5), which list no XYB.
 
 const (
-	jpegxlLosslessTS = "1.2.840.10008.1.2.4.110" // JPEG XL Lossless
+	jpegxlLosslessTS      = "1.2.840.10008.1.2.4.110" // JPEG XL Lossless
+	jpegxlRecompressionTS = "1.2.840.10008.1.2.4.111" // JPEG XL JPEG Recompression
 )
+
+// recompressedJPEGColor labels a JPEG XL frame carrying JPEG reconstruction
+// data (a JPEG recompressed losslessly, as --reversible writes) as JPEG XL
+// JPEG Recompression (.111), whose attributes are the JPEG's (PS3.5
+// A.4.12): its Photometric Interpretation, read from the JPEG the frame
+// rebuilds, and its lossy compression, ISO_10918_1. YBR_FULL, which .111
+// doesn't allow, is YBR_FULL_422 (Table 8.2.15-1). lossyRatio, from the
+// JPEG XL frames' bytes, is scaled to the JPEG's by this frame's sizes.
+// ts is the frame's size, which bounds the rebuild.
+func recompressedJPEGColor(jxl []byte, ts image.Point, icc []byte, lossyRatio float64) (ImageDescriptor, error) {
+	jpg, err := wsijxl.ReconstructJPEG(jxl, ts.X, ts.Y)
+	if err != nil {
+		return ImageDescriptor{}, fmt.Errorf("rebuild the JPEG of a JPEG XL frame with reconstruction data: %w", err)
+	}
+	desc, err := codecColor(jpg, source.CompressionJPEG, icc, lossyRatio*float64(len(jxl))/float64(len(jpg)))
+	if err != nil {
+		return ImageDescriptor{}, err
+	}
+	desc.TransferSyntax = jpegxlRecompressionTS
+	if desc.Photometric == "YBR_FULL" {
+		desc.Photometric = "YBR_FULL_422"
+	}
+	return desc, nil
+}
 
 // JPEGXLMode is how a level's JPEG XL frames were coded.
 type JPEGXLMode int

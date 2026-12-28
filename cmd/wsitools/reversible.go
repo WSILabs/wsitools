@@ -35,8 +35,8 @@ var cvArchive *reversibleArchive
 func addReversibleFlag(f *pflag.FlagSet, dst *bool) {
 	f.BoolVar(dst, "reversible", false,
 		"keep the JPEG tiles exactly: with --codec jpegxl, recompress them as JPEG XL that restores\n"+
-			"to the same JPEG bytes; with --codec jpeg, restore such an archive (svs, tiff, ome-tiff and\n"+
-			"cog-wsi, into the same format)")
+			"to the same JPEG bytes; with --codec jpeg, restore such an archive (svs, tiff, ome-tiff,\n"+
+			"cog-wsi and dicom, into the same format)")
 	f.BoolVar(&cvDryRun, "dry-run", false, "with --reversible --codec jpegxl: check every tile, estimate the archive's size from a sample, and write nothing")
 	f.BoolVar(&cvJSON, "json", false, "with --dry-run: print the report as JSON")
 }
@@ -58,6 +58,7 @@ var reversibleSourceTargets = map[wsireader.Format]string{
 	wsireader.FormatPhilipsTIFF: "tiff",
 	wsireader.FormatOMETIFF:     "ome-tiff",
 	wsireader.FormatCOGWSI:      "cog-wsi",
+	wsireader.FormatDICOM:       "dicom",
 }
 
 // reversibleTarget reports whether --reversible writes target.
@@ -125,7 +126,7 @@ func checkReversible(cmd *cobra.Command, input, target string) (*reversibleArchi
 	_ = f.Close()
 	want, ok := reversibleSourceTargets[format]
 	if !ok {
-		return nil, unsupportedOp(fmt.Errorf("--reversible archives SVS, TIFF, OME-TIFF and COG-WSI slides, not %s", format))
+		return nil, unsupportedOp(fmt.Errorf("--reversible archives SVS, TIFF, OME-TIFF, COG-WSI and DICOM slides, not %s", format))
 	}
 	if target != want {
 		return nil, unsupportedOp(fmt.Errorf("--reversible writes a %s source as %s only, not --to %s", format, want, target))
@@ -178,8 +179,12 @@ func parseReversibleQuality(q string) (int, error) {
 // isn't JPEG) or restore (a level that isn't a reversible JPEG XL
 // archive's).
 func (a *reversibleArchive) checkSource(src source.Source) error {
+	check := a.checkLevel
+	if src.Format() == string(wsireader.FormatDICOM) {
+		check = a.checkDICOMLevel
+	}
 	for _, lvl := range src.Levels() {
-		if err := a.checkLevel(lvl); err != nil {
+		if err := check(lvl); err != nil {
 			return err
 		}
 	}

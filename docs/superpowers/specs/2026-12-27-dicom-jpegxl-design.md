@@ -1,7 +1,6 @@
 # JPEG XL in DICOM: Design
 
-**Status:** settled with the maintainer on 2026-12-27. Part 1 built
-(re-encoding); part 2 (reversible archives) not yet.
+**Status:** settled with the maintainer on 2026-12-27. Both parts built.
 `WSILabs/wsitools#214`: JPEG XL into DICOM, and reversible JPEG XL archives
 in DICOM (phase 4 of `WSILabs/wsitools#176`).
 
@@ -65,3 +64,11 @@ conformant to the WSM list, at some cost in compression.
   from the rebuilt JPEG as a JPEG copy's is.
 - Marks: provenance in Derivation Description; `info` and `validate` as for
   the TIFF family.
+- Built: the writer labels any JPEG XL frame carrying JPEG reconstruction
+  data as .111, from the JPEG it rebuilds, so a copy of a .111 slide keeps
+  .111 too. The lossy ratio is the JPEG's: the JPEG XL frames' scaled by
+  the probe frame's sizes. Frames are converted as the writer reads them,
+  a batch at a time in its frame order, on `--workers` goroutines. A DICOM
+  archive is found by its first frame's reconstruction data, not by tags.
+  The dry run leaves out `estimated_output_bytes`, since the writer writes
+  every instance's attributes anew.

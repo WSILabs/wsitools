@@ -50,8 +50,8 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	if src, err = keepConvertLevels(src); err != nil {
 		return err
 	}
-	// DICOM would copy an archive's tiles without its restore tags
-	// (wsitools#216; DICOM archives are wsitools#214).
+	// DICOM would copy a TIFF-family archive's tiles without its restore
+	// tags (wsitools#216). A DICOM archive needs none (wsitools#214).
 	if cvCodec == "" && sourceIsArchive(src) {
 		return errArchive("a copy into DICOM")
 	}
@@ -67,7 +67,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	// (validateCodec) has already rejected any codec outside {jpeg,jpeg2000,htj2k}.
 	srcL0 := source.WritePlane(slide).Levels[0]
 	retileForTileSize := cvTileSize > 0 && cvTileSize != srcL0.TileSize.W
-	engineCodec := cvCodec == "jpeg2000" || cvCodec == "htj2k" || cvCodec == "jpegxl"
+	engineCodec := (cvCodec == "jpeg2000" || cvCodec == "htj2k" || cvCodec == "jpegxl") && cvArchive == nil
 	stitched := sourceIsOverlapping(src)
 	if retileForTileSize || engineCodec || stitched {
 		if cmd.Flags().Changed("level") {
@@ -105,7 +105,19 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	// Absent --codec: verbatim frame-copy (a source whose tiles are not a DICOM
 	// transfer syntax is rejected by the writer — no silent codec assumptions).
 	transform := func(s source.Source) source.Source { return s }
-	if cvCodec == "jpeg" {
+	opts := dicomwriter.Options{Identity: dicomIdentity(src.Metadata(), input), TileOrder: dicomTileOrder(cvTileOrder)}
+	if cvArchive != nil {
+		// --reversible: each frame archived as reversible JPEG XL, or
+		// restored (wsitools#214).
+		rs, err := cvArchive.dicomSource(src, opts.TileOrder)
+		if err != nil {
+			return err
+		}
+		if !cvArchive.restore {
+			opts.DerivationDescription = reversibleProvenance(cvArchive.effort)
+		}
+		src = rs
+	} else if cvCodec == "jpeg" {
 		quality, qerr := dicomReencodeQuality()
 		if qerr != nil {
 			return qerr
@@ -123,7 +135,6 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		}
 	}
 
-	opts := dicomwriter.Options{Identity: dicomIdentity(src.Metadata(), input), TileOrder: dicomTileOrder(cvTileOrder)}
 	if sel := source.Selection(); sel.IsMulti() {
 		// --z all / --pyramid all: every plane chosen, each re-encoded
 		// alike, as a Z-stack or a series of pyramids.
