@@ -17,7 +17,8 @@ import (
 // TestDICOMJPEGXL (wsitools#214): --codec jpegxl into DICOM writes lossy
 // JPEG XL coded in RGB, not XYB (the WSM image lists no XYB Photometric
 // Interpretation), as JPEG XL (.112), labeled RGB and lossy
-// (ISO_18181_1); --quality 100 writes JPEG XL Lossless (.110), RGB.
+// (ISO_18181_1); --quality 100 writes JPEG XL Lossless (.110), RGB. Both
+// stay lossy "01" and list the JPEG source's step first (wsitools#227).
 func TestDICOMJPEGXL(t *testing.T) {
 	bin := buildOnce(t)
 	in := filepath.Join(testdir(t), "svs/CMU-1-Small-Region.svs")
@@ -28,10 +29,11 @@ func TestDICOMJPEGXL(t *testing.T) {
 	for _, c := range []struct {
 		name, quality, ts, lossy, method string
 	}{
-		{"lossy", "85", "1.2.840.10008.1.2.4.112", "01", "ISO_18181_1"},
-		// The lossy flag isn't checked for lossless output: a lossy source
-		// should keep "01" (wsitools#227).
-		{"lossless", "100", "1.2.840.10008.1.2.4.110", "", ""},
+		// The JPEG source's step comes first (wsitools#227).
+		{"lossy", "85", "1.2.840.10008.1.2.4.112", "01", `ISO_10918_1\ISO_18181_1`},
+		// Lossless output of a lossy source stays "01", listing the
+		// source's step.
+		{"lossless", "100", "1.2.840.10008.1.2.4.110", "01", "ISO_10918_1"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out := filepath.Join(dir, c.name)
@@ -41,14 +43,14 @@ func TestDICOMJPEGXL(t *testing.T) {
 			ts := dcmStrings(t, out, tag.TransferSyntaxUID, false)
 			photo := dcmStrings(t, out, tag.PhotometricInterpretation, false)
 			lossy := dcmStrings(t, out, tag.LossyImageCompression, false)
-			method := dcmStrings(t, out, tag.LossyImageCompressionMethod, false)
+			method := dcmValues(t, out, tag.LossyImageCompressionMethod)
 			pyramid := 0
 			for name, v := range ts {
 				if !strings.HasPrefix(v, "1.2.840.10008.1.2.4.11") {
 					continue // an associated image (JPEG)
 				}
 				pyramid++
-				if v != c.ts || photo[name] != "RGB" || (c.lossy != "" && (lossy[name] != c.lossy || method[name] != c.method)) {
+				if v != c.ts || photo[name] != "RGB" || lossy[name] != c.lossy || method[name] != c.method {
 					t.Errorf("%s: transfer syntax %s, %s, lossy %q %q; want %s, RGB, %q %q",
 						name, v, photo[name], lossy[name], method[name], c.ts, c.lossy, c.method)
 				}

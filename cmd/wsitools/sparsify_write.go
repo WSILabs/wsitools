@@ -400,12 +400,17 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 	switch j.target {
 	case "dicom":
 		md := src.Metadata()
+		lossy, err := newDICOMLossy(src, j.input)
+		if err != nil {
+			return err
+		}
 		return emitDICOM(dropped, dicomwriter.Options{
 			Associated:            !j.noAssociated,
 			L0ImageType:           []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 			Identity:              dicomIdentity(md, j.input),
 			EmptyTiles:            true,
 			DerivationDescription: prov,
+			LossyHistory:          lossy.asCopied(),
 		}, j.output, j.force)
 	case "ife":
 		md := slide.Metadata()

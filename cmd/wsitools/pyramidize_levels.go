@@ -268,11 +268,16 @@ func writePyramidizedDICOM(ctx context.Context, r *pyrRun, opened source.Source,
 	l0 := derivedsource.PassthroughLevel(src0, 0, 0, g.X, g.Y, r.l0.w, r.l0.h)
 	md := opened.Metadata()
 	region := r.pyrRegion()
+	lossy, err := newDICOMLossy(opened, r.args.Input)
+	if err != nil {
+		return err
+	}
 	return runDICOMEngine(ctx, r.slide, region, region.Size, "", 0, r.workers(), opened.Format(), md, opened.Associated(), dicomwriter.Options{
 		Associated:            !r.args.NoAssociated,
 		L0ImageType:           []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 		Identity:              dicomIdentity(md, r.args.Input),
 		DerivationDescription: prov,
+		LossyHistory:          lossy.reencoded(true, src0.Size()),
 	}, r.args.Output, r.args.Force, &dicomEngineExtra{storedL0: l0, levels: chain, enc: encs, comp: comp})
 }
 

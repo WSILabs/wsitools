@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"image"
 	"io"
 	"log/slog"
 	"os"
@@ -66,6 +67,10 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	// source tiling); absent --codec is a verbatim frame-copy. The capability gate
 	// (validateCodec) has already rejected any codec outside {jpeg,jpeg2000,htj2k}.
 	srcL0 := source.WritePlane(slide).Levels[0]
+	lossy, err := newDICOMLossy(src, input)
+	if err != nil {
+		return err
+	}
 	retileForTileSize := cvTileSize > 0 && cvTileSize != srcL0.TileSize.W
 	engineCodec := (cvCodec == "jpeg2000" || cvCodec == "htj2k" || cvCodec == "jpegxl") && cvArchive == nil
 	stitched := sourceIsOverlapping(src)
@@ -97,7 +102,8 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		srcRegion := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: srcL0.Size}
 		return runDICOMEngine(cmd.Context(), slide, srcRegion, wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H},
 			codecName, quality, workers, src.Format(), md, assoc,
-			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}, Identity: dicomIdentity(md, input), TileOrder: dicomTileOrder(cvTileOrder)},
+			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}, Identity: dicomIdentity(md, input), TileOrder: dicomTileOrder(cvTileOrder),
+				LossyHistory: lossy.reencoded(false, image.Point{})},
 			cvOutput, cvForce, nil)
 	}
 
@@ -105,7 +111,10 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	// Absent --codec: verbatim frame-copy (a source whose tiles are not a DICOM
 	// transfer syntax is rejected by the writer — no silent codec assumptions).
 	transform := func(s source.Source) source.Source { return s }
-	opts := dicomwriter.Options{Identity: dicomIdentity(src.Metadata(), input), TileOrder: dicomTileOrder(cvTileOrder)}
+	opts := dicomwriter.Options{Identity: dicomIdentity(src.Metadata(), input), TileOrder: dicomTileOrder(cvTileOrder),
+		// Copied as stored (a verbatim copy, or a reversible archive or
+		// restore) unless --codec jpeg re-encodes below.
+		LossyHistory: lossy.asCopied()}
 	if cvArchive != nil {
 		// --reversible: each frame archived as reversible JPEG XL, or
 		// restored (wsitools#214).
@@ -133,6 +142,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		transform = func(s source.Source) source.Source {
 			return derivedsource.TranscodeToJPEG(s, quality, workers, sub)
 		}
+		opts.LossyHistory = lossy.reencoded(false, image.Point{})
 	}
 
 	if sel := source.Selection(); sel.IsMulti() {

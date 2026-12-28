@@ -61,6 +61,13 @@ type Options struct {
 	// its Contribution Description: how the image was derived from its
 	// source (sparsify records its provenance here).
 	DerivationDescription string
+	// LossyHistory, when set, is the lossy compression each VOLUME level's
+	// image (by index and Total Pixel Matrix size) went through before this
+	// write (nil for a level with none), so
+	// Lossy Image Compression stays "01" and Method and Ratio list every
+	// step (PS3.3 C.7.6.1.1.5; wsitools#227). Unset: the frames' own coding
+	// only.
+	LossyHistory func(level int, size image.Point) *LossyHistory
 }
 
 // FrameCount is the number of VOLUME frames written for src's levels
@@ -452,6 +459,11 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 	}
 	if m, ok := src.Levels()[level].(JPEGXLModer); ok {
 		desc = withJPEGXLMode(desc, m.JPEGXLMode())
+	}
+	if opts.LossyHistory != nil {
+		if h := opts.LossyHistory(level, src.Levels()[level].Size()); h != nil {
+			desc = withLossyHistory(desc, *h)
+		}
 	}
 
 	// ImageType: a DICOM source re-emission is DERIVED at every level (P0); a

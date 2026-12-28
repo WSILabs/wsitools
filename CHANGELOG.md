@@ -6,6 +6,20 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- DICOM output keeps the source's lossy history (wsitools#227). A lossless
+  re-encode of a lossy slide was labeled Lossy Image Compression `00`; PS3.3
+  C.7.6.1.1.5 says `01` is never reset. Method and Ratio now list every
+  lossy step, earliest first: a DICOM source's recorded steps as they are,
+  or a non-DICOM source's tile coding at its stored ratio, then the
+  output's own step when re-encoded. A copied DICOM slide keeps its recorded
+  ratios, where they were computed anew before. WebP and AVIF steps, which
+  DICOM has no term for, are written as `WEBP` and `AVIF` (an extension of
+  the Defined Terms, PS3.5 6.3). Applies to `convert --to dicom` (copy,
+  `--codec`, `--factor`, `--reversible`), `downsample`, `crop`, `sparsify`
+  and `pyramidize` into DICOM.
+- A `×` in `docs/commands.md`'s JPEG XL note was written in the Windows code
+  page, not UTF-8.
+
 - Lossy `convert --to dicom --codec jpegxl` (and `--quality xyb=false` for any
   target) codes its frames in libjxl's modular mode. In v0.49.0 they were
   VarDCT coded in RGB, which libjxl 0.13 handles badly at effort 7 and more:

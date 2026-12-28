@@ -818,7 +818,26 @@ wsitools convert --to dicom --level 0 -o level0.dcm slide.svs
   `ISO_18181_1`; `--quality 100` writes JPEG XL Lossless (`.110`), RGB.
   Lossy frames are coded in libjxl's modular mode: its default VarDCT mode,
   coded in RGB, leaves red far off in dark tissue. Coding without XYB costs
-  some compression at a given quality (about 1.4× XYB's size at the default).
+  some compression at a given quality (about 1.4Ã— XYB's size at the default).
+- **Lossy history** (wsitools#227): every VOLUME instance records each
+  lossy step its image has been through, not only its own frames' coding
+  (PS3.3 C.7.6.1.1.5). Lossy Image Compression (0028,2110) stays `01` once
+  any step was lossy, so a lossless re-encode of a JPEG slide is `01`. Method
+  (0028,2114) and Ratio (0028,2112) list the steps earliest first.
+  - Frames copied as stored keep a DICOM source's recorded history as it
+    is. That covers a plain copy, a reversible JPEG XL archive or restore,
+    `sparsify`, and level 0 of a lossless crop or `pyramidize`.
+  - Re-encoded frames list the source level 0's history, then their own
+    step. From a DICOM source that history is its recorded one. From any
+    other source it is the coding of its tiles, with a ratio of
+    uncompressed size over stored bytes (approximate, as C.7.6.1.1.5.2
+    allows).
+  - Lossless storage (LZW, Deflate, PNG, uncompressed, lossless JPEG 2000)
+    adds no step.
+  - DICOM defines no Method term for two codecs. wsitools extends the
+    Defined Terms (PS3.5 6.3) with **`WEBP`** (lossy WebP, VP8) and
+    **`AVIF`** (AVIF, AV1; any AVIF counts as lossy). These are the only
+    values wsitools writes outside the standard's list.
 - **Stitched sources** (a Ventana BIF, or a Leica SCN of several regions),
   whose tiles can't be copied as stored, are composited and re-encoded to
   JPEG-baseline, as with `--factor`. `--level` isn't supported for them.
