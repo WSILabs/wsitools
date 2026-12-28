@@ -110,3 +110,15 @@ func Apply(flagVal string) (Result, error) {
 	}
 	return res, nil
 }
+
+// Budget is the memory this run may use: the soft limit Apply set (or
+// GOMEMLIMIT's), else physical RAM; 0 when neither is known.
+func Budget() int64 {
+	if lim := debug.SetMemoryLimit(-1); lim > 0 && lim != math.MaxInt64 {
+		return lim
+	}
+	if ram, err := PhysicalRAM(); err == nil && ram > 0 && ram <= math.MaxInt64 {
+		return int64(ram)
+	}
+	return 0
+}

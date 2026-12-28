@@ -537,6 +537,20 @@ func TestReversibleDryRun(t *testing.T) {
 		}
 	})
 
+	t.Run("lossy note", func(t *testing.T) {
+		// --codec jpegxl without --reversible re-encodes from pixels: a note
+		// says so (wsitools#215); with --reversible there's none.
+		out := filepath.Join(dir, "lossy.tiff")
+		o, err := runCLI(bin, "transcode", "--codec", "jpegxl", "-o", out, src)
+		if err != nil || !strings.Contains(o, "note: --codec jpegxl re-encodes") {
+			t.Errorf("%v\n%s", err, o)
+		}
+		o, err = runCLI(bin, "transcode", "--codec", "jpegxl", "--reversible", "-o", filepath.Join(dir, "rev.tiff"), src)
+		if err != nil || strings.Contains(o, "note: --codec jpegxl") {
+			t.Errorf("%v\n%s", err, o)
+		}
+	})
+
 	t.Run("refusals", func(t *testing.T) {
 		for _, c := range []struct {
 			args []string

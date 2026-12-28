@@ -325,6 +325,14 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
 	nLevels := flooredLevelCount(outW, outH, outTile)
 
+	// The lossless rebuild holds the region in memory (wsitools#212); IFE's
+	// streams.
+	if lossless && target != "ife" {
+		if err := checkRasterFits("a lossless crop", "crop a smaller region, or drop --lossless to re-encode level 0 too, which streams", ew, eh); err != nil {
+			return err
+		}
+	}
+
 	// crop --dry-run: every check above has run; report instead of reading
 	// pixels or creating anything (wsitools#108).
 	if cropDryRun {

@@ -62,6 +62,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   which keep it in a TIFF ASCII field: Aperio ImageScope reads those bytes in
   the Windows code page, so UTF-8 showed garbled (`café` as `cafÃ©`).
   OME-TIFF and DICOM take any text.
+- A lossless crop (`crop --lossless`, `convert --rect --lossless`) or
+  `sparsify --rect` whose smaller levels it would build from more memory
+  than the run may use (`--max-memory`, else physical RAM) is refused,
+  dry run included, naming the size; it ran out of memory (a whole 40×
+  slide needs about 24 GB). A streaming rebuild is wsitools#212.
+- `--codec jpegxl` on a JPEG slide without `--reversible` notes that it
+  re-encodes from pixels and that `--reversible` keeps the JPEGs exactly.
+  `--reversible` in a build without JPEG XL (`-tags nojxl`) is refused up
+  front instead of at the first tile (wsitools#215).
 
 - `crop`, `downsample`, a lossless crop, `sparsify --rect` and `convert
   --factor` keep a lossless SVS lossless (wsitools#218). An LZW or
