@@ -17,8 +17,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   the Defined Terms, PS3.5 6.3). Applies to `convert --to dicom` (copy,
   `--codec`, `--factor`, `--reversible`), `downsample`, `crop`, `sparsify`
   and `pyramidize` into DICOM.
-- A `×` in `docs/commands.md`'s JPEG XL note was written in the Windows code
-  page, not UTF-8.
+- A multiplication sign in `docs/commands.md`'s JPEG XL note was written in
+  the Windows code page, not UTF-8; it is now a plain `x`.
 
 - Lossy `convert --to dicom --codec jpegxl` (and `--quality xyb=false` for any
   target) codes its frames in libjxl's modular mode. In v0.49.0 they were
