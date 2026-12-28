@@ -147,34 +147,10 @@ func TestPassthroughLevel_OffsetMappingAndCompression(t *testing.T) {
 	}
 }
 
-func TestWithLosslessL0_RejectsZeroLevels(t *testing.T) {
+func TestPassthroughLevelConstructor(t *testing.T) {
 	fl := &fakeLevel{tileSize: image.Point{X: 4, Y: 4}, comp: source.CompressionJPEG}
-	lower := make([]byte, 8*8*3)
-	if _, err := WithLosslessL0(fl, 0, 0, 2, 2, 8, 8, lower, 0, 4, 90, "", 2, "dicom", source.Metadata{}, nil); err == nil {
-		t.Fatal("expected error for nLevels=0, got nil")
-	}
-}
-
-func TestWithLosslessL0_MixedLevelKinds(t *testing.T) {
-	fl := &fakeLevel{tileSize: image.Point{X: 4, Y: 4}, comp: source.CompressionJPEG}
-	// snapped region 8×8 raster for the re-encoded lower levels.
-	lower := make([]byte, 8*8*3)
-	md := source.Metadata{MPP: 1.0, Magnification: 20}
-	src, err := WithLosslessL0(fl, 1, 1, 2, 2, 8, 8, lower, 2 /*nLevels*/, 4 /*tileSize*/, 90, "" /*subsampling*/, 2 /*workers*/, "dicom", md, nil)
-	if err != nil {
-		t.Fatalf("WithLosslessL0: %v", err)
-	}
-	lv := src.Levels()
-	if len(lv) != 2 {
-		t.Fatalf("Levels = %d, want 2", len(lv))
-	}
-	if _, ok := lv[0].(*passthroughLevel); !ok {
-		t.Errorf("L0 kind = %T, want *passthroughLevel", lv[0])
-	}
-	if _, ok := lv[1].(*rasterLevel); !ok {
-		t.Errorf("L1 kind = %T, want *rasterLevel", lv[1])
-	}
-	if lv[1].Size() != (image.Point{X: 4, Y: 4}) {
-		t.Errorf("L1 size = %v, want 4×4 (halved from 8×8)", lv[1].Size())
+	l := PassthroughLevel(fl, 1, 1, 2, 2, 8, 8)
+	if l.Index() != 0 || l.Size() != (image.Point{X: 8, Y: 8}) || l.Grid() != (image.Point{X: 2, Y: 2}) {
+		t.Errorf("index %d, size %v, grid %v; want 0, 8x8, 2x2", l.Index(), l.Size(), l.Grid())
 	}
 }

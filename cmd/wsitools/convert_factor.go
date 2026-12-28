@@ -736,7 +736,7 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 		L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "RESAMPLED"},
 		Identity:    identity,
 		TileOrder:   dicomTileOrder(tileOrderName),
-	}, output, force); err != nil {
+	}, output, force, nil); err != nil {
 		return err
 	}
 	infof("wrote %s\n", output)
@@ -798,7 +798,9 @@ func buildEnginePyramidCOGWSI(ctx context.Context, slide *wsireader.Slide, w *co
 			Compression: enc.TIFFCompressionTag(), Predictor: codec.TIFFPredictor(enc), Photometric: enc.TIFFPhotometric(),
 			SamplesPerPixel: 3, BitsPerSample: []uint16{8, 8, 8},
 			JPEGTables: enc.LevelHeader(),
-			IsL0:       e == 0,
+			// A lossless crop wrote level 0 as stored, and the engine's only
+			// feeds the smaller levels (crop_lossless_stream.go).
+			IsL0: e == 0 && !levels[0].Intermediate,
 		})
 		if err != nil {
 			return fmt.Errorf("add level %d: %w", e, err)
@@ -808,31 +810,6 @@ func buildEnginePyramidCOGWSI(ctx context.Context, slide *wsireader.Slide, w *co
 
 	sink := newCogwsiSink(handles, emitted)
 	return runEngineRetile(ctx, slide, srcRegion, outL0, levels, &codecTileEncoder{enc: enc, tileW: outTile, tileH: outTile}, sink, workers)
-}
-
-// buildPyramidFromRasterCOGWSI encodes an in-memory RGB888 L0 raster into a
-// cogwsiwriter pyramid, box-halving between levels via halveRaster. nLevels is
-// the total level count (L0 included). Shared by buildPyramidCOGWSI (downsample)
-// and cropToCOGWSI.
-func buildPyramidFromRasterCOGWSI(ctx context.Context, w *cogwsiwriter.Writer, l0 []byte, l0W, l0H, nLevels, outTile int, fac codec.EncoderFactory, knobs map[string]string) error {
-	currentRaster := l0
-	currentW, currentH := l0W, l0H
-	for outLvl := 0; outLvl < nLevels; outLvl++ {
-		if err := encodeAndWriteLevelCOGWSI(ctx, w, currentRaster, currentW, currentH, outTile, outLvl == 0, fac, knobs); err != nil {
-			return fmt.Errorf("level %d: %w", outLvl, err)
-		}
-		if outLvl < nLevels-1 {
-			var herr error
-			currentRaster, currentW, currentH, herr = halveRaster(currentRaster, currentW, currentH)
-			if herr != nil {
-				return fmt.Errorf("Box halving level %d→%d: %w", outLvl, outLvl+1, herr)
-			}
-			if currentW == 0 || currentH == 0 {
-				break
-			}
-		}
-	}
-	return nil
 }
 
 // encodeAndWriteLevelCOGWSI encodes one pyramid level into 256×256 JPEG tiles

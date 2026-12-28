@@ -93,7 +93,6 @@ type cropEmitParams struct {
 	srcL0        *wsireader.Level
 	input        string
 	output       string
-	l0           []byte
 	l0W, l0H     int
 	ex, ey       int
 	nLevels      int
@@ -179,14 +178,8 @@ func cropToTIFF(p cropEmitParams) error {
 		if err := writeLosslessL0(w, p.srcL0, p.standaloneL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
 			return fmt.Errorf("write lossless L0: %w", err)
 		}
-		if p.nLevels > 1 {
-			l1, l1W, l1H, err := halveRaster(p.l0, p.l0W, p.l0H)
-			if err != nil {
-				return fmt.Errorf("halve L0→L1: %w", err)
-			}
-			if err := buildPyramidFromRaster(p.ctx, w, l1, l1W, l1H, p.nLevels-1, p.workers, p.outTile, p.fac, rasterEncodeKnobs(p), nil); err != nil {
-				return fmt.Errorf("build pyramid: %w", err)
-			}
+		if err := buildLosslessLevels(p, w); err != nil {
+			return fmt.Errorf("build pyramid: %w", err)
 		}
 	} else {
 		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
@@ -210,7 +203,8 @@ func cropToTIFF(p cropEmitParams) error {
 				// Lossy already emitted the thumbnail via the post-L0 hook; only
 				// the lossless (raster) path regenerates it here.
 				if p.lossless {
-					if err := regenCropThumbnail(w, p.l0, p.l0W, p.l0H, p.quality); err != nil {
+					// Rendered from the region (no raster in memory).
+					if err := addStreamedCropThumbnail(p, w); err != nil {
 						return fmt.Errorf("regenerate thumbnail: %w", err)
 					}
 				}
@@ -315,18 +309,12 @@ func cropToSVS(p cropEmitParams) error {
 		}
 		// Thumbnail between L0 and L1 (SVS positional interleave). An SVS
 		// always carries one, even with the source's left out (wsitools#197).
-		if err := regenCropThumbnail(wtr, p.l0, p.l0W, p.l0H, p.quality); err != nil {
+		if err := addStreamedCropThumbnail(p, wtr); err != nil {
 			return fmt.Errorf("regenerate thumbnail: %w", err)
 		}
-		// Lower levels: rebuild from the once-halved raster (re-encode).
-		if p.nLevels > 1 {
-			l1, l1W, l1H, err := halveRaster(p.l0, p.l0W, p.l0H)
-			if err != nil {
-				return fmt.Errorf("halve L0→L1: %w", err)
-			}
-			if err := buildPyramidFromRaster(p.ctx, wtr, l1, l1W, l1H, p.nLevels-1, p.workers, p.outTile, p.fac, rasterEncodeKnobs(p), nil); err != nil {
-				return fmt.Errorf("build pyramid: %w", err)
-			}
+		// Lower levels: rebuilt from the region, streaming (re-encode).
+		if err := buildLosslessLevels(p, wtr); err != nil {
+			return fmt.Errorf("build pyramid: %w", err)
 		}
 	} else {
 		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
@@ -418,14 +406,8 @@ func cropToOMETIFF(p cropEmitParams) error {
 		if err := writeLosslessL0(w, p.srcL0, p.standaloneL0, p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H); err != nil {
 			return fmt.Errorf("write lossless L0: %w", err)
 		}
-		if p.nLevels > 1 {
-			l1, l1W, l1H, err := halveRaster(p.l0, p.l0W, p.l0H)
-			if err != nil {
-				return fmt.Errorf("halve L0→L1: %w", err)
-			}
-			if err := buildPyramidFromRaster(p.ctx, w, l1, l1W, l1H, p.nLevels-1, p.workers, p.outTile, p.fac, rasterEncodeKnobs(p), nil); err != nil {
-				return fmt.Errorf("build pyramid: %w", err)
-			}
+		if err := buildLosslessLevels(p, w); err != nil {
+			return fmt.Errorf("build pyramid: %w", err)
 		}
 	} else {
 		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
@@ -452,7 +434,8 @@ func cropToOMETIFF(p cropEmitParams) error {
 				// Lossy already emitted the thumbnail via the post-L0 hook; only
 				// the lossless (raster) path regenerates it here.
 				if p.lossless {
-					if err := regenCropThumbnail(w, p.l0, p.l0W, p.l0H, p.quality); err != nil {
+					// Rendered from the region (no raster in memory).
+					if err := addStreamedCropThumbnail(p, w); err != nil {
 						return fmt.Errorf("regenerate thumbnail: %w", err)
 					}
 				}
@@ -515,16 +498,9 @@ func cropToCOGWSI(p cropEmitParams) error {
 			aborted = true
 			return fmt.Errorf("write lossless L0: %w", err)
 		}
-		if p.nLevels > 1 {
-			l1, l1W, l1H, err := halveRaster(p.l0, p.l0W, p.l0H)
-			if err != nil {
-				aborted = true
-				return fmt.Errorf("halve L0→L1: %w", err)
-			}
-			if err := buildPyramidFromRasterCOGWSI(p.ctx, w, l1, l1W, l1H, p.nLevels-1, p.outTile, p.fac, rasterEncodeKnobs(p)); err != nil {
-				aborted = true
-				return fmt.Errorf("build pyramid: %w", err)
-			}
+		if err := buildLosslessLevelsCOGWSI(p, w); err != nil {
+			aborted = true
+			return fmt.Errorf("build pyramid: %w", err)
 		}
 	} else {
 		rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
@@ -536,13 +512,8 @@ func cropToCOGWSI(p cropEmitParams) error {
 	if !p.noAssociated {
 		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
 			if a.Type() == wsireader.AssociatedThumbnail {
-				if p.lossless {
-					// Lossless holds the decoded crop raster; downscale it.
-					if err := regenCropThumbnailCOGWSI(w, p.l0, p.l0W, p.l0H, p.quality); err != nil {
-						aborted = true
-						return fmt.Errorf("regenerate thumbnail: %w", err)
-					}
-				} else {
+				{
+					// Read+downscale the crop rect from the source (no raster).
 					// Lossy: read+downscale the crop rect from the source (no raster).
 					rect := wsireader.Region{Origin: wsireader.Point{X: p.ex, Y: p.ey}, Size: wsireader.Size{W: p.l0W, H: p.l0H}}
 					jpegBytes, tw, th, terr := streamCropThumbnail(p.src, rect, p.l0W, p.l0H, p.quality)
@@ -605,39 +576,30 @@ func cropToDICOM(p cropEmitParams) error {
 	}
 
 	if p.lossless {
-		// Replace the whole-slide thumbnail with one rendered from the crop L0
-		// (the snapped region) so the emitted thumbnail reflects the crop, not the
-		// full slide. label/macro/overview pass through (they describe the whole
-		// physical slide). The lossless path holds the cropped raster (p.l0).
+		// Replace the whole-slide thumbnail with one rendered from the crop's
+		// region, read from the source, so it shows the crop, not the whole
+		// slide. label/macro/overview pass through (they describe the whole
+		// physical slide).
+		region := p.losslessRegion()
 		if !p.noAssociated && !source.AssociatedDropped("thumbnail") {
-			var rerr error
-			assoc, rerr = regenCropThumbnailAssoc(assoc, p.l0, p.l0W, p.l0H, p.quality)
-			if rerr != nil {
-				return fmt.Errorf("regenerate crop thumbnail: %w", rerr)
+			jpegBytes, tw, th, terr := streamCropThumbnail(p.src, region, p.l0W, p.l0H, p.quality)
+			if terr != nil {
+				return fmt.Errorf("regenerate crop thumbnail: %w", terr)
 			}
+			assoc = replaceThumbnailAssoc(assoc, jpegBytes, tw, th)
 		}
-		// The rebuilt levels are JPEG (checkLosslessTarget, wsitools#218).
-		comp := src.Levels()[0].Compression()
-		if comp != source.CompressionJPEG {
-			return fmt.Errorf("--lossless into DICOM rebuilds the smaller levels as JPEG only; level 0 is %s", comp)
-		}
-		// L0 is verbatim (keeps its exact subsampling); honor the source's chroma
-		// subsampling on the re-encoded lower levels too so the pyramid is consistent
-		// (no-op for a non-JPEG source).
-		ds, err := derivedsource.WithLosslessL0(
-			src.Levels()[0], p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H,
-			p.l0, p.nLevels, p.outTile, p.quality, sourceJPEGSubsampling(p.src), p.workers, src.Format(), md, assoc)
-		if err != nil {
-			return fmt.Errorf("build derived source: %w", err)
-		}
-		if err := emitDICOM(ds, dicomwriter.Options{
+		// Level 0 as stored (keeping its exact framing and subsampling); the
+		// smaller levels streamed through the engine in level 0's codec
+		// (wsitools#212), not from the region held in memory.
+		l0 := derivedsource.PassthroughLevel(src.Levels()[0], p.stx0, p.sty0, p.outTilesX, p.outTilesY, p.l0W, p.l0H)
+		if err := runDICOMEngine(p.ctx, p.src, region, region.Size, p.codecName, p.quality, p.workers, src.Format(), md, assoc, dicomwriter.Options{
 			Associated: !p.noAssociated,
 			// Crop extracts a spatial region at full resolution: ImageType[3]=NONE,
 			// not RESAMPLED (which downsample uses to signal spatial reduction).
 			L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 			Identity:    identity,
 			TileOrder:   p.order,
-		}, p.output, p.force); err != nil {
+		}, p.output, p.force, l0); err != nil {
 			return err
 		}
 		infof("wrote %s\n", p.output)
@@ -666,5 +628,5 @@ func cropToDICOM(p cropEmitParams) error {
 		L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 		Identity:    identity,
 		TileOrder:   p.order,
-	}, p.output, p.force)
+	}, p.output, p.force, nil)
 }

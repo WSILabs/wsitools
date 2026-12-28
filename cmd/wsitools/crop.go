@@ -13,7 +13,6 @@ import (
 	"github.com/wsilabs/wsireader"
 	_ "github.com/wsilabs/wsireader/formats/all"
 	"github.com/wsilabs/wsireader/tileorder"
-	"github.com/wsilabs/wsitools/internal/downscale"
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
@@ -325,14 +324,6 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
 	nLevels := flooredLevelCount(outW, outH, outTile)
 
-	// The lossless rebuild holds the region in memory (wsitools#212); IFE's
-	// streams.
-	if lossless && target != "ife" {
-		if err := checkRasterFits("a lossless crop", "crop a smaller region, or drop --lossless to re-encode level 0 too, which streams", ew, eh); err != nil {
-			return err
-		}
-	}
-
 	// crop --dry-run: every check above has run; report instead of reading
 	// pixels or creating anything (wsitools#108).
 	if cropDryRun {
@@ -354,25 +345,9 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 			WouldOverwrite: outputExistsNow(output),
 		})
 	}
-	// The raster L0 is only needed by the lossless rebuild (lower levels +
-	// thumbnail + lossless DICOM L0). The lossy engine targets (tiff/ome-tiff/
-	// cog-wsi/dicom) stream from the source and never touch p.l0, so skip
-	// materialization there.
-	var outL0 []byte
-	if lossless && target != "ife" { // the IFE writer rebuilds smaller levels itself
-		rasterBytes := int64(ew) * int64(eh) * 3
-		if rasterBytes < 0 {
-			return fmt.Errorf("cropped L0 raster size overflows int64")
-		}
-		outL0 = make([]byte, rasterBytes)
-		startPhase("decoding") // the full-resolution crop, for the smaller levels
-		if err := downscale.MaterializeCroppedL0(ctx, srcL0, outL0, ex, ey, ew, eh); err != nil {
-			return fmt.Errorf("materialize cropped L0: %w", err)
-		}
-	}
 	p := cropEmitParams{
 		ctx: ctx, src: src, srcL0: srcL0, input: input, output: output,
-		l0: outL0, l0W: ew, l0H: eh, ex: ex, ey: ey, nLevels: nLevels, quality: q, workers: workers,
+		l0W: ew, l0H: eh, ex: ex, ey: ey, nLevels: nLevels, quality: q, workers: workers,
 		order: order, bigtiffFlag: bigtiffFlag, noAssociated: noAssociated, force: force,
 		factor: factor, outW: outW, outH: outH,
 		lossless: lossless, standaloneL0: lossless && !keepsSourceFormat(src, target), stx0: stx0, sty0: sty0, outTilesX: outTilesX, outTilesY: outTilesY,

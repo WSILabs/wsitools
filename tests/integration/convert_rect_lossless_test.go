@@ -87,7 +87,7 @@ func TestConvertRectLossless(t *testing.T) {
 		want     string
 	}{
 		{"240px into ife", src, []string{"--to", "ife"}, "256px tiles"},
-		{"lzw into dicom", lzw, []string{"--to", "dicom"}, "rebuilds the smaller levels as JPEG only"},
+		{"lzw into dicom", lzw, []string{"--to", "dicom"}, "DICOM takes JPEG, JPEG 2000 or HTJ2K frames"},
 		{"lzw into bif", lzw, []string{"--to", "bif"}, "BIF is a JPEG container"},
 		{"with --codec", src, []string{"--to", "cog-wsi", "--codec", "jpeg"}, "drop --codec"},
 		{"with --tile-size", src, []string{"--to", "cog-wsi", "--tile-size", "512"}, "drop --tile-size"},

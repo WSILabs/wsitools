@@ -21,6 +21,9 @@ type retileSink interface {
 func sumLevelTiles(levels []retile.LevelSpec) int64 {
 	var n int64
 	for _, l := range levels {
+		if l.Intermediate {
+			continue // computed, not written
+		}
 		n += int64(l.Cols) * int64(l.Rows)
 	}
 	return n

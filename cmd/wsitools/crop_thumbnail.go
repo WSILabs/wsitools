@@ -13,7 +13,6 @@ import (
 	"github.com/wsilabs/wsitools/internal/retile"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/tiff"
-	"github.com/wsilabs/wsitools/internal/tiff/cogwsiwriter"
 	"github.com/wsilabs/wsitools/internal/tiff/streamwriter"
 )
 
@@ -199,18 +198,6 @@ func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, 
 	return jpegBytes, tw, th, nil
 }
 
-// regenCropThumbnail renders a thumbnail from the cropped L0 raster (RGB888,
-// l0W×l0H) at the crop's aspect ratio and writes it as a single-strip baseline
-// JPEG associated IFD (type "thumbnail", NewSubfileType=0). The complete JFIF
-// decodes via wsireader's associated Bytes()→ViaCodec path.
-func regenCropThumbnail(w *streamwriter.Writer, l0 []byte, l0W, l0H, quality int) error {
-	jpegBytes, tw, th, err := renderCropThumbnail(l0, l0W, l0H, quality)
-	if err != nil {
-		return err
-	}
-	return addCropThumbnailStripped(w, jpegBytes, tw, th)
-}
-
 // addCropThumbnailStripped writes a pre-encoded baseline-JPEG crop thumbnail as a
 // single-strip associated IFD (type "thumbnail", NewSubfileType=0). Shared by the
 // raster-based regenCropThumbnail and the streaming engine crop path (which feeds
@@ -227,24 +214,5 @@ func addCropThumbnailStripped(w *streamwriter.Writer, jpegBytes []byte, tw, th i
 		StripBytes:      jpegBytes,
 		NewSubfileType:  0,
 		WSIImageType:    tiff.WSIImageTypeThumbnail,
-	})
-}
-
-// regenCropThumbnailCOGWSI emits a regenerated thumbnail into a cogwsiwriter.
-func regenCropThumbnailCOGWSI(w *cogwsiwriter.Writer, l0 []byte, l0W, l0H, quality int) error {
-	jpegBytes, tw, th, err := renderCropThumbnail(l0, l0W, l0H, quality)
-	if err != nil {
-		return err
-	}
-	return w.AddAssociated(cogwsiwriter.AssociatedSpec{
-		Type:            tiff.WSIImageTypeThumbnail,
-		Width:           uint32(tw),
-		Height:          uint32(th),
-		Compression:     tiff.CompressionJPEG,
-		Photometric:     6,
-		BitsPerSample:   []uint16{8, 8, 8},
-		SamplesPerPixel: 3,
-		Bytes:           jpegBytes,
-		RowsPerStrip:    uint32(th),
 	})
 }

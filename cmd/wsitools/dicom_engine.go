@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"os"
@@ -27,13 +28,28 @@ import (
 // spool, and they are written as a Z-stack, or a series of pyramids. Each
 // pyramid's metadata is md with that pyramid's extended-depth-of-field
 // facts.
-func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsireader.Region, outL0 wsireader.Size, codecName string, quality, workers int, format string, md source.Metadata, assoc []source.AssociatedImage, opts dicomwriter.Options, output string, force bool) error {
+//
+// storedL0, when set, is level 0 as stored (a lossless crop's,
+// derivedsource.PassthroughLevel): the engine computes level 0 only to feed
+// the smaller levels, streaming, and the series is written from storedL0
+// and the spooled smaller levels (wsitools#212). It needs one plane.
+func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsireader.Region, outL0 wsireader.Size, codecName string, quality, workers int, format string, md source.Metadata, assoc []source.AssociatedImage, opts dicomwriter.Options, output string, force bool, storedL0 source.Level) error {
 	groups, err := source.WriteGroups(slide, source.Selection())
 	if err != nil {
 		return err
 	}
 	g0 := groups[0]
-	levels := octaveLevelSpecsFor(outL0, resolveTileSize(g0.Planes[g0.Nominal].Levels[0].TileSize.W, cvTileSize))
+	tile := g0.Planes[g0.Nominal].Levels[0].TileSize.W
+	if storedL0 != nil {
+		if len(groups) != 1 || len(g0.Planes) != 1 {
+			return errors.New("a lossless crop into DICOM writes one plane")
+		}
+		tile = storedL0.TileSize().X
+	}
+	levels := octaveLevelSpecsFor(outL0, resolveTileSize(tile, cvTileSize))
+	if storedL0 != nil {
+		levels[0].Intermediate = true
+	}
 
 	// Honor the source's JPEG chroma subsampling on the re-encode (no-op for a
 	// non-JPEG source or a J2K-family output codec) so a 4:2:2/4:4:4 source isn't
@@ -103,7 +119,11 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 			}
 			s := newSpoolSource(sink, format, comp, gmd, assoc)
 			spools = append(spools, s)
-			planes = append(planes, s)
+			if storedL0 != nil {
+				planes = append(planes, storedL0Source{s, storedL0})
+			} else {
+				planes = append(planes, s)
+			}
 		}
 		pyr := dicomwriter.Pyramid{Src: planes[g.Nominal]}
 		if len(planes) > 1 {
@@ -113,6 +133,19 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 	}
 	bar.Wait()
 	return emitDICOMPyramids(pyrs, opts, output, force)
+}
+
+// storedL0Source is a spooled pyramid with level 0 as stored in place of
+// the engine's, which only fed the smaller levels (runDICOMEngine).
+type storedL0Source struct {
+	*spoolSource
+	l0 source.Level
+}
+
+func (s storedL0Source) Levels() []source.Level {
+	ls := s.spoolSource.Levels()
+	ls[0] = s.l0
+	return ls
 }
 
 // spoolTileSink implements retile.TileSink, spooling each level's frames to a

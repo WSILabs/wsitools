@@ -68,16 +68,12 @@ func cropOutputLevels(src *wsireader.Slide, target string, lossless bool, outW, 
 	case target == "ife":
 		specs = octaveLevelSpecsFor(wsireader.Size{W: outW, H: outH}, 256)
 	case lossless:
-		out := []planSize{{outW, outH}}
-		w, h := outW, outH
-		for len(out) < nLevels {
-			w, h = w/2, h/2 // halveRaster: odd dimensions truncated, then halved
-			if w == 0 || h == 0 {
-				break
-			}
-			out = append(out, planSize{w, h})
+		// 2× steps from level 0, rounded up, as the engine builds them
+		// (losslessLevels, wsitools#212).
+		specs = octaveLevelSpecsFor(wsireader.Size{W: outW, H: outH}, outTile)
+		if len(specs) > nLevels {
+			specs = specs[:nLevels]
 		}
-		return out
 	case target == "dicom":
 		specs = octaveLevelSpecsFor(wsireader.Size{W: outW, H: outH}, outTile)
 	default:
