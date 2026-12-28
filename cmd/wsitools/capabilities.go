@@ -53,8 +53,9 @@ func containerCapabilities(container string) containerCaps {
 		}
 	case "dicom":
 		return containerCaps{
-			conformant: []string{"jpeg", "jpeg2000", "htj2k"},
-			redirect:   "DICOM has no transfer syntax for that codec; use jpeg, jpeg2000, or htj2k",
+			// JPEG XL: transfer syntaxes .110/.112, coded in RGB (wsitools#214).
+			conformant: []string{"jpeg", "jpeg2000", "htj2k", "jpegxl"},
+			redirect:   "DICOM has no transfer syntax for that codec; use jpeg, jpeg2000, htj2k or jpegxl",
 		}
 	case "dzi", "szi":
 		return containerCaps{
