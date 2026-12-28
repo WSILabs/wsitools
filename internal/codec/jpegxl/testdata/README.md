@@ -14,3 +14,7 @@ body spliced with `ReferencedJPEGTables(prefix, body)`.
 `aperio-cjxl013.jxl` and `aperio-cjxl013-lfs0.jxl` are `aperio.jpg`
 recompressed by cjxl 0.13.0 with its default (LF smoothing on) and with
 `--jpeg_reconstruction_lfs=0`.
+
+`3dhistech-1-nuclei.jpg` is the JPEG XL DICOM samples' (WSILabs/wsitools#185)
+level-1 frame (1,0) of `jpeg/`: 3DHISTECH-1 (CC0), 128 × 96, dark nuclei
+that libjxl's VarDCT coded in RGB gets far wrong in red.

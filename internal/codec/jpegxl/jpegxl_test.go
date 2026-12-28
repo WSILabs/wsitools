@@ -4,6 +4,8 @@ package jpegxl
 
 import (
 	"bytes"
+	stdjpeg "image/jpeg"
+	"os"
 	"testing"
 
 	"github.com/wsilabs/wsireader/decoder"
@@ -116,5 +118,74 @@ func TestXYBKnob(t *testing.T) {
 	}
 	if _, err := (Factory{}).NewEncoder(codec.LevelGeometry{}, codec.Quality{Knobs: map[string]string{"xyb": "maybe"}}); err == nil {
 		t.Error("xyb=maybe accepted")
+	}
+}
+
+// TestRGBLossyAccuracy: a lossy stream coded without XYB stays close to its
+// source in every channel. libjxl's VarDCT, coded in RGB at effort 7 or
+// more, quantizes the first channel (X in XYB, red in RGB) as coarsely as
+// XYB's X: this tile's dark nuclei came back up to about 100 levels off in
+// red, and less distance made it worse. The tile is 3DHISTECH-1's (CC0)
+// level-1 frame (1,0) of the JPEG XL DICOM samples (wsitools#185).
+func TestRGBLossyAccuracy(t *testing.T) {
+	jpg, err := os.ReadFile("testdata/3dhistech-1-nuclei.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := stdjpeg.Decode(bytes.NewReader(jpg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	rgb := make([]byte, 0, w*h*3)
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, _ := src.At(x, y).RGBA()
+			rgb = append(rgb, byte(r>>8), byte(g>>8), byte(bl>>8))
+		}
+	}
+	f, ok := decoder.Get("jpegxl")
+	if !ok {
+		t.Skip("no JPEG XL decoder in this build")
+	}
+	for _, knobs := range []map[string]string{
+		{"xyb": "false"},
+		{"xyb": "false", "distance": "0.5"},
+		{"xyb": "false", "q": "85"},
+		{"xyb": "false", "effort": "9"},
+		{},
+	} {
+		enc, err := Factory{}.NewEncoder(codec.LevelGeometry{}, codec.Quality{Knobs: knobs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		jxl, err := enc.EncodeTile(rgb, w, h, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := f.New()
+		img, err := d.Decode(jxl, decoder.DecodeOptions{Format: decoder.RGB8})
+		d.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var worst [3]int
+		var sum [3]int
+		for y := range h {
+			for x := range w {
+				for c := range 3 {
+					diff := int(img.Pix[y*img.Stride+x*3+c]) - int(rgb[(y*w+x)*3+c])
+					diff = max(diff, -diff)
+					worst[c] = max(worst[c], diff)
+					sum[c] += diff
+				}
+			}
+		}
+		for c, name := range []string{"R", "G", "B"} {
+			if mean := float64(sum[c]) / float64(w*h); worst[c] > 32 || mean > 3 {
+				t.Errorf("%v: %s off by up to %d, mean %.2f; want at most 32, mean 3", knobs, name, worst[c], mean)
+			}
+		}
 	}
 }
