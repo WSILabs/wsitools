@@ -6,7 +6,7 @@
 #   scripts/fixtures/jxl-dicom/make.sh SAMPLE_FILES OUT
 #
 # Needs: Go with wsitools' cgo build environment, Node >= 22.13 and npm (for
-# dcmjs-commands, installed into a temporary directory), and libjxl's cjxl and djxl.
+# dcmjs-commands, installed into a temporary directory), and libjxl's cjxl, djxl and jxlinfo.
 set -euo pipefail
 
 SF=${1:?usage: make.sh SAMPLE_FILES OUT}
@@ -35,14 +35,14 @@ echo "== source series (wsitools)"
 echo "== JPEG XL series (dcmjs)"
 "$dcmjs" transcode "$OUT/dicom/jpeg" --to jxl-jpeg -d "$OUT/dicom/jxl-jpeg" -q
 "$dcmjs" transcode "$OUT/dicom/jpeg" --to jxl-lossless -d "$OUT/dicom/jxl-lossless" -q
-"$dcmjs" transcode "$OUT/dicom/jpeg" --to jxl --lossy -d "$OUT/dicom/jxl" -q
+"$dcmjs" transcode "$OUT/dicom/jpeg" --to jxl --lossy -d "$OUT/dicom/jxl-dcmjs-xyb" -q
 "$dcmjs" transcode "$OUT/dicom/jpeg-sparse" --to jxl-jpeg -d "$OUT/dicom/jxl-jpeg-sparse" -q
 
 echo "== checks"
 "$dcmjs" validate "$OUT/dicom" | tail -1 | grep -q " 0 failed"
 echo "dcmjs validate passes every file"
 "$dcmjs" transcode "$OUT/dicom/jxl-jpeg" --to jpeg -d "$work/restored" -q
-for s in jpeg jpeg-sparse jxl-jpeg jxl-jpeg-sparse; do
+for s in jpeg jpeg-sparse jxl-jpeg jxl-jpeg-sparse jxl-dcmjs-xyb; do
 	"$work/jxl-dicom" frames -out "$work/frames/$s" "$OUT/dicom/$s"/*.dcm >/dev/null
 done
 "$work/jxl-dicom" frames -out "$work/frames/restored" "$work/restored"/*.dcm >/dev/null
@@ -56,6 +56,19 @@ for f in "$work/frames/jxl-jpeg"/*.bin "$work/frames/jxl-jpeg-sparse"/*.bin; do
 	n=$((n + 1))
 done
 echo "djxl reconstructs all $n .111 frames byte for byte"
+# jxlinfo says "lossy" for an XYB stream and "(possibly) lossless" for one
+# coded in its own color space (uses_original_profile).
+"$work/jxl-dicom" frames -out "$work/frames/jxl-wsitools" "$OUT/dicom/jxl-wsitools"/level-*.dcm >/dev/null
+n=0
+for f in "$work/frames/jxl-wsitools"/*.bin; do
+	jxlinfo "$f" | head -1 | grep -q "(possibly) lossless, 8-bit RGB"
+	n=$((n + 1))
+done
+echo "all $n jxl-wsitools level frames are coded in RGB, not XYB"
+for f in "$work/frames/jxl-dcmjs-xyb"/*.bin; do
+	jxlinfo "$f" | head -1 | grep -q ", lossy, 8-bit RGB"
+done
+echo "every jxl-dcmjs-xyb frame is XYB, as dcmjs codes lossy JPEG XL"
 
 echo "== tile cases"
 "$work/wsitools" convert --to tiff --codec jpeg --quality q=85 \

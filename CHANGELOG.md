@@ -92,6 +92,11 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- The JPEG XL DICOM sample recipe (`scripts/fixtures/jxl-dicom`, for
+  wsireader) codes `jxl-wsitools/`'s lossy `.112` frames in RGB, not XYB, so
+  their `RGB` label is true; it was XYB. dcmjs can only code lossy JPEG XL
+  in XYB and labels it RGB anyway, so its set is now `jxl-dcmjs-xyb/`, kept
+  as a mislabeled sample. `make.sh` checks both with `jxlinfo`.
 - An SVS crop or downsample, and an SVS thumbnail given `--description`,
   start their ImageDescription `Aperio Image, wsitools/<version>`. They started
   `Aperio Image Library v<wsitools version>`, which readers took for Aperio's

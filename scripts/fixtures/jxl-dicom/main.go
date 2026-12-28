@@ -16,6 +16,8 @@
 //   - jpeg-sparse/: the same with level 0's centre frame left out
 //     (TILED_SPARSE).
 //   - jxl-wsitools/: level frames in lossy JPEG XL from wsitools' encoder,
+//     coded in RGB, not XYB (the WSM image lists no XYB Photometric
+//     Interpretation, and RGB is the label),
 //     written by wsitools' DICOM writer (1.2.840.10008.1.2.4.112). Its
 //     thumbnail stays JPEG: the writer copies only JPEG or JPEG 2000
 //     associated images.
@@ -136,7 +138,7 @@ func runSeries(args []string) error {
 	if err != nil {
 		return err
 	}
-	jxl, err := jxlFac.NewEncoder(codec.LevelGeometry{TileWidth: frameW, TileHeight: frameH, PixelFormat: codec.PixelFormatRGB8}, codec.Quality{})
+	jxl, err := jxlFac.NewEncoder(codec.LevelGeometry{TileWidth: frameW, TileHeight: frameH, PixelFormat: codec.PixelFormatRGB8}, codec.Quality{Knobs: map[string]string{"xyb": "false"}})
 	if err != nil {
 		return err
 	}
