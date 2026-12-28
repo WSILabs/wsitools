@@ -818,7 +818,7 @@ wsitools convert --to dicom --level 0 -o level0.dcm slide.svs
   `ISO_18181_1`; `--quality 100` writes JPEG XL Lossless (`.110`), RGB.
   Lossy frames are coded in libjxl's modular mode: its default VarDCT mode,
   coded in RGB, leaves red far off in dark tissue. Coding without XYB costs
-  some compression at a given quality (about 1.4x XYB's size at the default).
+  some compression at a given quality (about 1.4× XYB's size at the default).
 - **Lossy history** (wsitools#227): every VOLUME instance records each
   lossy step its image has been through, not only its own frames' coding
   (PS3.3 C.7.6.1.1.5). Lossy Image Compression (0028,2110) stays `01` once
