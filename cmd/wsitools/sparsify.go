@@ -320,10 +320,6 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 			if r.rebuild, err = sparsifyRebuildCodec(s, l0, r.target); err != nil {
 				return nil, err
 			}
-			// The rebuild holds the window in memory (wsitools#212).
-			if err := checkRasterFits("sparsify --rect", "give a smaller --rect, or crop first and sparsify the crop", w.Rect.Size.W, w.Rect.Size.H); err != nil {
-				return nil, err
-			}
 		}
 	}
 

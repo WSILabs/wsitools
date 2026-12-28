@@ -481,7 +481,9 @@ How tiles are chosen:
 `--rect X,Y,W,H` (level-0 pixels, as in `crop`) crops and sparsifies in one
 pass, cutting the same crop as `crop --lossless`: the rectangle is snapped
 outward to level 0's tile grid, level 0's tiles are copied as stored, and the
-smaller levels are rebuilt from them, each half the one above. They're encoded
+smaller levels are rebuilt from them, each half the one above (odd sizes
+rounded up), streamed through the retile engine. Memory stays bounded however
+large the rectangle; a whole slide is fine. They're encoded
 in the source's codec where the target holds it (LZW stays LZW in a TIFF or
 OME-TIFF), else in JPEG, at quality 85 or the source's own if
 higher. The report gives both rectangles and the rebuilt levels' codec, and the

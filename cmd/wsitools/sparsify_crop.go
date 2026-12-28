@@ -3,18 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
-	"io"
-	"sync"
 
 	"github.com/wsilabs/wsireader"
 	"github.com/wsilabs/wsireader/decoder"
 
 	"github.com/wsilabs/wsitools/internal/codec"
-	"github.com/wsilabs/wsitools/internal/downscale"
 	"github.com/wsilabs/wsitools/internal/source"
 	"github.com/wsilabs/wsitools/internal/sparsify"
 )
@@ -30,22 +26,32 @@ type croppedSource struct {
 	levels []source.Level
 	assoc  []source.AssociatedImage
 	desc   string
+	// release removes the rebuilt levels' spool.
+	release func()
 }
 
-// cropSource cuts src, opened from slide, to w; l0 is the plane's level 0.
-// The rebuilt levels are encoded with rb. With svs, the target, a thumbnail
+// Release removes the rebuilt levels' spool, once the write is done.
+func (c *croppedSource) Release() {
+	if c.release != nil {
+		c.release()
+	}
+}
+
+// cropSource cuts src, opened from slide, to w; p is the plane. The
+// rebuilt levels are encoded with rb, streamed from the source
+// (rebuildLevels); the caller releases them after the write. With svs, the target, a thumbnail
 // is made even when the source has none: an SVS writer would otherwise
 // render one from the whole slide.
-func cropSource(ctx context.Context, src source.Source, slide *wsireader.Slide, l0 *wsireader.Level, w *sparsify.Window, rb rebuildCodec, svs bool, workers int) (*croppedSource, error) {
+func cropSource(ctx context.Context, src source.Source, slide *wsireader.Slide, p *wsireader.Plane, w *sparsify.Window, rb rebuildCodec, svs bool, workers int) (*croppedSource, error) {
 	ls := src.Levels()
 	c := &croppedSource{Source: src, desc: src.SourceImageDescription()}
 	c.levels = append(c.levels, croppedLevel{Level: ls[0], w: w.Levels[0]})
 	if len(w.Levels) > 1 {
-		lower, err := rebuildLevels(ctx, l0, w, rb, workers)
+		lower, release, err := rebuildLevels(ctx, slide, p, w, rb, workers)
 		if err != nil {
 			return nil, err
 		}
-		c.levels = append(c.levels, lower...)
+		c.levels, c.release = append(c.levels, lower...), release
 	}
 
 	r, s0 := w.Rect, w.Levels[0].Size
@@ -143,166 +149,6 @@ func mergeKnobs(a, b map[string]string) map[string]string {
 		out[k] = v
 	}
 	return out
-}
-
-// rebuildLevels decodes level 0's part inside w and halves it into w's
-// smaller levels, as crop --lossless does.
-func rebuildLevels(ctx context.Context, l0 *wsireader.Level, w *sparsify.Window, rb rebuildCodec, workers int) ([]source.Level, error) {
-	r := w.Rect
-	n := int64(r.Size.W) * int64(r.Size.H) * 3
-	raster := make([]byte, n)
-	startPhase("decoding") // the crop at full resolution, for the smaller levels
-	if err := downscale.MaterializeCroppedL0(ctx, l0, raster, r.Origin.X, r.Origin.Y, r.Size.W, r.Size.H); err != nil {
-		return nil, fmt.Errorf("decode the crop: %w", err)
-	}
-	rw, rh := r.Size.W, r.Size.H
-	var out []source.Level
-	for i := 1; i < len(w.Levels); i++ {
-		var err error
-		if raster, rw, rh, err = halveRaster(raster, rw, rh); err != nil {
-			return nil, fmt.Errorf("halve level %d: %w", i-1, err)
-		}
-		wl := w.Levels[i]
-		if rw != wl.Size.W || rh != wl.Size.H {
-			return nil, fmt.Errorf("sparsify: rebuilt level %d is %dx%d, the window's %v", i, rw, rh, wl.Size)
-		}
-		out = append(out, &rebuiltLevel{index: i, raster: raster, w: rw, h: rh, tile: wl.TileSize.W, rb: rb, workers: workers})
-	}
-	return out, nil
-}
-
-// rebuiltLevel is a crop's smaller level, encoded from its raster: every tile
-// on the first read, in parallel, as standalone tiles a tile copy can store.
-type rebuiltLevel struct {
-	index   int
-	raster  []byte
-	w, h    int
-	tile    int
-	rb      rebuildCodec
-	workers int
-
-	once      sync.Once
-	frames    [][]byte
-	predictor int
-	err       error
-}
-
-func (l *rebuiltLevel) Index() int                      { return l.index }
-func (l *rebuiltLevel) Size() image.Point               { return image.Point{X: l.w, Y: l.h} }
-func (l *rebuiltLevel) TileSize() image.Point           { return image.Point{X: l.tile, Y: l.tile} }
-func (l *rebuiltLevel) Overlapping() bool               { return false }
-func (l *rebuiltLevel) Compression() source.Compression { return l.rb.comp }
-func (l *rebuiltLevel) Grid() image.Point {
-	return image.Point{X: (l.w + l.tile - 1) / l.tile, Y: (l.h + l.tile - 1) / l.tile}
-}
-
-// TileMaxSize bounds a tile: LZW can grow past the raw pixels.
-func (l *rebuiltLevel) TileMaxSize() int {
-	l.once.Do(l.encode)
-	m := 0
-	for _, f := range l.frames {
-		m = max(m, len(f))
-	}
-	return max(m, 1)
-}
-
-// TilePhotometric is the photometric a copy of the level's tiles carries
-// (levelJPEGPhotometric): the encoder's framing, as jpegTilePhotometric reads
-// it.
-func (l *rebuiltLevel) TilePhotometric() uint16 {
-	l.once.Do(l.encode)
-	if l.rb.comp == source.CompressionJPEG && len(l.frames) > 0 && len(l.frames[0]) > 0 {
-		return jpegTilePhotometric(l.frames[0])
-	}
-	return codec.PhotometricRGB
-}
-
-// Predictor is the encoder's TIFF predictor (source.LevelPredictor).
-func (l *rebuiltLevel) Predictor() int {
-	l.once.Do(l.encode)
-	return l.predictor
-}
-
-func (l *rebuiltLevel) TileInto(x, y int, dst []byte) (int, error) {
-	l.once.Do(l.encode)
-	if l.err != nil {
-		return 0, l.err
-	}
-	g := l.Grid()
-	if x < 0 || y < 0 || x >= g.X || y >= g.Y {
-		return 0, &wsireader.TileError{Level: l.index, X: x, Y: y, Err: wsireader.ErrTileOutOfBounds}
-	}
-	f := l.frames[y*g.X+x]
-	if len(f) > len(dst) {
-		return 0, io.ErrShortBuffer
-	}
-	return copy(dst, f), nil
-}
-
-func (l *rebuiltLevel) DecodedTile(x, y int) (*decoder.Image, error) {
-	g := l.Grid()
-	if x < 0 || y < 0 || x >= g.X || y >= g.Y {
-		return nil, &wsireader.TileError{Level: l.index, X: x, Y: y, Err: wsireader.ErrTileOutOfBounds}
-	}
-	rgb := downscale.ExtractTile(l.raster, l.w, l.h, x, y, l.tile)
-	return &decoder.Image{Width: l.tile, Height: l.tile, Stride: 3 * l.tile, Format: decoder.RGB8, Pix: rgb}, nil
-}
-
-// standaloneEncoder is an encoder whose tiles can carry their own tables
-// (JPEG); other codecs' tiles always stand alone.
-type standaloneEncoder interface {
-	EncodeStandalone(rgb []byte, w, h int) ([]byte, error)
-}
-
-func (l *rebuiltLevel) encode() {
-	g := l.Grid()
-	l.frames = make([][]byte, g.X*g.Y)
-	workers := max(l.workers, 1)
-	geom := codec.LevelGeometry{TileWidth: l.tile, TileHeight: l.tile, PixelFormat: codec.PixelFormatRGB8}
-	jobs := make(chan int)
-	errs := make([]error, workers)
-	var wg sync.WaitGroup
-	var pmu sync.Mutex
-	for k := range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			enc, err := l.rb.fac.NewEncoder(geom, codec.Quality{Knobs: l.rb.knobs})
-			if err != nil {
-				errs[k] = fmt.Errorf("level %d: %s encoder: %w", l.index, l.rb.fac.Name(), err)
-			} else {
-				defer enc.Close()
-				pmu.Lock()
-				l.predictor = int(codec.TIFFPredictor(enc))
-				pmu.Unlock()
-			}
-			for i := range jobs {
-				if errs[k] != nil {
-					continue
-				}
-				rgb := downscale.ExtractTile(l.raster, l.w, l.h, i%g.X, i/g.X, l.tile)
-				var f []byte
-				if s, ok := enc.(standaloneEncoder); ok {
-					f, err = s.EncodeStandalone(rgb, l.tile, l.tile)
-				} else if enc.LevelHeader() != nil {
-					err = errors.New("the encoder's tiles need a shared header")
-				} else {
-					f, err = enc.EncodeTile(rgb, l.tile, l.tile, nil)
-				}
-				if err != nil {
-					errs[k] = fmt.Errorf("level %d tile %d,%d: %w", l.index, i%g.X, i/g.X, err)
-					continue
-				}
-				l.frames[i] = append([]byte(nil), f...)
-			}
-		}()
-	}
-	for i := range l.frames {
-		jobs <- i
-	}
-	close(jobs)
-	wg.Wait()
-	l.err = errors.Join(errs...)
 }
 
 // cropThumbnail is the crop's thumbnail, a baseline JPEG every writer can
