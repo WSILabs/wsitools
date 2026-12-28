@@ -136,6 +136,13 @@ func Run(ctx context.Context, spec Spec) error {
 		}
 		top.feed(rgb)
 	}
+	// A cancel during the last strips can end the read as if the region were
+	// done (ScaledStrips stops at its context and reports EOF): count it as
+	// the cancel it is, or the run finishes with tiles missing and reports
+	// success (wsitools#222).
+	if srcErr == nil {
+		srcErr = ctx.Err()
+	}
 	if srcErr == nil {
 		top.flush()
 	}
@@ -157,7 +164,12 @@ func Run(ctx context.Context, spec Spec) error {
 	if srcErr != nil {
 		return srcErr
 	}
-	return sinkErr
+	if sinkErr != nil {
+		return sinkErr
+	}
+	// A cancel after the source was read stops the encoders, which drop the
+	// jobs still queued: the run is incomplete, not done (wsitools#222).
+	return ctx.Err()
 }
 
 // decoderImageToRGB returns an *RGBImage view (zero-copy when src is already

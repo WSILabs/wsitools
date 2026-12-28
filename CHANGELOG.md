@@ -16,6 +16,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   only, with a hint to use `convert --codec jpeg2000 --quality
   reversible=true`. DICOM's `--quality` now takes `reversible=true` with
   `--codec jpeg2000`.
+- A cancel (`--cancel-on-stdin`, Ctrl-C, SIGTERM) that landed while the retile
+  engine was finishing the last tiles, after the source was read, was lost
+  (wsitools#222). The encoders stopped and dropped the queued tiles, and the
+  command finished, exit 0, with tiles missing. A plain `crop` hit it every
+  time on a small region. The engine now reports the cancel, so the command
+  exits 130 and leaves no output.
 
 ### Changed
 
