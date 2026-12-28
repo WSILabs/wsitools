@@ -14,6 +14,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   copied levels counted from the source's tile tables and re-encoded ones
   sampled. Each document has `kind` `"convert"` or `"downsample"`. Nothing
   is written.
+- `pyramidize` writes IFE (wsitools#225). Level 0 is kept as stored and the
+  layers are rebuilt 2x apart down to one tile, as IFE lays them out: from
+  depyramidize's record, or `--level-ratio 2`. The layers use level 0's
+  codec, at level 1's quality and, for JPEG, its tables.
+  `--level-factors` is refused for IFE. The record goes in the IFE
+  attribute `wsitools-pyramidize`, replacing `wsitools-depyramidize`. An
+  IFE depyramidized and then pyramidized gets its layers back at the same
+  sizes and estimated quality.
 
 ### Fixed
 

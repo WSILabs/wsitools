@@ -693,8 +693,8 @@ an ordinary slide, not an archive.
 ### `pyramidize`
 Rebuild a slide's reduced levels from level 0, keeping level 0's tiles and
 the label, macro and thumbnail as stored: the reverse of `depyramidize`
-(wsitools#213), in the input's format (SVS, generic TIFF, OME-TIFF, COG-WSI
-or DICOM). The levels are built by streaming level 0 through the retile
+(wsitools#213), in the input's format (SVS, generic TIFF, OME-TIFF, COG-WSI,
+DICOM or IFE). The levels are built by streaming level 0 through the retile
 engine, so memory stays bounded whatever the slide's size.
 
 **Which levels.**
@@ -730,9 +730,17 @@ prints the report (see
 `--no-associated`, `--drop-associated` and `--description` work as for
 depyramidize.
 
-Refused: reversible JPEG XL archives (restore first), IFE (for now:
-`convert --to ife --lossless --rect 0,0,<W>,<H>` rebuilds its layers), BIF,
-DZI, SZI, MRXS and NDPI inputs; slides of several scanned regions, focal
+**IFE** (wsitools#225): an IFE's layers are 2× apart down to one 256-pixel
+tile, by format, so an IFE takes `--level-ratio 2` or a record of 2× steps,
+and `--level-factors` is refused.
+- The layers are written in level 0's codec, with level 1's quality and,
+  for JPEG, its tables. Layer sizes are level 0's over the scale, rounded
+  to the nearest pixel, as IFE readers report them.
+- The record goes in the IFE attribute `wsitools-pyramidize`, and
+  depyramidize's `wsitools-depyramidize` is removed.
+
+Refused: reversible JPEG XL archives (restore first), BIF, DZI, SZI, MRXS
+and NDPI inputs; slides of several scanned regions, focal
 planes or channels; a record whose levels aren't power-of-2 reductions of
 level 0.
 
