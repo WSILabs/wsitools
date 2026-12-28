@@ -66,9 +66,12 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 		var fe *dicomFrameEncoder
 		var c source.Compression
 		var err error
-		if x.xyb {
+		switch {
+		case x.xyb:
 			fe, c, err = newJXLFrameEncoder(quality, true)
-		} else {
+		case x.reversible && codecName == "jpeg2000":
+			fe, c, err = newJ2KFrameEncoderKnobs(codecName, map[string]string{"q": strconv.Itoa(quality), "reversible": "true"})
+		default:
 			fe, c, err = newDicomFrameEncoder(codecName, quality, sourceJPEGSubsampling(slide))
 		}
 		if err != nil {
@@ -190,6 +193,9 @@ type dicomEngineExtra struct {
 	// xyb codes lossy JPEG XL frames in XYB (--quality xyb=true,
 	// wsitools#230); the caller sets Options.AllowXYB with it.
 	xyb bool
+	// reversible codes JPEG 2000 frames losslessly: a lossless JPEG 2000
+	// source kept lossless (wsitools#218).
+	reversible bool
 }
 
 // storedL0Source is a spooled pyramid with level 0 as stored in place of
@@ -391,11 +397,17 @@ func newJXLFrameEncoder(quality int, xyb bool) (*dicomFrameEncoder, source.Compr
 }
 
 func newJ2KFrameEncoder(codecName string, quality int) (*dicomFrameEncoder, source.Compression, error) {
+	return newJ2KFrameEncoderKnobs(codecName, map[string]string{"q": strconv.Itoa(quality)})
+}
+
+// newJ2KFrameEncoderKnobs is newJ2KFrameEncoder at knobs (reversible=true
+// for lossless JPEG 2000, wsitools#218).
+func newJ2KFrameEncoderKnobs(codecName string, knobs map[string]string) (*dicomFrameEncoder, source.Compression, error) {
 	fac, err := codec.Lookup(codecName)
 	if err != nil {
 		return nil, 0, err
 	}
-	ce, err := fac.NewEncoder(codec.LevelGeometry{PixelFormat: codec.PixelFormatRGB8}, codec.Quality{Knobs: map[string]string{"q": strconv.Itoa(quality)}})
+	ce, err := fac.NewEncoder(codec.LevelGeometry{PixelFormat: codec.PixelFormatRGB8}, codec.Quality{Knobs: knobs})
 	if err != nil {
 		return nil, 0, err
 	}

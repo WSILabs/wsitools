@@ -18,6 +18,8 @@ func TestDICOMQuality(t *testing.T) {
 		{"q=80,xyb=false", 80, false, true},
 		{"xyb=maybe", 0, false, false},
 		{"effort=7", 0, false, false},
+		{"q=90,reversible=true", 90, false, true},
+		{"reversible=maybe", 0, false, false},
 		{"q=101", 0, false, false},
 		{"0", 0, false, false},
 		{"high", 0, false, false},

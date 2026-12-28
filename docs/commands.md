@@ -409,6 +409,23 @@ wsitools downsample --target-mag 10 -o slide-10x.svs slide-40x.svs
 To downsample *into a different* container, use `convert --to <target>
 --factor N`.
 
+**Keeping the source's codec.** `downsample`, `crop`, `convert --factor`
+without `--codec`, `pyramidize` and `sparsify --rect` re-encode in the
+source's own codec, and a lossless source stays lossless
+(wsitools#218):
+- LZW, Deflate and uncompressed stay so in TIFF, OME-TIFF and COG-WSI, and
+  become LZW in SVS.
+- A lossless JPEG 2000 source (its 5/3 wavelet, read from level 0's first
+  tile) is written as lossless JPEG 2000, which is JPEG 2000 Lossless
+  (`.90`) in DICOM.
+- A lossless HTJ2K source is refused, since wsitools' HTJ2K encoder is lossy
+  only. `convert --codec jpeg2000 --quality reversible=true` keeps it
+  lossless, and `--codec htj2k` re-encodes it lossy.
+- A lossless source into a target with no lossless codec wsitools writes is
+  refused.
+
+DICOM's `--quality` takes `reversible=true` with `--codec jpeg2000`.
+
 ### `crop`
 Extract a rectangular region (`--rect X,Y,W,H`, level-0 coordinates) into the
 **same container** as the source. The default re-encodes the exact extent;

@@ -178,7 +178,7 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 
 	// downsample only downsamples: it keeps the source codec, a lossless one
 	// lossless, or refuses (wsitools#218); use convert to change codec.
-	codecName, err := preservedSourceCodec(input, target)
+	codecName, keptKnobs, err := preservedSourceCodecOf(input, target)
 	if err != nil {
 		return err
 	}
@@ -203,7 +203,7 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		// the jpeg codec default) directly to the encoder's knob resolution. This is
 		// what makes `downsample --quality N` reach the encoder (the emitters resolve
 		// the codec from this string, not from the convert-global cvQuality).
-		strconv.Itoa(dsQuality),
+		qualityWithKnobs(strconv.Itoa(dsQuality), keptKnobs),
 	); err != nil {
 		return err
 	}

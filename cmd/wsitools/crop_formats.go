@@ -605,7 +605,7 @@ func cropToDICOM(p cropEmitParams) error {
 			Identity:     identity,
 			TileOrder:    p.order,
 			LossyHistory: lossy.reencoded(true, src.Levels()[0].Size()),
-		}, p.output, p.force, &dicomEngineExtra{storedL0: l0}); err != nil {
+		}, p.output, p.force, &dicomEngineExtra{storedL0: l0, reversible: p.knobs["reversible"] == "true"}); err != nil {
 			return err
 		}
 		infof("wrote %s\n", p.output)
@@ -635,5 +635,5 @@ func cropToDICOM(p cropEmitParams) error {
 		Identity:     identity,
 		TileOrder:    p.order,
 		LossyHistory: lossy.reencoded(false, image.Point{}),
-	}, p.output, p.force, nil)
+	}, p.output, p.force, &dicomEngineExtra{reversible: p.knobs["reversible"] == "true"})
 }

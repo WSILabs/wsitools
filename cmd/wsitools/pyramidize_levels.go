@@ -251,9 +251,13 @@ func writePyramidizedDICOM(ctx context.Context, r *pyrRun, opened source.Source,
 		var fe *dicomFrameEncoder
 		var fc source.Compression
 		var err error
-		if l.codec == "jpeg" {
+		switch {
+		case l.codec == "jpeg":
 			fe, fc, err = newDicomJPEGFrameEncoder(r.levelKnobs(l))
-		} else {
+		case l.codec == "jpeg2000" && l.quality == "lossless":
+			// A lossless JPEG 2000 level kept lossless (wsitools#218).
+			fe, fc, err = newJ2KFrameEncoderKnobs(l.codec, r.levelKnobs(l))
+		default:
 			fe, fc, err = newDicomFrameEncoder(l.codec, l.q, sourceJPEGSubsampling(r.slide))
 		}
 		if err != nil {
