@@ -27,7 +27,8 @@ func region(x, y, w, h int) wsireader.Region {
 }
 
 func TestSnap(t *testing.T) {
-	// 10000x8000 with 256-pixel tiles; the levels below don't matter, since
+	// 10000x8000 with 256-pixel tiles (odd sizes halve rounding up, 625 to
+	// 313, as the engine rebuilds them); the levels below don't matter, since
 	// the crop's are rebuilt.
 	p := plane(256, [2]int{10000, 8000}, [2]int{2500, 2000}, [2]int{625, 500})
 	for _, c := range []struct {
@@ -44,7 +45,7 @@ func TestSnap(t *testing.T) {
 		{"aligned", region(512, 256, 512, 768), region(512, 256, 512, 768), image.Rect(2, 1, 4, 4),
 			[][2]int{{512, 768}, {256, 384}}},
 		{"whole", region(0, 0, 10000, 8000), region(0, 0, 10000, 8000), image.Rect(0, 0, 40, 32),
-			[][2]int{{10000, 8000}, {5000, 4000}, {2500, 2000}, {1250, 1000}, {625, 500}, {312, 250}}},
+			[][2]int{{10000, 8000}, {5000, 4000}, {2500, 2000}, {1250, 1000}, {625, 500}, {313, 250}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w, err := Snap(p, c.r)

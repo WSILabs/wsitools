@@ -4,6 +4,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- `sparsify --rect` streams its rebuilt levels (wsitools#212), as `crop
+  --lossless` has since 0.49.0. The retile engine reads the window from
+  the source, computing level 0 only to feed the smaller levels, and spools
+  their tiles to a temporary directory. Before, it decoded the whole window
+  into memory and was refused when that wouldn't fit; a whole-slide
+  `--rect` now works at any size. Odd level sizes now round up, as
+  `crop --lossless`'s do: a 625-pixel level halves to 313, not 312, in the
+  rebuilt levels and in the dry run's report.
+
 ## [0.50.0] - 2026-12-28
 
 ### Added

@@ -352,9 +352,12 @@ func writeSparsified(ctx context.Context, r *sparsifyRun) error {
 		if workers <= 0 {
 			workers = runtime.NumCPU()
 		}
-		if src, err = cropSource(ctx, opened, r.slide, &r.plane.Levels[0], r.window, r.rebuild, svs, workers); err != nil {
+		cs, err := cropSource(ctx, opened, r.slide, r.plane, r.window, r.rebuild, svs, workers)
+		if err != nil {
 			return err
 		}
+		defer cs.Release()
+		src = cs
 	}
 	drops, err := newTileDrops(src, r.plan, rawJP2K, r.storage == "shared")
 	if err != nil {

@@ -30,7 +30,8 @@ type WindowLevel struct {
 
 // Snap snaps r outward to level 0's tile grid of plane p, clipped to the
 // slide, and lays out the cropped pyramid: level 0 at the snapped size, then
-// levels each half the one above (odd sizes rounded down), in square tiles
+// levels each half the one above (odd sizes rounded up, as the retile engine
+// that rebuilds them does), in square tiles
 // as wide as level 0's, down to the first level whose smaller side fits in
 // one tile. This is crop --lossless's crop and pyramid.
 func Snap(p *wsireader.Plane, r wsireader.Region) (*Window, error) {
@@ -59,10 +60,7 @@ func Snap(p *wsireader.Plane, r wsireader.Region) (*Window, error) {
 	})
 	tile := wsireader.Size{W: tw, H: tw}
 	for n := levelCount(size.W, size.H, tw); len(w.Levels) < n; {
-		size = wsireader.Size{W: size.W / 2, H: size.H / 2}
-		if size.W == 0 || size.H == 0 {
-			break
-		}
+		size = wsireader.Size{W: (size.W + 1) / 2, H: (size.H + 1) / 2}
 		w.Levels = append(w.Levels, WindowLevel{
 			Tiles:    image.Rect(0, 0, (size.W+tw-1)/tw, (size.H+tw-1)/tw),
 			Size:     size,
