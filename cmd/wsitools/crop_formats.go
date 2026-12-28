@@ -599,7 +599,7 @@ func cropToDICOM(p cropEmitParams) error {
 			L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 			Identity:    identity,
 			TileOrder:   p.order,
-		}, p.output, p.force, l0); err != nil {
+		}, p.output, p.force, &dicomEngineExtra{storedL0: l0}); err != nil {
 			return err
 		}
 		infof("wrote %s\n", p.output)

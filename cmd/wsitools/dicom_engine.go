@@ -29,11 +29,12 @@ import (
 // pyramid's metadata is md with that pyramid's extended-depth-of-field
 // facts.
 //
-// storedL0, when set, is level 0 as stored (a lossless crop's,
-// derivedsource.PassthroughLevel): the engine computes level 0 only to feed
-// the smaller levels, streaming, and the series is written from storedL0
-// and the spooled smaller levels (wsitools#212). It needs one plane.
-func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsireader.Region, outL0 wsireader.Size, codecName string, quality, workers int, format string, md source.Metadata, assoc []source.AssociatedImage, opts dicomwriter.Options, output string, force bool, storedL0 source.Level) error {
+// x, when set, changes what is written (dicomEngineExtra).
+func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsireader.Region, outL0 wsireader.Size, codecName string, quality, workers int, format string, md source.Metadata, assoc []source.AssociatedImage, opts dicomwriter.Options, output string, force bool, x *dicomEngineExtra) error {
+	if x == nil {
+		x = &dicomEngineExtra{}
+	}
+	storedL0 := x.storedL0
 	groups, err := source.WriteGroups(slide, source.Selection())
 	if err != nil {
 		return err
@@ -42,11 +43,14 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 	tile := g0.Planes[g0.Nominal].Levels[0].TileSize.W
 	if storedL0 != nil {
 		if len(groups) != 1 || len(g0.Planes) != 1 {
-			return errors.New("a lossless crop into DICOM writes one plane")
+			return errors.New("level 0 as stored, into DICOM, takes one plane")
 		}
 		tile = storedL0.TileSize().X
 	}
-	levels := octaveLevelSpecsFor(outL0, resolveTileSize(tile, cvTileSize))
+	levels := x.levels
+	if levels == nil {
+		levels = octaveLevelSpecsFor(outL0, resolveTileSize(tile, cvTileSize))
+	}
 	if storedL0 != nil {
 		levels[0].Intermediate = true
 	}
@@ -54,14 +58,21 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 	// Honor the source's JPEG chroma subsampling on the re-encode (no-op for a
 	// non-JPEG source or a J2K-family output codec) so a 4:2:2/4:4:4 source isn't
 	// silently downgraded to the encoder default 4:2:0 — matching the TIFF family.
-	enc, comp, err := newDicomFrameEncoder(codecName, quality, sourceJPEGSubsampling(slide))
-	if err != nil {
-		return err
+	var enc retile.TileEncoder
+	comp := x.comp
+	if x.enc != nil {
+		enc = x.enc
+	} else {
+		fe, c, err := newDicomFrameEncoder(codecName, quality, sourceJPEGSubsampling(slide))
+		if err != nil {
+			return err
+		}
+		// Pad partial edge frames up to the full frame size (DICOM TILED_FULL frames
+		// are uniform Rows×Columns); all levels share one square tile size.
+		fe.tileW, fe.tileH = levels[0].TileW, levels[0].TileH
+		defer fe.Close()
+		enc, comp = fe, c
 	}
-	// Pad partial edge frames up to the full frame size (DICOM TILED_FULL frames
-	// are uniform Rows×Columns); all levels share one square tile size.
-	enc.tileW, enc.tileH = levels[0].TileW, levels[0].TileH
-	defer enc.Close()
 
 	spoolDir, err := os.MkdirTemp("", "wsitools-dcm-spool-*")
 	if err != nil {
@@ -120,7 +131,20 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 			s := newSpoolSource(sink, format, comp, gmd, assoc)
 			spools = append(spools, s)
 			if storedL0 != nil {
-				planes = append(planes, storedL0Source{s, storedL0})
+				// Level 0 as stored, then the levels written, without the
+				// ones computed only to feed them.
+				keep := []int{0}
+				for i := 1; i < len(levels); i++ {
+					if !levels[i].Intermediate {
+						keep = append(keep, i)
+					}
+				}
+				ks, err := source.KeepLevels(storedL0Source{s, storedL0}, keep)
+				if err != nil {
+					bar.Wait()
+					return err
+				}
+				planes = append(planes, ks)
 			} else {
 				planes = append(planes, s)
 			}
@@ -133,6 +157,25 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 	}
 	bar.Wait()
 	return emitDICOMPyramids(pyrs, opts, output, force)
+}
+
+// dicomEngineExtra changes what runDICOMEngine writes.
+//   - storedL0, when set, is level 0 as stored (a lossless crop's or
+//     pyramidize's, derivedsource.PassthroughLevel): the engine computes
+//     level 0 only to feed the smaller levels, streaming, and the series is
+//     written from storedL0 and the spooled smaller levels (wsitools#212).
+//     It needs one plane.
+//   - levels, when set, is the engine's level chain, numbered by position
+//     (the spool's numbering); a level marked Intermediate is computed only
+//     to feed the next and isn't written.
+//   - enc and comp, when enc is set, encode the frames (a LevelTileEncoder
+//     to encode each level its own way) and name their codec; enc pads
+//     partial frames itself.
+type dicomEngineExtra struct {
+	storedL0 source.Level
+	levels   []retile.LevelSpec
+	enc      retile.TileEncoder
+	comp     source.Compression
 }
 
 // storedL0Source is a spooled pyramid with level 0 as stored in place of
@@ -220,7 +263,13 @@ type spoolLevel struct {
 
 func (l *spoolLevel) spec() retile.LevelSpec          { return l.src.sink.levels[l.i] }
 func (l *spoolLevel) Index() int                      { return l.i }
-func (l *spoolLevel) Size() image.Point               { return image.Point{X: l.spec().Width, Y: l.spec().Height} }
+func (l *spoolLevel) Size() image.Point {
+	s := l.spec()
+	if s.SinkWidth > 0 && s.SinkHeight > 0 {
+		return image.Point{X: s.SinkWidth, Y: s.SinkHeight}
+	}
+	return image.Point{X: s.Width, Y: s.Height}
+}
 func (l *spoolLevel) TileSize() image.Point           { return image.Point{X: l.spec().TileW, Y: l.spec().TileH} }
 func (l *spoolLevel) Grid() image.Point               { return image.Point{X: l.spec().Cols, Y: l.spec().Rows} }
 func (l *spoolLevel) Overlapping() bool               { return false }
@@ -256,6 +305,16 @@ type dicomFrameEncoder struct {
 
 // newDicomFrameEncoder builds the frame encoder + reports the source.Compression
 // the spoolSource should advertise (so dicomwriter picks the transfer syntax).
+// newDicomJPEGFrameEncoder is a JPEG frame encoder with knobs as given
+// (pyramidize's: a level's tables and colorspace).
+func newDicomJPEGFrameEncoder(knobs map[string]string) (*dicomFrameEncoder, source.Compression, error) {
+	je, err := jpegcodec.New(codec.LevelGeometry{}, codec.Quality{Knobs: knobs})
+	if err != nil {
+		return nil, 0, fmt.Errorf("jpeg.New: %w", err)
+	}
+	return &dicomFrameEncoder{jpeg: je}, source.CompressionJPEG, nil
+}
+
 func newDicomFrameEncoder(codecName string, quality int, subsampling string) (*dicomFrameEncoder, source.Compression, error) {
 	switch codecName {
 	case "", "jpeg":

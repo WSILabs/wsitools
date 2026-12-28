@@ -458,6 +458,47 @@ archive is 109,920,379 bytes: the estimate was 2.6% high.
 Without `--json`, `--dry-run` prints the same as a summary. A restore
 (`--codec jpeg --reversible`) has no dry run.
 
+## Pyramidize report
+
+`wsitools pyramidize --json -o OUT SLIDE` prints, on stdout, the levels it
+writes (with `--dry-run`, would write: nothing is written). The real run's
+report adds `output_bytes` and `provenance`. A refusal is reported as the
+real run reports it.
+
+```json
+{
+  "schema": 1,
+  "kind": "pyramidize",
+  "dry_run": true,
+  "input": "flat.svs",
+  "output": "restored.svs",
+  "target": "svs",
+  "would_overwrite": false,
+  "from": "record",
+  "record": "wsitools/0.49.0 depyramidize kept=0 dropped=1:11500x8228/256/jpeg/q59/rgb/tq000/_9sAQw...",
+  "replaced_levels": 0,
+  "levels": [
+    {"index": 0, "factor": 1, "size": {"w": 46000, "h": 32914}, "tile_size": {"w": 256, "h": 256},
+     "codec": "jpeg", "quality": "q26", "kept": true},
+    {"index": 1, "factor": 4, "size": {"w": 11500, "h": 8228}, "tile_size": {"w": 256, "h": 256},
+     "codec": "jpeg", "quality": "q59", "kept": false},
+    {"index": 2, "factor": 16, "size": {"w": 2875, "h": 2057}, "tile_size": {"w": 256, "h": 256},
+     "codec": "jpeg", "quality": "q79", "kept": false}
+  ],
+  "input_bytes": 158058221,
+  "warnings": []
+}
+```
+
+- `kind` is `"pyramidize"`. `from` is where the levels come from:
+  `"record"` (depyramidize's, given as `record`) or `"flags"`
+  (`--level-ratio`, `--level-factors`).
+- `levels` lists the output's levels, level 0 first (`kept`: copied as
+  stored), each with its `factor` (reduction from level 0), size, tile size,
+  codec and quality (`q<estimate>`, `lossless`, or absent).
+- `replaced_levels` counts the input's own reduced levels, replaced.
+- `warnings` notes a smallest level more than 16 tiles across.
+
 ## Depyramidize dry run
 
 `wsitools depyramidize --dry-run --json -o OUT SLIDE` makes every check the

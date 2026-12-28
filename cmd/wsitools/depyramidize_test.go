@@ -13,12 +13,12 @@ func TestDepyramidizeProvenance(t *testing.T) {
 		{size: wsireader.Size{W: 11500, H: 8228}, tile: wsireader.Size{W: 256, H: 256}, codec: "jpeg", quality: "q59"},
 		{size: wsireader.Size{W: 2875, H: 2057}, tile: wsireader.Size{W: 512, H: 256}, codec: "jpeg2000"},
 	}
-	got := depyramidizeProvenance(levels)
+	got := depyramidizeProvenance(levels, true)
 	want := "wsitools/" + Version + " depyramidize kept=0 dropped=1:11500x8228/256/jpeg/q59,2:2875x2057/512x256/jpeg2000"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
-	if got := depyramidizeProvenance(levels[:1]); !strings.HasSuffix(got, " kept=0 dropped=none") {
+	if got := depyramidizeProvenance(levels[:1], true); !strings.HasSuffix(got, " kept=0 dropped=none") {
 		t.Errorf("one level: %q", got)
 	}
 

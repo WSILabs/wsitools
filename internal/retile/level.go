@@ -7,6 +7,12 @@ import "context"
 type LevelSpec struct {
 	Index         int
 	Width, Height int // level pixel dims (Height is set for sinks — e.g. TIFF IFDs; the engine derives content height from Rows/TileH and the strip)
+	// SinkWidth and SinkHeight, when set, are the size sinks record, at most
+	// Width × Height: the engine builds the level at Width × Height (its
+	// strips are that wide) and emits Cols × Rows tiles, and a reader of the
+	// smaller recorded size drops the extra edge pixels (pyramidize's levels
+	// at the size a scanner recorded, rounded down, wsitools#213).
+	SinkWidth, SinkHeight int
 	Cols, Rows    int // tile grid
 	TileW, TileH  int
 	Overlap       int // 0 for TIFF-family/cog-wsi; 1 for DZI

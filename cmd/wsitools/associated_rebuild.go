@@ -46,7 +46,9 @@ const cogwsiEmptyNoData = "255"
 // (wsitools#178), and making it empty would change its color. arch, when
 // set, recompresses the JPEG tiles as reversible JPEG XL, or restores an
 // archive's (--reversible).
-func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan, drops *tileDrops, arch *reversibleArchive) error {
+// extra, when set, writes more pyramid levels after the copied ones, before
+// the associated images (pyramidize's rebuilt levels).
+func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, plan assocEditPlan, drops *tileDrops, arch *reversibleArchive, extra func(*cogwsiwriter.Writer) error) error {
 	levels := src.Levels()
 	var total int64
 	for _, l := range levels {
@@ -195,6 +197,11 @@ func writeCOGWSI(w *cogwsiwriter.Writer, src source.Source, srcRawJP2K uint16, p
 		}
 	}
 
+	if extra != nil {
+		if err := extra(w); err != nil {
+			return err
+		}
+	}
 	return writeCOGWSIAssociated(w, src, plan)
 }
 
@@ -299,7 +306,7 @@ func rebuildCOGWSI(src source.Source, outPath string, plan assocEditPlan, fsync 
 	if err != nil {
 		return fmt.Errorf("create output: %w", err)
 	}
-	if err := writeCOGWSI(w, src, 0, plan, nil, nil); err != nil {
+	if err := writeCOGWSI(w, src, 0, plan, nil, nil, nil); err != nil {
 		w.Abort()
 		os.Remove(tmp)
 		return err
