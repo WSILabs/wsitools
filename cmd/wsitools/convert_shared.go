@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/wsilabs/wsireader"
 	otdecoder "github.com/wsilabs/wsireader/decoder"
@@ -125,6 +127,24 @@ func preservedSourceCodec(input, target string) (string, error) {
 		return "jpeg", nil
 	}
 	return keptSourceCodec(src.Levels()[0].Compression(), target)
+}
+
+// preservedSourceCodecOf is preservedSourceCodec with the knobs that keep a
+// lossless JPEG 2000 source lossless (keptSourceCodecOf, wsitools#218).
+func preservedSourceCodecOf(input, target string) (string, map[string]string, error) {
+	src, err := source.Open(input)
+	if err != nil {
+		return "jpeg", nil, nil
+	}
+	c := source.CompressionUnknown
+	if len(src.Levels()) > 0 {
+		c = src.Levels()[0].Compression()
+	}
+	src.Close()
+	if c == source.CompressionUnknown {
+		return "jpeg", nil, nil
+	}
+	return keptSourceCodecOf(input, c, target)
 }
 
 // keptSourceCodec is the codec a transform that keeps the source's codec
@@ -382,3 +402,106 @@ func tileCopyEligible(target, codecFlag string, src source.Compression, srcNativ
 	}
 	return targetAcceptsCodec(target, src)
 }
+
+// keptSourceCodecOf is keptSourceCodec for the slide at input, with the
+// knobs that keep a lossless JPEG 2000 source lossless (reversible=true;
+// wsitools#218), judged by its level 0's first stored tile. A lossless
+// HTJ2K source is refused: wsitools' HTJ2K encoder is lossy only. extra is
+// nil when nothing needs adding.
+func keptSourceCodecOf(input string, c source.Compression, target string) (name string, extra map[string]string, err error) {
+	name, err = keptSourceCodec(c, target)
+	if err != nil || (c != source.CompressionJPEG2000 && c != source.CompressionHTJ2K) {
+		return name, nil, err
+	}
+	if !sourceL0Lossless(input) {
+		return name, nil, nil
+	}
+	if c == source.CompressionHTJ2K {
+		return "", nil, unsupportedOp(errors.New("the source is lossless HTJ2K, and wsitools' HTJ2K encoder is lossy only; " +
+			"use convert --codec jpeg2000 --quality reversible=true to keep it lossless, or convert --codec htj2k to re-encode it lossy"))
+	}
+	return name, map[string]string{"reversible": "true"}, nil
+}
+
+// sourceL0Lossless reports whether the slide at input stores level 0
+// losslessly, by its first stored tile's codestream (JPEG 2000 and HTJ2K
+// report it from their wavelet transform). False when it can't tell.
+func sourceL0Lossless(input string) bool {
+	src, err := source.Open(input)
+	if err != nil {
+		return false
+	}
+	defer src.Close()
+	if len(src.Levels()) == 0 {
+		return false
+	}
+	l0 := src.Levels()[0]
+	name := map[source.Compression]string{source.CompressionJPEG2000: "jpeg2000", source.CompressionHTJ2K: "htj2k"}[l0.Compression()]
+	f, ok := otdecoder.Get(name)
+	if !ok {
+		return false
+	}
+	insp, ok := f.(otdecoder.CodestreamInspector)
+	if !ok {
+		return false
+	}
+	buf := make([]byte, l0.TileMaxSize())
+	g := l0.Grid()
+	for y := range g.Y {
+		for x := range g.X {
+			n, err := l0.TileInto(x, y, buf)
+			if err != nil || n == 0 {
+				continue
+			}
+			info, err := insp.Inspect(buf[:n])
+			return err == nil && info.Lossless == otdecoder.LosslessYes
+		}
+	}
+	return false
+}
+
+// withKnobs is knobs with extra added (a new map).
+func withKnobs(knobs, extra map[string]string) map[string]string {
+	if len(extra) == 0 {
+		return knobs
+	}
+	out := make(map[string]string, len(knobs)+len(extra))
+	for k, v := range knobs {
+		out[k] = v
+	}
+	for k, v := range extra {
+		out[k] = v
+	}
+	return out
+}
+
+// qualityWithKnobs is a --quality string with extra's knobs added, in the
+// k=v form parseQualityKnobs reads (a bare integer becomes q=N).
+func qualityWithKnobs(quality string, extra map[string]string) string {
+	if len(extra) == 0 {
+		return quality
+	}
+	parts := []string{}
+	if q := strings.TrimSpace(quality); q != "" {
+		if !strings.Contains(q, "=") {
+			q = "q=" + q
+		}
+		parts = append(parts, q)
+	}
+	for k, v := range extra {
+		parts = append(parts, k+"="+v)
+	}
+	return strings.Join(parts, ",")
+}
+
+// knobReversible reports whether a --quality string asks for reversible
+// (lossless) JPEG 2000.
+func knobReversible(quality string) bool {
+	if !strings.Contains(quality, "=") {
+		return false
+	}
+	knobs, err := parseQualityKnobs(quality)
+	return err == nil && (truthyKnob(knobs["reversible"]) || truthyKnob(knobs["lossless"]))
+}
+
+func truthyKnob(v string) bool { return v == "true" || v == "1" || v == "yes" }

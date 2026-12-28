@@ -4,6 +4,19 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- A lossless JPEG 2000 slide stays lossless when `crop`, `downsample`,
+  `convert --factor` (without `--codec`) or `pyramidize` re-encodes it
+  (wsitools#218). They keep the source's codec, but re-encoded lossless JPEG
+  2000 as lossy JPEG 2000 without saying so. The source's level-0 tile is
+  inspected, and a lossless one is re-encoded reversibly: JPEG 2000
+  Lossless (`.90`) in DICOM, lossless JPEG 2000 in the TIFF family. A
+  lossless HTJ2K slide is refused, since wsitools' HTJ2K encoder is lossy
+  only, with a hint to use `convert --codec jpeg2000 --quality
+  reversible=true`. DICOM's `--quality` now takes `reversible=true` with
+  `--codec jpeg2000`.
+
 ### Changed
 
 - `sparsify --rect` streams its rebuilt levels (wsitools#212), as `crop

@@ -332,7 +332,7 @@ func planPyramidize(ctx context.Context, a pyrArgs) (r *pyrRun, err error) {
 				}
 			}
 		}
-		codecName, cerr := keptSourceCodec(source.CompressionOf(l0.Compression), t)
+		codecName, keptKnobs, cerr := keptSourceCodecOf(a.Input, source.CompressionOf(l0.Compression), t)
 		if cerr != nil {
 			return nil, cerr
 		}
@@ -356,7 +356,9 @@ func planPyramidize(ctx context.Context, a pyrArgs) (r *pyrRun, err error) {
 				// Encoded as level 0 is: its tables and colorspace.
 				l.enc = r.l0.enc
 			}
-			if !isLosslessTIFFCodec(codecName) && q > 0 {
+			if keptKnobs["reversible"] == "true" {
+				l.quality = "lossless" // a lossless JPEG 2000 kept lossless (wsitools#218)
+			} else if !isLosslessTIFFCodec(codecName) && q > 0 {
 				l.q, l.quality = q, fmt.Sprintf("q%d", q)
 			} else if isLosslessTIFFCodec(codecName) {
 				l.quality = "lossless"

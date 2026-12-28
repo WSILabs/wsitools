@@ -103,7 +103,7 @@ func dispatchDownsampleByTarget(
 	case "ome-tiff":
 		return downsampleToOMETIFF(ctx, input, output, factor, targetMag, quality, workers, tileOrderName, force, bigtiffFlag, noAssociated, codecName, qualityStr)
 	case "dicom":
-		return downsampleToDICOM(ctx, input, output, factor, targetMag, quality, workers, tileOrderName, force, bigtiffFlag, noAssociated, codecName)
+		return downsampleToDICOM(ctx, input, output, factor, targetMag, quality, workers, tileOrderName, force, bigtiffFlag, noAssociated, codecName, qualityStr)
 	case "ife":
 		q := qualityStr
 		if q == "" && quality > 0 {
@@ -129,14 +129,16 @@ func runConvertFactor(cmd *cobra.Command, input, target string, start time.Time)
 	// Parse common flags shared by all targets.
 	// --factor only scales — when the user gives no --codec, preserve the source
 	// codec (jpeg/jpeg2000) rather than forcing jpeg.
-	cn := cvCodec
+	cn, qualityStr := cvCodec, cvQuality
 	if cn == "" {
+		var extra map[string]string
 		var err error
-		if cn, err = preservedSourceCodec(input, target); err != nil {
+		if cn, extra, err = preservedSourceCodecOf(input, target); err != nil {
 			return err
 		}
+		qualityStr = qualityWithKnobs(cvQuality, extra) // a lossless JPEG 2000 kept lossless
 	}
-	knobs, err := factorKnobs(input, cn, cvQuality)
+	knobs, err := factorKnobs(input, cn, qualityStr)
 	if err != nil {
 		return err
 	}
@@ -160,7 +162,7 @@ func runConvertFactor(cmd *cobra.Command, input, target string, start time.Time)
 		cvForce,
 		cvNoAssociated,
 		cn,
-		cvQuality,
+		qualityStr,
 	)
 }
 
@@ -686,7 +688,7 @@ func downsampleToOMETIFF(
 // in tileOrderName's order (TILED_SPARSE unless row-major). bigtiffFlag is
 // accepted for dispatch-signature uniformity and ignored: DICOM has no
 // BigTIFF.
-func downsampleToDICOM(ctx context.Context, input, output string, factor, targetMag, quality, workers int, tileOrderName string, force bool, bigtiffFlag string, noAssociated bool, codecName string) error {
+func downsampleToDICOM(ctx context.Context, input, output string, factor, targetMag, quality, workers int, tileOrderName string, force bool, bigtiffFlag string, noAssociated bool, codecName, qualityStr string) error {
 	_ = bigtiffFlag
 
 	var err error
@@ -742,7 +744,7 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 		Identity:     identity,
 		TileOrder:    dicomTileOrder(tileOrderName),
 		LossyHistory: lossy.reencoded(false, image.Point{}),
-	}, output, force, nil); err != nil {
+	}, output, force, &dicomEngineExtra{reversible: knobReversible(qualityStr)}); err != nil {
 		return err
 	}
 	infof("wrote %s\n", output)

@@ -277,17 +277,19 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	// convert). When the source codec has a wsitools encoder (jpeg/jpeg2000/…),
 	// re-encode in the SAME codec; a lossless source stays lossless, or is
 	// refused (keptSourceCodec, wsitools#18, #218).
+	var keptKnobs map[string]string // a lossless JPEG 2000 kept lossless
 	if codecName == "" {
-		c, cerr := keptSourceCodec(source.CompressionOf(srcL0.Compression), target)
+		c, extra, cerr := keptSourceCodecOf(input, source.CompressionOf(srcL0.Compression), target)
 		if cerr != nil {
 			return cerr
 		}
-		codecName = c
+		codecName, keptKnobs = c, extra
 	}
 	fac, knobs, resolvedCodec, err := resolveTransformCodec(codecName, qualityStrForResolve)
 	if err != nil {
 		return err
 	}
+	knobs = withKnobs(knobs, keptKnobs)
 	// Quality floor: when the user gave no --quality (quality == 0), the default
 	// is a floor — honor a source whose own quality is higher.
 	if quality == 0 {

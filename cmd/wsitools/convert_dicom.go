@@ -84,6 +84,10 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		}
 		slog.Warn("--quality xyb=true: JPEG XL frames coded in XYB are labeled XYB, which the Whole Slide Microscopy image doesn't list until DICOM CP 2693 is final; strict validators may flag them")
 	}
+	reversible := knobReversible(cvQuality)
+	if reversible && cvCodec != "jpeg2000" {
+		return unsupportedOp(errors.New("--quality reversible=true applies to --codec jpeg2000 into dicom"))
+	}
 	retileForTileSize := cvTileSize > 0 && cvTileSize != srcL0.TileSize.W
 	engineCodec := (cvCodec == "jpeg2000" || cvCodec == "htj2k" || cvCodec == "jpegxl") && cvArchive == nil
 	stitched := sourceIsOverlapping(src)
@@ -113,7 +117,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 			codecName, quality, workers, src.Format(), md, assoc,
 			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}, Identity: dicomIdentity(md, input), TileOrder: dicomTileOrder(cvTileOrder),
 				LossyHistory: lossy.reencoded(false, image.Point{}), AllowXYB: xyb},
-			cvOutput, cvForce, &dicomEngineExtra{xyb: xyb && codecName == "jpegxl"})
+			cvOutput, cvForce, &dicomEngineExtra{xyb: xyb && codecName == "jpegxl", reversible: reversible})
 	}
 
 	// --codec jpeg: 1:1 re-encode to JPEG-baseline preserving source tiling.
@@ -299,8 +303,9 @@ func checkMultiPlaneRefusal(target string, lossless bool, tileOrderName string) 
 }
 
 // dicomQuality parses --quality for DICOM output: an integer 1..100
-// (default 90), or knobs q=1..100 and xyb=true|false (lossy JPEG XL coded
-// and labeled XYB, wsitools#230).
+// (default 90), or knobs q=1..100, xyb=true|false (lossy JPEG XL coded
+// and labeled XYB, wsitools#230) and reversible=true|false (lossless JPEG
+// 2000, wsitools#218).
 func dicomQuality() (quality int, xyb bool, err error) {
 	quality = 90
 	s := strings.TrimSpace(cvQuality)
@@ -324,8 +329,13 @@ func dicomQuality() (quality int, xyb bool, err error) {
 				if xyb, err = strconv.ParseBool(v); err != nil {
 					return 0, false, fmt.Errorf("--quality xyb=%q: want true or false", v)
 				}
+			case "reversible", "lossless":
+				// Lossless JPEG 2000 (wsitools#218); read by knobReversible.
+				if _, err = strconv.ParseBool(v); err != nil {
+					return 0, false, fmt.Errorf("--quality %s=%q: want true or false", k, v)
+				}
 			default:
-				return 0, false, fmt.Errorf("--quality knob %q: DICOM output takes q and xyb", kv)
+				return 0, false, fmt.Errorf("--quality knob %q: DICOM output takes q, xyb and reversible", kv)
 			}
 		}
 	}
