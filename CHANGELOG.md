@@ -62,11 +62,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   which keep it in a TIFF ASCII field: Aperio ImageScope reads those bytes in
   the Windows code page, so UTF-8 showed garbled (`café` as `cafÃ©`).
   OME-TIFF and DICOM take any text.
-- A lossless crop (`crop --lossless`, `convert --rect --lossless`) or
-  `sparsify --rect` whose smaller levels it would build from more memory
-  than the run may use (`--max-memory`, else physical RAM) is refused,
-  dry run included, naming the size; it ran out of memory (a whole 40×
-  slide needs about 24 GB). A streaming rebuild is wsitools#212.
+- A lossless crop (`crop --lossless`, `convert --rect --lossless`) builds
+  its smaller levels by streaming the region through the retile engine, as
+  `convert --to ife --lossless` does, instead of from the whole region held
+  in memory (wsitools#212): a whole CMU-1 now crops losslessly in 9 s under
+  `--max-memory 2GB`, where it needed about 6 GB. Odd-sized levels round up
+  (as the engine and wsitools' other levels do), where they rounded down. A
+  lossless crop into DICOM rebuilds its smaller levels in level 0's codec,
+  so a JPEG 2000 or HTJ2K level 0 is no longer refused. `sparsify --rect`
+  still holds its window in memory, and is refused, dry run included,
+  naming the size, when it won't fit the run's memory (`--max-memory`, else
+  physical RAM).
 - `--codec jpegxl` on a JPEG slide without `--reversible` notes that it
   re-encodes from pixels and that `--reversible` keeps the JPEGs exactly.
   `--reversible` in a build without JPEG XL (`-tags nojxl`) is refused up
@@ -78,8 +84,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   now LZW, SVS's lossless codec, named `LZW` in the geometry line as
   ImageScope writes it. A lossless source into DICOM, which has no lossless
   codec wsitools writes, is refused rather than made JPEG; pass `--codec`
-  to `convert` to re-encode it. A lossless crop into DICOM refuses a level 0
-  that isn't JPEG, whose smaller levels it would have rebuilt as JPEG.
+  to `convert` to re-encode it.
 
 ## [0.48.0] - 2026-12-27
 

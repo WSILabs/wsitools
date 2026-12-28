@@ -98,7 +98,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		return runDICOMEngine(cmd.Context(), slide, srcRegion, wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H},
 			codecName, quality, workers, src.Format(), md, assoc,
 			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}, Identity: dicomIdentity(md, input), TileOrder: dicomTileOrder(cvTileOrder)},
-			cvOutput, cvForce)
+			cvOutput, cvForce, nil)
 	}
 
 	// --codec jpeg: 1:1 re-encode to JPEG-baseline preserving source tiling.

@@ -9,10 +9,11 @@ import (
 	"testing"
 )
 
-// TestLosslessCropMemoryGuard (wsitools#212): a lossless crop, or sparsify
-// --rect, whose smaller levels would be built from a region held in memory
-// larger than the run may use is refused, in the dry run too, and writes
-// nothing; a small one still runs.
+// TestLosslessCropMemoryGuard (wsitools#212): a lossless crop builds its
+// smaller levels by streaming the region through the engine, so a whole
+// slide fits a small memory limit; sparsify --rect, which still holds its
+// window in memory, is refused when that won't fit, in the dry run too, and
+// writes nothing.
 func TestLosslessCropMemoryGuard(t *testing.T) {
 	bin := buildOnce(t)
 	in := filepath.Join(testdir(t), "svs/239551.svs") // 23999 x 8015: about 865 MB to hold
@@ -21,13 +22,30 @@ func TestLosslessCropMemoryGuard(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, c := range []struct {
+		name, out string
+		args      []string
+	}{
+		{"crop", "c.svs", []string{"crop", "--lossless", "--rect", "0,0,23999,8015"}},
+		{"convert --rect", "c.tiff", []string{"convert", "--to", "tiff", "--lossless", "--rect", "0,0,23999,8015"}},
+		{"cog-wsi", "c.cog.tiff", []string{"convert", "--to", "cog-wsi", "--lossless", "--rect", "0,0,23999,8015"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := filepath.Join(dir, c.out)
+			args := append(append([]string{"--max-memory", "300MB"}, c.args...), "-o", out, in)
+			if o, err := runCLI(bin, args...); err != nil {
+				t.Fatalf("%v\n%s", err, o)
+			}
+			if o, err := runCLI(bin, "validate", out); err != nil {
+				t.Errorf("validate: %v\n%s", err, o)
+			}
+		})
+	}
+	for _, c := range []struct {
 		name string
 		args []string
 	}{
-		{"crop", []string{"crop", "--lossless", "--rect", "0,0,23999,8015"}},
-		{"crop dry run", []string{"crop", "--lossless", "--rect", "0,0,23999,8015", "--dry-run", "--json"}},
-		{"convert --rect", []string{"convert", "--to", "tiff", "--lossless", "--rect", "0,0,23999,8015"}},
 		{"sparsify --rect", []string{"sparsify", "--rect", "0,0,23999,7000"}},
+		{"sparsify --rect dry run", []string{"sparsify", "--rect", "0,0,23999,7000", "--dry-run"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out := filepath.Join(dir, "big.svs")
@@ -40,9 +58,5 @@ func TestLosslessCropMemoryGuard(t *testing.T) {
 				t.Errorf("wrote %s", out)
 			}
 		})
-	}
-	out := filepath.Join(dir, "small.svs")
-	if o, err := runCLI(bin, "--max-memory", "300MB", "crop", "--lossless", "--rect", "0,0,2400,2400", "-o", out, in); err != nil {
-		t.Errorf("a small lossless crop: %v\n%s", err, o)
 	}
 }

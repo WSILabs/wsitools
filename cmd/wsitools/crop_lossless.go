@@ -190,8 +190,8 @@ func writeLosslessL0COGWSI(w *cogwsiwriter.Writer, srcL0 *wsireader.Level, stand
 // target can't carry the source's level-0 tiles verbatim (wsitools#80):
 //   - svs/tiff/ome-tiff/cog-wsi: the source codec must be one the target
 //     tile-copies (targetAcceptsCodec);
-//   - dicom: JPEG frames, since its smaller levels are rebuilt as JPEG
-//     (wsitools#218);
+//   - dicom: JPEG, JPEG 2000 or HTJ2K frames, its smaller levels rebuilt
+//     in the same codec (wsitools#212);
 //   - bif: JPEG tiles;
 //   - ife: 256px JPEG or AVIF tiles (writeIFE checks the rest).
 //
@@ -220,11 +220,12 @@ func checkLosslessTargetRefusal(target string, srcL0 *wsireader.Level) error {
 			return refuse("not a TIFF tile codec")
 		}
 	case "dicom":
-		// The rebuilt levels are JPEG (derivedsource), so another level-0
-		// codec would get JPEG levels under it (wsitools#218).
-		if comp != source.CompressionJPEG {
-			return fmt.Errorf("--lossless to dicom copies the source's level-0 tiles and rebuilds the smaller levels as JPEG only, "+
-				"so %s level-0 tiles would get JPEG levels; drop --lossless to re-encode in %s", comp, comp)
+		// DICOM frames, and a codec the engine rebuilds the smaller levels in
+		// (newDicomFrameEncoder).
+		switch comp {
+		case source.CompressionJPEG, source.CompressionJPEG2000, source.CompressionHTJ2K:
+		default:
+			return refuse("DICOM takes JPEG, JPEG 2000 or HTJ2K frames")
 		}
 	case "bif":
 		if comp != source.CompressionJPEG {

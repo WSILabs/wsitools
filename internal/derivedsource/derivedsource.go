@@ -209,35 +209,13 @@ func (l *passthroughLevel) DecodedTile(x, y int) (*decoder.Image, error) {
 	return l.src.DecodedTile(x+l.offX, y+l.offY)
 }
 
-// WithLosslessL0 builds a derived source whose L0 is a passthrough over srcL0
-// (verbatim frames for the tile-aligned crop region) and whose nLevels-1 lower
-// levels are box-halved raster levels decoded from the snapped region
-// (lowerRaster, snapW×snapH). Used by crop --lossless into DICOM. Returns fewer
-// than nLevels levels if a box-halved dimension reaches 0.
-func WithLosslessL0(srcL0 source.Level, offX, offY, gridW, gridH, snapW, snapH int, lowerRaster []byte, nLevels, tileSize, quality int, subsampling string, workers int, format string, md source.Metadata, assoc []source.AssociatedImage) (source.Source, error) {
-	if nLevels < 1 {
-		return nil, fmt.Errorf("derivedsource: nLevels must be at least 1, got %d", nLevels)
+// PassthroughLevel is level 0 of a lossless crop: srcL0's frames as stored,
+// output tile (x, y) being source tile (x+offX, y+offY), with the snapped
+// gridW × gridH tiles and snapW × snapH size. The smaller levels are built
+// beside it, streaming (wsitools#212).
+func PassthroughLevel(srcL0 source.Level, offX, offY, gridW, gridH, snapW, snapH int) source.Level {
+	return &passthroughLevel{
+		src: srcL0, offX: offX, offY: offY,
+		size: image.Point{X: snapW, Y: snapH}, grid: image.Point{X: gridW, Y: gridH},
 	}
-	levels := make([]source.Level, 0, nLevels)
-	levels = append(levels, &passthroughLevel{
-		src:   srcL0,
-		offX:  offX,
-		offY:  offY,
-		size:  image.Point{X: snapW, Y: snapH},
-		grid:  image.Point{X: gridW, Y: gridH},
-		index: 0,
-	})
-	raster, lw, lh := lowerRaster, snapW, snapH
-	for i := 1; i < nLevels; i++ {
-		var err error
-		raster, lw, lh, err = downscale.BoxHalve(raster, lw, lh, 2)
-		if err != nil {
-			return nil, fmt.Errorf("derivedsource: halve level %d→%d: %w", i-1, i, err)
-		}
-		if lw == 0 || lh == 0 {
-			break
-		}
-		levels = append(levels, &rasterLevel{raster: raster, w: lw, h: lh, tileSize: tileSize, quality: quality, subsampling: subsampling, workers: workers, index: i})
-	}
-	return &derived{format: format, levels: levels, md: md, assoc: assoc}, nil
 }
