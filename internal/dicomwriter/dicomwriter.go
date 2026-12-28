@@ -14,6 +14,7 @@ import (
 	"github.com/WSILabs/dicom/pkg/tag"
 
 	"github.com/wsilabs/wsireader/decoder"
+	wsijxl "github.com/wsilabs/wsireader/decoder/jpegxl"
 	"github.com/wsilabs/wsireader/tileorder"
 	"github.com/wsilabs/wsitools/internal/source"
 )
@@ -590,7 +591,7 @@ func buildDescriptor(src source.Source, level int, probe image.Point, lossyRatio
 			if err != nil {
 				return ImageDescriptor{}, fmt.Errorf("read frame (%d,%d) for codec probe: %w", probe.X, probe.Y, err)
 			}
-			return codecColor(buf[:n], comp, icc, lossyRatio)
+			return frameColor(buf[:n], comp, lvl.TileSize(), icc, lossyRatio)
 		default:
 			return ImageDescriptor{}, fmt.Errorf(
 				"--to dicom: DICOM source frames are %s, which is not a DICOM transfer syntax; only JPEG-baseline / JPEG 2000 / HTJ2K / JPEG XL frame-copy verbatim — pass --codec jpeg to re-encode", comp)
@@ -608,7 +609,17 @@ func buildDescriptor(src source.Source, level int, probe image.Point, lossyRatio
 	if err != nil {
 		return ImageDescriptor{}, fmt.Errorf("read tile (%d,%d) for codec probe: %w", probe.X, probe.Y, err)
 	}
-	return codecColor(buf[:n], comp, icc, lossyRatio)
+	return frameColor(buf[:n], comp, lvl.TileSize(), icc, lossyRatio)
+}
+
+// frameColor is codecColor for a level's frame of tile size ts, except that
+// a JPEG XL frame carrying JPEG reconstruction data is labeled as the JPEG
+// recompression it is (recompressedJPEGColor).
+func frameColor(tile []byte, comp source.Compression, ts image.Point, icc []byte, lossyRatio float64) (ImageDescriptor, error) {
+	if comp == source.CompressionJPEGXL && wsijxl.HasJPEGReconstruction(tile) {
+		return recompressedJPEGColor(tile, ts, icc, lossyRatio)
+	}
+	return codecColor(tile, comp, icc, lossyRatio)
 }
 
 // encapsulateOneFrame builds an encapsulated single-frame PixelData element from

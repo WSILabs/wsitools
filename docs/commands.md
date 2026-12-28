@@ -582,7 +582,7 @@ wsitools transcode --codec jpeg --reversible -o restored.svs archive.svs        
 ```
 
 **Archiving** (`--codec jpegxl`) copies the slide into its own format (SVS,
-TIFF, OME-TIFF or COG-WSI; a Philips TIFF becomes a generic TIFF), and
+TIFF, OME-TIFF, COG-WSI or DICOM; a Philips TIFF becomes a generic TIFF), and
 recompresses each JPEG tile with libjxl's JPEG reconstruction. Each JPEG XL
 tile carries the data to rebuild its JPEG exactly, LF smoothing is off, and
 a digest of the JPEG is stored in the tile. Every tile is checked to rebuild
@@ -596,6 +596,19 @@ the bytes its reader added to each tile, and its Photometric; see
 **Restoring** (`--codec jpeg`) gives back every level's JPEG tiles and
 JPEGTables byte for byte, each tile checked against its digest. The file
 itself isn't the original byte for byte: its directories and offsets differ.
+
+**DICOM** archives a DICOM slide's JPEG frames, each a complete JPEG, as
+JPEG XL JPEG Recompression (`1.2.840.10008.1.2.4.111`), which needs nothing
+beyond the frames to restore. Each instance is labeled as its JPEGs are
+(PS3.5 A.4.12): the Photometric Interpretation of the JPEG (`YBR_FULL_422`
+for a YCbCr one, 4:4:4 too, since `.111` allows no `YBR_FULL`; `RGB` for an
+RGB one), and lossy `ISO_10918_1`, as the recompression adds no loss. The
+provenance is in Derivation Description. Restoring writes the rebuilt
+JPEGs as JPEG Baseline. Leica-4's frames, 50.4 MB, archive to 41.1 MB.
+Any DICOM JPEG XL frame that carries JPEG reconstruction data is labeled
+`.111` when copied. A DICOM archive copies only into DICOM: the TIFF
+family restores from tags it doesn't have. The dry run reports no `estimated_output_bytes` for
+DICOM.
 
 | | Guaranteed | Not guaranteed |
 |---|---|---|

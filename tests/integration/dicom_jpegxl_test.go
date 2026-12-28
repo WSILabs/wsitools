@@ -3,12 +3,15 @@
 package integration
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/WSILabs/dicom/pkg/tag"
+	"github.com/wsilabs/wsireader"
 )
 
 // TestDICOMJPEGXL (wsitools#214): --codec jpegxl into DICOM writes lossy
@@ -57,5 +60,164 @@ func TestDICOMJPEGXL(t *testing.T) {
 				t.Errorf("validate: %v\n%s", err, o)
 			}
 		})
+	}
+}
+
+// TestDICOMReversible (wsitools#214): --codec jpegxl --reversible archives
+// a DICOM slide's JPEG frames as JPEG XL JPEG Recompression (.111),
+// labeled as the JPEGs (Photometric the source's, YBR_FULL_422 for its
+// YBR_FULL; lossy ISO_10918_1) with its provenance in Derivation
+// Description, and --codec jpeg --reversible restores every frame byte for
+// byte as JPEG Baseline.
+func TestDICOMReversible(t *testing.T) {
+	bin := buildOnce(t)
+	for _, name := range []string{"Leica-4", "scan_621_grundium_dicom"} {
+		t.Run(name, func(t *testing.T) {
+			in := filepath.Join(testdir(t), "dicom", name)
+			if _, err := os.Stat(in); err != nil {
+				t.Skipf("%s missing", name)
+			}
+			dir := t.TempDir()
+			archive, restored := filepath.Join(dir, "archive"), filepath.Join(dir, "restored")
+			if o, err := runCLI(bin, "convert", "--to", "dicom", "--codec", "jpegxl", "--reversible", "-o", archive, in); err != nil {
+				t.Fatalf("archive: %v\n%s", err, o)
+			}
+			ts := dcmStrings(t, archive, tag.TransferSyntaxUID, false)
+			photo := dcmStrings(t, archive, tag.PhotometricInterpretation, false)
+			lossy := dcmStrings(t, archive, tag.LossyImageCompression, false)
+			method := dcmStrings(t, archive, tag.LossyImageCompressionMethod, false)
+			deriv := dcmStrings(t, archive, tag.DerivationDescription, false)
+			levels := 0
+			for f, v := range ts {
+				if v != "1.2.840.10008.1.2.4.111" {
+					continue // an associated image, as stored
+				}
+				levels++
+				if photo[f] != "YBR_FULL_422" && photo[f] != "RGB" {
+					t.Errorf("%s: Photometric %s", f, photo[f])
+				}
+				if lossy[f] != "01" || method[f] != "ISO_10918_1" {
+					t.Errorf("%s: lossy %q %q, want 01 ISO_10918_1", f, lossy[f], method[f])
+				}
+				if !strings.Contains(deriv[f], "transcode reversible-jpegxl") {
+					t.Errorf("%s: Derivation Description %q", f, deriv[f])
+				}
+			}
+			if levels == 0 {
+				t.Fatalf("no JPEG XL JPEG Recompression instance among %v", ts)
+			}
+			if m := marksOf(t, bin, archive); m.provenance == "" || m.levels != levels || m.validated == "" || !m.ok {
+				t.Errorf("archive marks %+v, want %d levels", m, levels)
+			}
+			if name == "Leica-4" {
+				checkDICOMArchiveCopies(t, bin, in, archive, dir, levels)
+			}
+			if o, err := runCLI(bin, "convert", "--to", "dicom", "--codec", "jpeg", "--reversible", "-o", restored, archive); err != nil {
+				t.Fatalf("restore: %v\n%s", err, o)
+			}
+			for f, v := range dcmStrings(t, restored, tag.TransferSyntaxUID, false) {
+				if strings.HasPrefix(v, "1.2.840.10008.1.2.4.11") {
+					t.Errorf("%s: restored transfer syntax %s", f, v)
+				}
+			}
+			s, err := wsireader.OpenFile(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			r, err := wsireader.OpenFile(restored)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			sl, rl := s.Default().Levels, r.Default().Levels
+			if len(rl) != len(sl) {
+				t.Fatalf("%d restored levels, the source %d", len(rl), len(sl))
+			}
+			for i := range sl {
+				if rl[i].Compression != wsireader.CompressionJPEG {
+					t.Fatalf("L%d: restored %s", i, rl[i].Compression)
+				}
+				g := sl[i].Grid
+				for y := range g.H {
+					for x := range g.W {
+						if !bytes.Equal(body(t, &rl[i], x, y), body(t, &sl[i], x, y)) {
+							t.Fatalf("L%d (%d,%d): the restored frame isn't the source's", i, x, y)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// checkDICOMArchiveCopies (wsitools#214): a DICOM archive copied into DICOM
+// stays JPEG XL JPEG Recompression, marked as an archive; a copy into TIFF,
+// --reversible into another format, archiving JPEG 2000 frames and
+// restoring a slide that isn't an archive are refused; the dry run reports
+// the archive, with no output estimate.
+func checkDICOMArchiveCopies(t *testing.T, bin, in, archive, dir string, levels int) {
+	t.Helper()
+	cp := filepath.Join(dir, "copy")
+	if o, err := runCLI(bin, "convert", "--to", "dicom", "-o", cp, archive); err != nil {
+		t.Fatalf("copy: %v\n%s", err, o)
+	}
+	n := 0
+	for _, v := range dcmStrings(t, cp, tag.TransferSyntaxUID, false) {
+		if v == "1.2.840.10008.1.2.4.111" {
+			n++
+		}
+	}
+	if n != levels {
+		t.Errorf("the copy has %d JPEG XL JPEG Recompression instances, want %d", n, levels)
+	}
+	if m := marksOf(t, bin, cp); m.levels != levels {
+		t.Errorf("the copy's marks %+v, want %d levels", m, levels)
+	}
+
+	jp2k := filepath.Join(testdir(t), "dicom", "3DHISTECH-JP2K")
+	for _, c := range []struct {
+		what string
+		args []string
+		want string
+	}{
+		{"a copy into TIFF", []string{"convert", "--to", "tiff", "-o", filepath.Join(dir, "c.tiff"), archive}, "can't keep it restorable"},
+		{"--reversible into TIFF", []string{"convert", "--to", "tiff", "--codec", "jpegxl", "--reversible", "-o", filepath.Join(dir, "r.tiff"), in}, "as dicom only"},
+		{"archiving JPEG 2000", []string{"convert", "--to", "dicom", "--codec", "jpegxl", "--reversible", "-o", filepath.Join(dir, "j"), jp2k}, "archives JPEG frames"},
+		{"restoring a non-archive", []string{"convert", "--to", "dicom", "--codec", "jpeg", "--reversible", "-o", filepath.Join(dir, "n"), in}, "isn't one"},
+	} {
+		if c.what == "archiving JPEG 2000" {
+			if _, err := os.Stat(jp2k); err != nil {
+				continue
+			}
+		}
+		o, err := runCLI(bin, c.args...)
+		if err == nil || !strings.Contains(o, c.want) {
+			t.Errorf("%s: %v\n%s", c.what, err, o)
+		}
+	}
+
+	o, err := runCLI(bin, "convert", "--to", "dicom", "--codec", "jpegxl", "--reversible", "--dry-run", "--json", "-o", filepath.Join(dir, "dry"), in)
+	if err != nil {
+		t.Fatalf("dry run: %v\n%s", err, o)
+	}
+	var rep struct {
+		Kind                 string            `json:"kind"`
+		Levels               []json.RawMessage `json:"levels"`
+		EstimatedBytes       int64             `json:"estimated_bytes"`
+		EstimatedOutputBytes *int64            `json:"estimated_output_bytes"`
+	}
+	i := strings.Index(o, "{")
+	if i < 0 {
+		t.Fatalf("no dry run JSON:\n%s", o)
+	}
+	if err := json.NewDecoder(strings.NewReader(o[i:])).Decode(&rep); err != nil {
+		t.Fatalf("dry run JSON: %v\n%s", err, o)
+	}
+	if rep.Kind != "reversible" || len(rep.Levels) != levels || rep.EstimatedBytes <= 0 || rep.EstimatedOutputBytes != nil {
+		t.Errorf("dry run %+v", rep)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "dry")); err == nil {
+		t.Error("the dry run wrote its output")
 	}
 }

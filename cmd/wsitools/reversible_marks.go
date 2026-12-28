@@ -56,7 +56,9 @@ func withoutReversibleProvenance(desc string) string {
 func isReversibleLevel(l *wsireader.Level) bool {
 	tags, ok := l.TIFFTags()
 	if !ok {
-		return false
+		// A DICOM level: JPEG XL JPEG Recompression frames, which need no
+		// tags to restore (wsitools#214).
+		return l.Compression == wsireader.CompressionJPEGXL && firstTileRebuilds(l)
 	}
 	c, ok := tags.Tag(tiff.TagCompression)
 	if !ok {
@@ -69,12 +71,9 @@ func isReversibleLevel(l *wsireader.Level) bool {
 	return ok
 }
 
-// levelReversible reports whether l is a reversible archive's level: its
-// tags, and its first stored tile carrying JPEG reconstruction data.
-func levelReversible(l *wsireader.Level) bool {
-	if !isReversibleLevel(l) {
-		return false
-	}
+// firstTileRebuilds reports whether l's first stored tile carries JPEG
+// reconstruction data.
+func firstTileRebuilds(l *wsireader.Level) bool {
 	buf := make([]byte, l.TileBodyMaxSize())
 	for y := range l.Grid.H {
 		for x := range l.Grid.W {
@@ -86,6 +85,12 @@ func levelReversible(l *wsireader.Level) bool {
 		}
 	}
 	return false
+}
+
+// levelReversible reports whether l is a reversible archive's level: its
+// tags, and its first stored tile carrying JPEG reconstruction data.
+func levelReversible(l *wsireader.Level) bool {
+	return isReversibleLevel(l) && firstTileRebuilds(l)
 }
 
 // probeReversible checks every tile of an archived level of the slide at
@@ -223,6 +228,21 @@ func sourceIsArchive(src source.Source) bool {
 	return false
 }
 
+// dicomSourceIsArchive reports whether src is a DICOM slide with a level of
+// JPEG XL JPEG Recompression frames, judged by its first frame.
+func dicomSourceIsArchive(src source.Source) bool {
+	if src.Format() != string(wsireader.FormatDICOM) {
+		return false
+	}
+	a := &reversibleArchive{restore: true}
+	for _, l := range src.Levels() {
+		if l.Compression() == source.CompressionJPEGXL && a.checkDICOMLevel(l) == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // slideIsArchive reports whether a level of s is an archived level.
 func slideIsArchive(s *wsireader.Slide) bool {
 	for i := range s.Default().Levels {
@@ -245,6 +265,11 @@ func errArchive(step string) error {
 // tables and prefix its format's reader splices, so only a copy into the
 // same format restores.
 func checkArchiveCopy(src source.Source, target string) error {
+	if dicomSourceIsArchive(src) && target != "dicom" {
+		// Its frames restore only as DICOM: a TIFF-family restore needs
+		// tags a DICOM archive doesn't have (wsitools#214).
+		return errArchive("a copy into " + target)
+	}
 	if !sourceIsArchive(src) {
 		return nil
 	}

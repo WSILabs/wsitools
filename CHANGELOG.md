@@ -6,6 +6,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Added
 
+- `--reversible` archives DICOM slides (wsitools#214): `convert --to dicom
+  --codec jpegxl --reversible` (or `transcode`) recompresses each JPEG frame
+  as JPEG XL JPEG Recompression (`.111`), labeled as the JPEG (its
+  Photometric Interpretation, `YBR_FULL_422` for any YCbCr; lossy
+  `ISO_10918_1`), and `--codec jpeg --reversible` restores the frames byte
+  for byte as JPEG Baseline. `info` and `validate` mark a DICOM archive as
+  they do the others, and the dry run covers it. Leica-4's frames shrink
+  from 50.4 MB to 41.1 MB. A DICOM archive copies only into DICOM, and a
+  copy keeps `.111`.
 - `convert --to dicom --codec jpegxl` (wsitools#214) writes JPEG XL frames:
   lossy as JPEG XL (`1.2.840.10008.1.2.4.112`), coded in RGB rather than
   libjxl's XYB and labeled RGB, since the Whole Slide Microscopy image

@@ -124,9 +124,12 @@ func runReversibleDryRun(ctx context.Context, w io.Writer, input, target string,
 		return err
 	}
 	var firstRefusal error
+	dicom := src.Format() == string(wsireader.FormatDICOM)
 	for _, orig := range src.Levels() {
-		la, err := arch.level(orig)
-		if err != nil {
+		var la *levelArchive
+		if dicom {
+			la = arch.dicomLevel(orig)
+		} else if la, err = arch.level(orig); err != nil {
 			return err
 		}
 		l, err := dryRunLevel(ctx, la, orig)
@@ -142,7 +145,10 @@ func runReversibleDryRun(ctx context.Context, w io.Writer, input, target string,
 			firstRefusal = reversibleError(l.Index, fmt.Errorf("tile (%d,%d): %s: %w", r.X, r.Y, r.Reason, jpegxl.ErrNotReversible))
 		}
 	}
-	if !cvNoAssociated && len(cvDropAssoc) == 0 && cvKeep == nil {
+	// Not for DICOM: the writer writes every instance's attributes anew
+	// (each with the source's ICC profile), so the input's size says little
+	// of the output's.
+	if !cvNoAssociated && len(cvDropAssoc) == 0 && cvKeep == nil && !dicom {
 		est := rep.InputBytes - rep.StoredBytes + rep.EstimatedBytes
 		rep.EstimatedOutputBytes = &est
 	}

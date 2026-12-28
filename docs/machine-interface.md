@@ -473,7 +473,8 @@ archive is 109,920,379 bytes: the estimate was 2.6% high.
 - `input_bytes` is the input's size, `stored_bytes` and `estimated_bytes`
   the sums over the levels, and `estimated_output_bytes` the input less its
   stored tiles plus their estimate. It is `null` with `--no-associated`,
-  `--drop-associated` or `--keep-levels`.
+  `--drop-associated` or `--keep-levels`, and for DICOM, whose writer
+  writes every instance's attributes anew.
 - `would_overwrite` is true when the output exists and `--force` was given.
 
 Without `--json`, `--dry-run` prints the same as a summary. A restore
