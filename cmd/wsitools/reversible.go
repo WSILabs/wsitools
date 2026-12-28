@@ -37,7 +37,8 @@ func addReversibleFlag(f *pflag.FlagSet, dst *bool) {
 		"keep the JPEG tiles exactly: with --codec jpegxl, recompress them as JPEG XL that restores\n"+
 			"to the same JPEG bytes; with --codec jpeg, restore such an archive (svs, tiff, ome-tiff,\n"+
 			"cog-wsi and dicom, into the same format)")
-	f.BoolVar(&cvDryRun, "dry-run", false, "with --reversible --codec jpegxl: check every tile, estimate the archive's size from a sample, and write nothing")
+	f.BoolVar(&cvDryRun, "dry-run", false, "check the convert, report the output pyramid it would write with an estimated size (a --rect crop's, a --reversible archive's,\n"+
+		"or any convert into svs, tiff, ome-tiff, cog-wsi or dicom), and write nothing")
 	f.BoolVar(&cvJSON, "json", false, "with --dry-run: print the report as JSON")
 }
 

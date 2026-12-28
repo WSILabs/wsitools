@@ -59,6 +59,8 @@ var (
 	dsQuality   int
 	dsWorkers   int
 	dsForce     bool
+	dsDryRun    bool
+	dsJSON      bool
 	dsTileOrder string
 )
 
@@ -99,6 +101,8 @@ func init() {
 	addPlaneFlags(downsampleCmd, &dsPyramid, &dsZ)
 	downsampleCmd.Flags().IntVar(&dsWorkers, "workers", runtime.NumCPU(), "worker goroutines")
 	downsampleCmd.Flags().BoolVarP(&dsForce, "force", "f", false, "overwrite output if it exists")
+	downsampleCmd.Flags().BoolVar(&dsDryRun, "dry-run", false, "check the downsample, report the pyramid it would write with an estimated size, and write nothing")
+	downsampleCmd.Flags().BoolVar(&dsJSON, "json", false, "with --dry-run, print the report as JSON (docs/machine-interface.md)")
 	addDropAssociatedFlag(downsampleCmd.Flags(), &dsDropAssoc)
 	addDescriptionFlag(downsampleCmd.Flags(), &dsDesc)
 	downsampleCmd.Flags().StringVar(&dsTileOrder, "tile-order", "row-major",
@@ -183,6 +187,19 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// --dry-run: the shared dispatch reports the plan instead of writing
+	// (wsitools#133), as a "downsample" document.
+	if dsJSON && !dsDryRun {
+		return withCode(codeUsage, "", errors.New("--json needs --dry-run"))
+	}
+	if dsDryRun {
+		if !convertPlanTarget(target) {
+			return errNoConvertPlan("downsample of " + srcFormat + " (the dry run covers svs, tiff, ome-tiff, cog-wsi and dicom)")
+		}
+		convertPlanning = &convertPlanReq{kind: "downsample", json: dsJSON, input: input, output: dsOutput, container: target, stdout: cmd.OutOrStdout()}
+		defer func() { convertPlanning = nil }()
+	}
+
 	// Delegate to the shared dispatch (same engines used by convert --to X --factor N).
 	// bigtiff="" means auto; noAssociated=false (downsample always passes through associated images).
 	if err := dispatchDownsampleByTarget(
@@ -204,7 +221,7 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		// what makes `downsample --quality N` reach the encoder (the emitters resolve
 		// the codec from this string, not from the convert-global cvQuality).
 		qualityWithKnobs(strconv.Itoa(dsQuality), keptKnobs),
-	); err != nil {
+	); err != nil || dsDryRun {
 		return err
 	}
 

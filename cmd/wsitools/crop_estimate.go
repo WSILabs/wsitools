@@ -72,38 +72,55 @@ func estimateCrop(ctx context.Context, slide *wsireader.Slide, srcL0 *wsireader.
 			}
 			continue
 		}
-		cols, rows := (l.W+tile-1)/tile, (l.H+tile-1)/tile
-		n := cols * rows
-		k := min(n, cropEstimateSamples)
-		fx := float64(region.Size.W) / float64(l.W)
-		fy := float64(region.Size.H) / float64(l.H)
-		var sum int64
-		for j := range k {
-			c, r := samplePosition(j, k, cols, rows)
-			tw, th := min(tile, l.W-c*tile), min(tile, l.H-r*tile)
-			x0, y0 := int(float64(c*tile)*fx), int(float64(r*tile)*fy)
-			x1, y1 := min(region.Size.W, int(float64(c*tile+tw)*fx+0.5)), min(region.Size.H, int(float64(r*tile+th)*fy+0.5))
-			if x1 <= x0 || y1 <= y0 {
-				continue
-			}
-			rect := wsireader.Region{
-				Origin: wsireader.Point{X: region.Origin.X + x0, Y: region.Origin.Y + y0},
-				Size:   wsireader.Size{W: x1 - x0, H: y1 - y0},
-			}
-			rgb, err := readScaledRGB(plane, rect, tw, th, th)
-			if err != nil {
-				return est, fmt.Errorf("estimate: read level %d's tile (%d,%d): %w", i, c, r, err)
-			}
-			b, err := te.EncodeTile(rgb, tw, th)
-			if err != nil {
-				return est, fmt.Errorf("estimate: encode level %d's tile (%d,%d): %w", i, c, r, err)
-			}
-			sum += int64(len(b))
-			est.sampled++
+		b, n, err := sampleLevelBytes(ctx, plane, region, l, tile, te, i)
+		if err != nil {
+			return est, err
 		}
-		if k > 0 {
-			est.bytes += sum * int64(n) / int64(k)
-		}
+		est.bytes += b
+		est.sampled += n
 	}
 	return est, nil
+}
+
+// sampleLevelBytes estimates the bytes of level l (level i of the output,
+// tile × tile tiles) built from region of plane: up to cropEstimateSamples
+// of its tiles, read from the source at the level's scale and encoded by te,
+// their mean times the level's tile count. sampled is how many it encoded.
+func sampleLevelBytes(ctx context.Context, plane *wsireader.Plane, region wsireader.Region, l planSize, tile int, te *codecTileEncoder, i int) (bytes int64, sampled int, err error) {
+	cols, rows := (l.W+tile-1)/tile, (l.H+tile-1)/tile
+	n := cols * rows
+	k := min(n, cropEstimateSamples)
+	fx := float64(region.Size.W) / float64(l.W)
+	fy := float64(region.Size.H) / float64(l.H)
+	var sum int64
+	for j := range k {
+		if err := ctx.Err(); err != nil {
+			return 0, 0, err
+		}
+		c, r := samplePosition(j, k, cols, rows)
+		tw, th := min(tile, l.W-c*tile), min(tile, l.H-r*tile)
+		x0, y0 := int(float64(c*tile)*fx), int(float64(r*tile)*fy)
+		x1, y1 := min(region.Size.W, int(float64(c*tile+tw)*fx+0.5)), min(region.Size.H, int(float64(r*tile+th)*fy+0.5))
+		if x1 <= x0 || y1 <= y0 {
+			continue
+		}
+		rect := wsireader.Region{
+			Origin: wsireader.Point{X: region.Origin.X + x0, Y: region.Origin.Y + y0},
+			Size:   wsireader.Size{W: x1 - x0, H: y1 - y0},
+		}
+		rgb, err := readScaledRGB(plane, rect, tw, th, th)
+		if err != nil {
+			return 0, 0, fmt.Errorf("estimate: read level %d's tile (%d,%d): %w", i, c, r, err)
+		}
+		b, err := te.EncodeTile(rgb, tw, th)
+		if err != nil {
+			return 0, 0, fmt.Errorf("estimate: encode level %d's tile (%d,%d): %w", i, c, r, err)
+		}
+		sum += int64(len(b))
+		sampled++
+	}
+	if sampled > 0 {
+		bytes = sum * int64(n) / int64(sampled)
+	}
+	return bytes, sampled, nil
 }

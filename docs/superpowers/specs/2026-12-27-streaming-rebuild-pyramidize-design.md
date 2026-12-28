@@ -92,6 +92,19 @@ convert, and each path prints its own document with a `"kind"` field:
 general one #133 asks for, with an estimated size). Front ends branch on
 `kind`.
 
+**Built (2026-12-28, #133):**
+- **Kinds:** `"convert"` for convert without `--rect`, and a separate
+  `"downsample"` kind for `downsample` (the maintainer's choice), with the
+  same fields.
+- **Targets:** the first version covers SVS, TIFF, OME-TIFF, COG-WSI and
+  DICOM. DZI, SZI, BIF and IFE stay a usage error.
+- **Fields:** each level reports its size, tile size, and `"tiles"`:
+  `"copy"` or `"encode"`. Copied levels count their stored bytes from the
+  source's tile tables. Re-encoded levels are sampled as crop's estimate is.
+- **How it reports:** each converter reports after its own checks and level
+  planning (`convertPlanning`), so the plan is the run's.
+- **Not covered yet:** `--z all` / `--pyramid all` and stitched sources.
+
 ## 4. Restore flags (#215)
 
 **Decided:** a reversible restore keeps accepting `--description`,

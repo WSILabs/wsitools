@@ -93,6 +93,9 @@ func dispatchDownsampleByTarget(
 	if target == "svs" && !svsTransformCodec(codecName) {
 		return withCode(codeUnsupportedCodec, "", fmt.Errorf("SVS crop/downsample supports jpeg, jpeg2000 or lzw; use --to tiff for %s", codecName))
 	}
+	if convertPlanning != nil {
+		return planReduce(ctx, target, input, output, factor, targetMag, quality, workers, tileOrderName, force, codecName, qualityStr)
+	}
 	switch target {
 	case "svs":
 		return downsampleToSVS(ctx, input, output, factor, targetMag, quality, workers, tileOrderName, force, bigtiffFlag, noAssociated, codecName, qualityStr)
