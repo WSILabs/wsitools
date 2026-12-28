@@ -218,8 +218,9 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	}
 
 	// --dry-run: each path's own report, told apart by "kind" (wsitools#215,
-	// #133): --reversible's, or a --rect crop's (crop's plan, through
-	// runCrop below). Other converts have none yet.
+	// #133): --reversible's, a --rect crop's (crop's plan, through runCrop
+	// below), or the general one, into the TIFF family or DICOM, which each
+	// converter reports after its own checks (convertPlanning).
 	if cvJSON && !cvDryRun {
 		return withCode(codeUsage, "", errors.New("--json needs --dry-run"))
 	}
@@ -227,12 +228,19 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		switch {
 		case cvArchive != nil:
 			return runReversibleDryRun(cmd.Context(), cmd.OutOrStdout(), input, cvTo, cvArchive)
-		case !rectFlagsSet(cmd) || isDeepZoom(cvTo) || (cvTo == "ife" && !cvLossless):
-			return withCode(codeUsage, "", errors.New("--dry-run reports a --rect crop (not into dzi, szi, or ife without --lossless) or a --reversible archive; "+
-				"other converts have no dry run yet (wsitools#133)"))
+		case !rectFlagsSet(cmd):
+			if !convertPlanTarget(cvTo) {
+				return errNoConvertPlan("--to " + cvTo + " (the dry run covers svs, tiff, ome-tiff, cog-wsi and dicom)")
+			}
+			convertPlanning = &convertPlanReq{kind: "convert", json: cvJSON, input: input, output: cvOutput, container: cvTo, stdout: cmd.OutOrStdout()}
+			defer func() { convertPlanning = nil }()
+		case isDeepZoom(cvTo) || (cvTo == "ife" && !cvLossless):
+			return withCode(codeUsage, "", errors.New("--dry-run reports a --rect crop (not into dzi, szi, or ife without --lossless), a --reversible archive, "+
+				"or a convert into svs, tiff, ome-tiff, cog-wsi or dicom (wsitools#133)"))
+		default:
+			cropDryRun, cropJSON = true, cvJSON
+			defer func() { cropDryRun, cropJSON = false, false }()
 		}
-		cropDryRun, cropJSON = true, cvJSON
-		defer func() { cropDryRun, cropJSON = false, false }()
 	}
 
 	if rectFlagsSet(cmd) && !isDeepZoom(cvTo) {

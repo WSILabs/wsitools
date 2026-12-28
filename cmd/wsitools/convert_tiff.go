@@ -35,6 +35,9 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 	}
 	// --z all / --pyramid all: every chosen plane, copied or re-encoded.
 	if target == "ome-tiff" && source.Selection().IsMulti() {
+		if convertPlanning != nil {
+			return errNoConvertPlan("--z all or --pyramid all")
+		}
 		return runConvertOMEZ(cmd, input, start)
 	}
 
@@ -59,6 +62,9 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 	// recomposited via the retile engine. Force the re-encode path (default codec
 	// jpeg) and skip tile-copy eligibility.
 	if sourceIsOverlapping(src) {
+		if convertPlanning != nil {
+			return errNoConvertPlan("a stitched source (a BIF, or a Leica SCN of several regions)")
+		}
 		codecName := cvCodec
 		if codecName == "" {
 			codecName = "jpeg"
@@ -198,6 +204,9 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 	order, err := tileorder.ByName(p.TileOrder)
 	if err != nil {
 		return fmt.Errorf("--tile-order: %w", err)
+	}
+	if convertPlanning != nil && p.Drops == nil && p.ExtraLevels == nil {
+		return reportConvertPlan(context.Background(), nil, copiedLevels(src.Levels()), "", 1, nil, nil)
 	}
 
 	md := src.Metadata()
@@ -480,6 +489,9 @@ func runConvertTIFFReencode(cmd *cobra.Command, input, container, codecName, qua
 	// returns false (no tag) for non-JPEG codecs, which store RGB.
 	if sub, ok := encoderChromaSubsampling(fac, knobs); ok {
 		opts.YCbCrSubSampling = sub
+	}
+	if convertPlanning != nil {
+		return planTIFFReencode(cmd.Context(), slide, src, codecName, fac, knobs)
 	}
 
 	w, err := createStream(cvOutput, opts)

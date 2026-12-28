@@ -409,6 +409,13 @@ wsitools downsample --target-mag 10 -o slide-10x.svs slide-40x.svs
 To downsample *into a different* container, use `convert --to <target>
 --factor N`.
 
+`--dry-run` runs the checks and reports the pyramid the downsample would
+write, with an estimated size, and writes nothing. `--json` prints it as a
+`"downsample"` document. `convert --dry-run` without `--rect` reports any
+convert into SVS, TIFF, OME-TIFF, COG-WSI or DICOM the same way, as
+`"convert"` (see
+[machine-interface.md](machine-interface.md#convert-dry-run)).
+
 **Keeping the source's codec.** `downsample`, `crop`, `convert --factor`
 without `--codec`, `pyramidize` and `sparsify --rect` re-encode in the
 source's own codec, and a lossless source stays lossless

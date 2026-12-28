@@ -4,6 +4,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- A dry run for any convert into SVS, TIFF, OME-TIFF, COG-WSI or DICOM, and
+  for `downsample` (wsitools#133): `convert --dry-run --json` without
+  `--rect`, and `downsample --dry-run --json`. They run the real checks and
+  print the output pyramid level by level: size, tile size, and whether its
+  tiles are copied or re-encoded. They also print an estimated size, with
+  copied levels counted from the source's tile tables and re-encoded ones
+  sampled. Each document has `kind` `"convert"` or `"downsample"`. Nothing
+  is written.
+
 ### Fixed
 
 - A lossless JPEG 2000 slide stays lossless when `crop`, `downsample`,

@@ -91,6 +91,16 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 		}
 	}
 
+	if convertPlanning != nil {
+		switch {
+		case overlapping:
+			return errNoConvertPlan("a stitched source (a BIF, or a Leica SCN of several regions)")
+		case reencode:
+			return planCOGWSIReencode(cmd.Context(), slide, srcCodec)
+		}
+		return reportConvertPlan(cmd.Context(), nil, copiedLevels(src.Levels()), "", 1, nil, nil)
+	}
+
 	md := src.Metadata()
 	opts := cogwsiwriter.Options{
 		BigTIFF:         bigTIFFMode,

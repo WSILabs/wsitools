@@ -168,8 +168,8 @@ func TestCropDryRunErrors(t *testing.T) {
 
 // TestConvertRectDryRun (wsitools#133): convert --rect --dry-run --json,
 // what a front end's region export runs, prints crop's plan, kind "crop",
-// with its estimate, and writes nothing; a convert with no dry run of its
-// own yet is refused.
+// with its estimate, and writes nothing; a convert with no dry run yet
+// (into DZI) is refused.
 func TestConvertRectDryRun(t *testing.T) {
 	bin := buildOnce(t)
 	src := filepath.Join(testdir(t), "svs/CMU-1-Small-Region.svs")
@@ -193,8 +193,8 @@ func TestConvertRectDryRun(t *testing.T) {
 	if _, err := os.Stat(out); err == nil {
 		t.Error("the dry run wrote")
 	}
-	o, err := exec.Command(bin, "convert", "--to", "tiff", "--dry-run", "-o", out, src).CombinedOutput()
+	o, err := exec.Command(bin, "convert", "--to", "dzi", "--dry-run", "-o", filepath.Join(dir, "d.dzi"), src).CombinedOutput()
 	if err == nil || !strings.Contains(string(o), "no dry run yet") {
-		t.Errorf("a convert without --rect: %v\n%s", err, o)
+		t.Errorf("a convert into dzi: %v\n%s", err, o)
 	}
 }

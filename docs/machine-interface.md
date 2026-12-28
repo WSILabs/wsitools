@@ -8,6 +8,7 @@ This page describes the output meant for such callers, and what stays stable.
 - [Errors and exit codes](#errors-and-exit-codes) (`--error-format json`)
 - [Cancellation](#cancellation) (signals, `--cancel-on-stdin`)
 - [Crop dry run](#crop-dry-run) (`crop --dry-run --json`)
+- [Convert dry run](#convert-dry-run) (`convert --dry-run --json`, `downsample --dry-run --json`)
 
 ## Stability
 
@@ -316,15 +317,70 @@ applied as the real run applies them).
 - `would_overwrite` is true when the output exists and `--force` was given.
 - `kind` is `"crop"`. A front end can run any convert with `--dry-run` and
   branch on `kind`: `"crop"` (this document), `"reversible"` (a
-  `--reversible` archive, [below](#reversible-dry-run)). A convert with no
-  dry run of its own yet (no `--rect`, or into DZI, SZI, or IFE without
-  `--lossless`) is a usage error.
+  `--reversible` archive, [below](#reversible-dry-run)), `"convert"` and
+  `"downsample"` (any other convert into the TIFF family or DICOM, and
+  `downsample`, [below](#convert-dry-run)). A convert with no dry run yet
+  (into DZI, SZI, BIF, or IFE without `--rect --lossless`) is a usage
+  error.
 - `estimated_bytes` estimates the pyramid's tiles: a lossless level 0's
   stored bytes, and each re-encoded level from up to 64 of its tiles, read
   from the source at the level's scale and encoded with the output's codec
   and quality (`estimate_sampled_tiles` in all). On CMU-1 it came within 4%
   of what crops wrote. The associated images (usually under 1 MB) aren't
   counted. `uncompressed_bytes` is the pyramid as RGB, for a ratio.
+
+Without `--json`, `--dry-run` prints the same as a summary.
+
+## Convert dry run
+
+`wsitools convert --dry-run --json --to TARGET -o OUT SLIDE` (no `--rect`),
+for a target of `svs`, `tiff`, `ome-tiff`, `cog-wsi` or `dicom`, runs the
+convert's checks and plans its output pyramid as the real run does. It then
+prints, on stdout, what it would write, and writes nothing. `downsample
+--dry-run --json -o OUT SLIDE` does the same for a downsample, with `kind`
+`"downsample"` (wsitools#133). Failures are reported as the real run reports
+them.
+
+```json
+{
+  "schema": 1,
+  "kind": "convert",
+  "input": "CMU-1.svs",
+  "output": "out-dicom",
+  "container": "dicom",
+  "codec": "jpegxl",
+  "factor": 1,
+  "levels": [
+    {"w": 46000, "h": 32914, "tile_size": {"w": 256, "h": 256}, "tiles": "encode"},
+    {"w": 23000, "h": 16457, "tile_size": {"w": 256, "h": 256}, "tiles": "encode"}
+  ],
+  "would_overwrite": false,
+  "estimated_bytes": 412345678,
+  "uncompressed_bytes": 6034567890,
+  "estimate_sampled_tiles": 512
+}
+```
+
+- `kind` is `"convert"` or `"downsample"`; otherwise the two documents are
+  the same.
+- `levels` is the output pyramid, level 0 first: each level's size, its
+  tile size, and `tiles`, `"copy"` when its tiles are copied as stored and
+  `"encode"` when they are re-encoded. Tests compare the levels with real
+  conversions (copies, re-encodes, `--tile-size`, `--factor` and downsample,
+  into each target).
+- `codec` is the re-encoded levels' codec, `""` when every level is copied.
+  `factor` is the reduction (`--factor`, `--target-mag`, or downsample's
+  factor), 1 for none.
+- `estimated_bytes` counts a copied level's stored bytes, from the source's
+  tile tables. For a re-encoded level it encodes up to 64 of its tiles,
+  read from the source at the level's scale, with the output's codec and
+  quality (`estimate_sampled_tiles` in all). The associated images aren't
+  counted. `uncompressed_bytes` is the pyramid as RGB.
+- `would_overwrite` is true when the output exists and `--force` was given.
+- Not covered yet, and a usage error: `--z all` and `--pyramid all`, and
+  stitched sources (a BIF, or a Leica SCN of several regions). A copy into
+  DICOM isn't inspected for JPEG XL coded color (wsitools#230), so a copy the
+  real run refuses for that reason may still be planned.
 
 Without `--json`, `--dry-run` prints the same as a summary.
 

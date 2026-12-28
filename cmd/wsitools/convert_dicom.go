@@ -106,6 +106,13 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		if workers == 0 {
 			workers = runtime.NumCPU()
 		}
+		if convertPlanning != nil {
+			if stitched || source.Selection().IsMulti() {
+				return errNoConvertPlan("a stitched source, --z all or --pyramid all into dicom")
+			}
+			tile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
+			return planDICOM(cmd.Context(), slide, encodedSpecLevels(octaveLevelSpecsFor(srcL0.Size, tile)), codecName, quality, xyb)
+		}
 		slog.Warn("re-encoding pyramid via engine (lossy) for --to dicom", "codec", codecName, "quality", quality, "tile", cvTileSize)
 		md := src.Metadata()
 		assoc := src.Associated()
@@ -154,6 +161,30 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 			return derivedsource.TranscodeToJPEG(s, quality, workers, sub)
 		}
 		opts.LossyHistory = lossy.reencoded(false, image.Point{})
+	}
+
+	if convertPlanning != nil {
+		if source.Selection().IsMulti() {
+			return errNoConvertPlan("--z all or --pyramid all into dicom")
+		}
+		levels := src.Levels()
+		if cmd.Flags().Changed("level") {
+			if cvDICOMLevel < 0 || cvDICOMLevel >= len(levels) {
+				return fmt.Errorf("--level %d: the source has levels 0..%d", cvDICOMLevel, len(levels)-1)
+			}
+			levels = levels[cvDICOMLevel : cvDICOMLevel+1]
+		}
+		if cvCodec == "jpeg" {
+			return planDICOM(cmd.Context(), slide, encodedSourceLevels(levels), "jpeg", quality, false)
+		}
+		for _, l := range levels {
+			switch l.Compression() {
+			case source.CompressionJPEG, source.CompressionJPEG2000, source.CompressionHTJ2K, source.CompressionJPEGXL:
+			default:
+				return unsupportedOp(fmt.Errorf("level %d: %s tiles aren't a DICOM transfer syntax, so they can't be copied into dicom; add --codec to re-encode", l.Index(), l.Compression()))
+			}
+		}
+		return reportConvertPlan(cmd.Context(), nil, copiedLevels(levels), "", 1, nil, nil)
 	}
 
 	if sel := source.Selection(); sel.IsMulti() {

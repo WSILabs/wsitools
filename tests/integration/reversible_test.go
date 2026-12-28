@@ -557,7 +557,6 @@ func TestReversibleDryRun(t *testing.T) {
 			args []string
 			want string
 		}{
-			{[]string{"transcode", "--codec", "jpegxl", "--dry-run"}, "no dry run yet"},
 			{[]string{"transcode", "--codec", "jpegxl", "--reversible", "--json"}, "--json needs --dry-run"},
 			{[]string{"transcode", "--codec", "jpeg", "--reversible", "--dry-run"}, "doesn't report a restore"},
 		} {
@@ -566,6 +565,12 @@ func TestReversibleDryRun(t *testing.T) {
 			if err == nil || !strings.Contains(o, c.want) {
 				t.Errorf("%v: %v\n%s", c.args, err, o)
 			}
+		}
+		// Without --reversible, the general dry run plans the re-encode
+		// (wsitools#133).
+		o, err := runCLI(bin, "transcode", "--codec", "jpegxl", "--dry-run", "--json", "-o", filepath.Join(dir, "g.tiff"), src)
+		if err != nil || !strings.Contains(o, `"kind": "convert"`) {
+			t.Errorf("transcode --codec jpegxl --dry-run: %v\n%s", err, o)
 		}
 	})
 }
