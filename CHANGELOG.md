@@ -4,6 +4,29 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- `convert --to dicom --quality xyb=true` (wsitools#230): lossy JPEG XL
+  coded in XYB, labeled `.112` / `XYB`, about 30% smaller than RGB. It's
+  opt-in, with a warning, because the Whole Slide Microscopy image lists no
+  XYB until DICOM CP 2693 is final. `validate` reports such files as
+  `provisional-value`. With a copy, it labels XYB-coded JPEG XL tiles `XYB`.
+  DICOM's `--quality` takes the knobs `q` and `xyb`.
+
+### Changed
+
+- A copy of JPEG XL tiles into DICOM is labeled by each stream's coded color
+  (wsitools#230), read from its headers (wsireader v0.99.0). Before, any
+  3-channel stream was labeled `RGB`. RGB streams are still `.112` / `RGB`.
+  XYB streams, such as wsitools' own lossy JPEG XL TIFFs, are refused with
+  a hint to add `--quality xyb=true` or `--codec jpegxl`. YCbCr streams
+  without JPEG reconstruction data, and streams whose coding the headers
+  don't show, are refused: `.112` has no label for them.
+- wsireader v0.99.0. GT450 scans report maker `Leica Biosystems` and model
+  `GT450 DX`, which changes their DICOM Manufacturer and the `(from ...)`
+  banner of conversions. An SVS `Time Zone` now gives the acquisition time
+  its UTC offset.
+
 ### Fixed
 
 - DICOM output keeps the source's lossy history (wsitools#227). A lossless

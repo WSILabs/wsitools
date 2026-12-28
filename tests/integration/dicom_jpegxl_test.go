@@ -223,3 +223,67 @@ func checkDICOMArchiveCopies(t *testing.T, bin, in, archive, dir string, levels 
 		t.Error("the dry run wrote its output")
 	}
 }
+
+// TestDICOMJPEGXLXYB (wsitools#230): XYB in DICOM is opt-in until DICOM CP
+// 2693 is final. --codec jpegxl --quality xyb=true codes lossy frames in
+// XYB, labeled .112 / XYB, which validate warns of (provisional-value); a
+// copy of XYB-coded JPEG XL tiles is refused unless xyb=true, which labels
+// them XYB; lossless can't be XYB.
+func TestDICOMJPEGXLXYB(t *testing.T) {
+	bin := buildOnce(t)
+	in := filepath.Join(testdir(t), "svs/CMU-1-Small-Region.svs")
+	if _, err := os.Stat(in); err != nil {
+		t.Skip("CMU-1-Small-Region.svs missing")
+	}
+	dir := t.TempDir()
+	checkXYB := func(t *testing.T, out string) {
+		t.Helper()
+		photo := dcmStrings(t, out, tag.PhotometricInterpretation, false)
+		n := 0
+		for f, ts := range dcmStrings(t, out, tag.TransferSyntaxUID, false) {
+			if ts != "1.2.840.10008.1.2.4.112" {
+				continue // an associated image
+			}
+			n++
+			if photo[f] != "XYB" {
+				t.Errorf("%s: Photometric %s, want XYB", f, photo[f])
+			}
+		}
+		if n == 0 {
+			t.Fatal("no JPEG XL instance")
+		}
+	}
+
+	xyb := filepath.Join(dir, "xyb")
+	o, err := runCLI(bin, "convert", "--to", "dicom", "--codec", "jpegxl", "--quality", "xyb=true", "-o", xyb, in)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, o)
+	}
+	if !strings.Contains(o, "CP 2693") {
+		t.Errorf("no XYB warning:\n%s", o)
+	}
+	checkXYB(t, xyb)
+	if o, err := runCLI(bin, "validate", xyb); err != nil || !strings.Contains(o, "provisional-value") {
+		t.Errorf("validate: %v, want a provisional-value warning\n%s", err, o)
+	}
+
+	tiff := filepath.Join(dir, "xyb.tiff") // lossy JPEG XL in TIFF is XYB by default
+	if o, err := runCLI(bin, "convert", "--to", "tiff", "--codec", "jpegxl", "--quality", "85", "-o", tiff, in); err != nil {
+		t.Fatalf("%v\n%s", err, o)
+	}
+	for _, src := range []string{xyb, tiff} {
+		name := filepath.Base(src)
+		if o, err := runCLI(bin, "convert", "--to", "dicom", "-o", filepath.Join(dir, name+"-copy"), src); err == nil || !strings.Contains(o, "--quality xyb=true") {
+			t.Errorf("a copy of %s's XYB tiles wasn't refused with the hint: %v\n%s", name, err, o)
+		}
+		out := filepath.Join(dir, name+"-xyb")
+		if o, err := runCLI(bin, "convert", "--to", "dicom", "--quality", "xyb=true", "-o", out, src); err != nil {
+			t.Fatalf("copy of %s with xyb=true: %v\n%s", name, err, o)
+		}
+		checkXYB(t, out)
+	}
+
+	if o, err := runCLI(bin, "convert", "--to", "dicom", "--codec", "jpegxl", "--quality", "q=100,xyb=true", "-o", filepath.Join(dir, "l"), in); err == nil || !strings.Contains(o, "lossless") {
+		t.Errorf("lossless XYB: %v\n%s", err, o)
+	}
+}

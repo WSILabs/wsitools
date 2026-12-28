@@ -75,7 +75,13 @@ func descriptorFromInspect(info otdecoder.CodestreamInfo, comp source.Compressio
 	if info.BitDepth != 8 {
 		return ImageDescriptor{}, fmt.Errorf("dicomwriter: unsupported bit depth %d for %s frame-copy (want 8)", info.BitDepth, comp)
 	}
-	photo, err := photometricForInspect(info)
+	var photo string
+	var err error
+	if comp == source.CompressionJPEGXL {
+		photo, err = jpegxlPhotometric(info)
+	} else {
+		photo, err = photometricForInspect(info)
+	}
 	if err != nil {
 		return ImageDescriptor{}, err
 	}
@@ -107,11 +113,11 @@ func descriptorFromInspect(info otdecoder.CodestreamInfo, comp source.Compressio
 			desc.LossyMethod = "ISO_15444_15"
 		}
 	case source.CompressionJPEGXL:
-		// JPEG XL exposes no header-only reversibility flag (Lossless ==
-		// LosslessUnknown), so use the general JPEG XL transfer syntax (…4.112),
-		// which is valid for both lossy and lossless, and mark lossy
-		// conservatively (over-claiming lossy is safer than mislabeling a lossy
-		// frame as lossless). UNTESTED: no JPEG XL source fixture exists yet.
+		// JPEG XL exposes no header-only flag that a frame is lossless (Lossless
+		// is LosslessNo or LosslessUnknown), so use the general JPEG XL transfer
+		// syntax (…4.112), which is valid for both lossy and lossless, and mark
+		// lossy conservatively (over-claiming lossy is safer than mislabeling a
+		// lossy frame as lossless). A JPEGXLModer level says what it coded.
 		desc.TransferSyntax = jpegxlTS
 		desc.Lossy = true
 		desc.LossyMethod = "ISO_18181_1"

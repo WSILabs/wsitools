@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -9,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -71,6 +74,16 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	if err != nil {
 		return err
 	}
+	quality, xyb, err := dicomQuality()
+	if err != nil {
+		return err
+	}
+	if xyb {
+		if (cvCodec != "" && cvCodec != "jpegxl") || cvArchive != nil {
+			return unsupportedOp(errors.New("--quality xyb=true applies to --codec jpegxl, or to a copy of JPEG XL tiles"))
+		}
+		slog.Warn("--quality xyb=true: JPEG XL frames coded in XYB are labeled XYB, which the Whole Slide Microscopy image doesn't list until DICOM CP 2693 is final; strict validators may flag them")
+	}
 	retileForTileSize := cvTileSize > 0 && cvTileSize != srcL0.TileSize.W
 	engineCodec := (cvCodec == "jpeg2000" || cvCodec == "htj2k" || cvCodec == "jpegxl") && cvArchive == nil
 	stitched := sourceIsOverlapping(src)
@@ -84,10 +97,6 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		codecName := cvCodec
 		if codecName == "" {
 			codecName = "jpeg"
-		}
-		quality, qerr := dicomReencodeQuality()
-		if qerr != nil {
-			return qerr
 		}
 		workers := cvWorkers
 		if workers == 0 {
@@ -103,8 +112,8 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		return runDICOMEngine(cmd.Context(), slide, srcRegion, wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H},
 			codecName, quality, workers, src.Format(), md, assoc,
 			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}, Identity: dicomIdentity(md, input), TileOrder: dicomTileOrder(cvTileOrder),
-				LossyHistory: lossy.reencoded(false, image.Point{})},
-			cvOutput, cvForce, nil)
+				LossyHistory: lossy.reencoded(false, image.Point{}), AllowXYB: xyb},
+			cvOutput, cvForce, &dicomEngineExtra{xyb: xyb && codecName == "jpegxl"})
 	}
 
 	// --codec jpeg: 1:1 re-encode to JPEG-baseline preserving source tiling.
@@ -114,7 +123,9 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	opts := dicomwriter.Options{Identity: dicomIdentity(src.Metadata(), input), TileOrder: dicomTileOrder(cvTileOrder),
 		// Copied as stored (a verbatim copy, or a reversible archive or
 		// restore) unless --codec jpeg re-encodes below.
-		LossyHistory: lossy.asCopied()}
+		LossyHistory: lossy.asCopied(),
+		// --quality xyb=true labels copied XYB-coded JPEG XL tiles XYB.
+		AllowXYB: xyb}
 	if cvArchive != nil {
 		// --reversible: each frame archived as reversible JPEG XL, or
 		// restored (wsitools#214).
@@ -127,10 +138,6 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		}
 		src = rs
 	} else if cvCodec == "jpeg" {
-		quality, qerr := dicomReencodeQuality()
-		if qerr != nil {
-			return qerr
-		}
 		workers := cvWorkers
 		if workers == 0 {
 			workers = runtime.NumCPU()
@@ -158,7 +165,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		}
 		opts.Associated = !cvNoAssociated
 		if err := emitDICOMPyramids(pyrs, opts, cvOutput, cvForce); err != nil {
-			return err
+			return jpegxlColorHint(err)
 		}
 		reportDICOMDir(start)
 		return nil
@@ -168,10 +175,22 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	// with any is written TILED_SPARSE. One plane only (Options.EmptyTiles).
 	opts.EmptyTiles = true
 	if cmd.Flags().Changed("level") {
-		return writeDICOMSingle(emit, opts, start)
+		return jpegxlColorHint(writeDICOMSingle(emit, opts, start))
 	}
 	opts.Associated = !cvNoAssociated
-	return writeDICOMPyramid(emit, opts, start)
+	return jpegxlColorHint(writeDICOMPyramid(emit, opts, start))
+}
+
+// jpegxlColorHint is err with what to do when the writer refused JPEG XL
+// tiles it can't label (wsitools#230), as an unsupported operation.
+func jpegxlColorHint(err error) error {
+	switch {
+	case errors.Is(err, dicomwriter.ErrJPEGXLXYB):
+		return unsupportedOp(fmt.Errorf("%w; add --quality xyb=true to label them XYB, or --codec jpegxl to re-encode them in RGB", err))
+	case errors.Is(err, dicomwriter.ErrJPEGXLColor):
+		return unsupportedOp(fmt.Errorf("%w; add --codec jpegxl to re-encode them", err))
+	}
+	return err
 }
 
 // dicomPyramids opens the planes sel chooses (source.WriteGroups) on src's
@@ -279,19 +298,41 @@ func checkMultiPlaneRefusal(target string, lossless bool, tileOrderName string) 
 	return nil
 }
 
-// dicomReencodeQuality parses the --quality flag (default 90) for the
-// --to dicom --codec jpeg re-encode path.
-func dicomReencodeQuality() (int, error) {
-	quality := 90
-	if cvQuality != "" {
-		if _, err := fmt.Sscanf(cvQuality, "%d", &quality); err != nil {
-			return 0, fmt.Errorf("--quality %q: must be an integer 1..100", cvQuality)
+// dicomQuality parses --quality for DICOM output: an integer 1..100
+// (default 90), or knobs q=1..100 and xyb=true|false (lossy JPEG XL coded
+// and labeled XYB, wsitools#230).
+func dicomQuality() (quality int, xyb bool, err error) {
+	quality = 90
+	s := strings.TrimSpace(cvQuality)
+	if s == "" {
+		return quality, false, nil
+	}
+	if !strings.Contains(s, "=") {
+		if quality, err = strconv.Atoi(s); err != nil {
+			return 0, false, fmt.Errorf("--quality %q: must be an integer 1..100, or knobs q=N,xyb=true", cvQuality)
+		}
+	} else {
+		for _, kv := range strings.Split(s, ",") {
+			k, v, _ := strings.Cut(kv, "=")
+			k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+			switch k {
+			case "q":
+				if quality, err = strconv.Atoi(v); err != nil {
+					return 0, false, fmt.Errorf("--quality q=%q: must be an integer 1..100", v)
+				}
+			case "xyb":
+				if xyb, err = strconv.ParseBool(v); err != nil {
+					return 0, false, fmt.Errorf("--quality xyb=%q: want true or false", v)
+				}
+			default:
+				return 0, false, fmt.Errorf("--quality knob %q: DICOM output takes q and xyb", kv)
+			}
 		}
 	}
 	if quality < 1 || quality > 100 {
-		return 0, fmt.Errorf("--quality must be 1..100")
+		return 0, false, fmt.Errorf("--quality must be 1..100")
 	}
-	return quality, nil
+	return quality, xyb, nil
 }
 
 // writeDICOMSingle emits one WSM instance for cvDICOMLevel to the cvOutput file.
