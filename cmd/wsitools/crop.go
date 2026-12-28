@@ -336,13 +336,20 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 		if lossless {
 			level0 = "copy"
 		}
+		levels := cropOutputLevels(src, target, lossless, outW, outH, outTile, nLevels)
+		region := wsireader.Region{Origin: wsireader.Point{X: ex, Y: ey}, Size: wsireader.Size{W: ew, H: eh}}
+		est, err := estimateCrop(ctx, src, srcL0, region, lossless, stx0, sty0, outTilesX, outTilesY, levels, tile, fac, knobs)
+		if err != nil {
+			return err
+		}
 		return reportCropPlan(os.Stdout, cropPlan{
-			Schema: cropPlanSchema, Input: input, Output: output, Container: target,
+			Schema: cropPlanSchema, Kind: "crop", Input: input, Output: output, Container: target,
 			Requested: planRect{x, y, w, h}, Resolved: planRect{ex, ey, ew, eh},
 			Lossless: lossless, Level0: level0, Codec: resolvedCodec,
 			TileSize:       planSize{tile, tile},
-			Levels:         cropOutputLevels(src, target, lossless, outW, outH, outTile, nLevels),
+			Levels:         levels,
 			WouldOverwrite: outputExistsNow(output),
+			EstimatedBytes: est.bytes, UncompressedBytes: est.uncompressed, EstimateSampledTiles: est.sampled,
 		})
 	}
 	p := cropEmitParams{

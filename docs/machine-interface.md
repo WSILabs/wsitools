@@ -277,20 +277,29 @@ crop the target can't carry, an existing output without `--force`) is
 reported exactly as the real run reports it, exit code and
 `--error-format json` included.
 
+`convert --rect ... --dry-run --json` prints the same document, from the same
+code: `convert --rect` is a crop (with `--factor`, `--codec` and `--to`
+applied as the real run applies them).
+
 ```json
 {
   "schema": 1,
-  "input": "slide.svs",
+  "kind": "crop",
+  "input": "CMU-1.svs",
   "output": "region.svs",
   "container": "svs",
   "requested": {"x": 10000, "y": 20000, "w": 5000, "h": 4000},
-  "resolved": {"x": 9984, "y": 19968, "w": 5040, "h": 4080},
+  "resolved": {"x": 9984, "y": 19968, "w": 5120, "h": 4096},
   "lossless": true,
   "level0": "copy",
   "codec": "jpeg",
-  "tile_size": {"w": 240, "h": 240},
-  "levels": [{"w": 5040, "h": 4080}, {"w": 2520, "h": 2040}, {"w": 1260, "h": 1020}],
-  "would_overwrite": false
+  "tile_size": {"w": 256, "h": 256},
+  "levels": [{"w": 5120, "h": 4096}, {"w": 2560, "h": 2048}, {"w": 1280, "h": 1024},
+             {"w": 640, "h": 512}, {"w": 320, "h": 256}],
+  "would_overwrite": false,
+  "estimated_bytes": 2872954,
+  "uncompressed_bytes": 83804160,
+  "estimate_sampled_tiles": 92
 }
 ```
 
@@ -305,6 +314,17 @@ reported exactly as the real run reports it, exit code and
   first: exactly what the real crop writes (tests compare them with real
   crops for every container).
 - `would_overwrite` is true when the output exists and `--force` was given.
+- `kind` is `"crop"`. A front end can run any convert with `--dry-run` and
+  branch on `kind`: `"crop"` (this document), `"reversible"` (a
+  `--reversible` archive, [below](#reversible-dry-run)). A convert with no
+  dry run of its own yet (no `--rect`, or into DZI, SZI, or IFE without
+  `--lossless`) is a usage error.
+- `estimated_bytes` estimates the pyramid's tiles: a lossless level 0's
+  stored bytes, and each re-encoded level from up to 64 of its tiles, read
+  from the source at the level's scale and encoded with the output's codec
+  and quality (`estimate_sampled_tiles` in all). On CMU-1 it came within 4%
+  of what crops wrote. The associated images (usually under 1 MB) aren't
+  counted. `uncompressed_bytes` is the pyramid as RGB, for a ratio.
 
 Without `--json`, `--dry-run` prints the same as a summary.
 
@@ -414,6 +434,7 @@ with the real run's error (`unsupported_operation`).
 ```json
 {
   "schema": 1,
+  "kind": "reversible",
   "dry_run": true,
   "input": "CMU-1.svs",
   "output": "archive.svs",

@@ -217,14 +217,22 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if cvDryRun || cvJSON {
+	// --dry-run: each path's own report, told apart by "kind" (wsitools#215,
+	// #133): --reversible's, or a --rect crop's (crop's plan, through
+	// runCrop below). Other converts have none yet.
+	if cvJSON && !cvDryRun {
+		return withCode(codeUsage, "", errors.New("--json needs --dry-run"))
+	}
+	if cvDryRun {
 		switch {
-		case cvArchive == nil:
-			return withCode(codeUsage, "", errors.New("--dry-run and --json are for --reversible"))
-		case !cvDryRun:
-			return withCode(codeUsage, "", errors.New("--json needs --dry-run"))
+		case cvArchive != nil:
+			return runReversibleDryRun(cmd.Context(), cmd.OutOrStdout(), input, cvTo, cvArchive)
+		case !rectFlagsSet(cmd) || isDeepZoom(cvTo) || (cvTo == "ife" && !cvLossless):
+			return withCode(codeUsage, "", errors.New("--dry-run reports a --rect crop (not into dzi, szi, or ife without --lossless) or a --reversible archive; "+
+				"other converts have no dry run yet (wsitools#133)"))
 		}
-		return runReversibleDryRun(cmd.Context(), cmd.OutOrStdout(), input, cvTo, cvArchive)
+		cropDryRun, cropJSON = true, cvJSON
+		defer func() { cropDryRun, cropJSON = false, false }()
 	}
 
 	if rectFlagsSet(cmd) && !isDeepZoom(cvTo) {

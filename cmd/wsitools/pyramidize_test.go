@@ -138,3 +138,27 @@ func TestWithoutProvenance(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// TestSamplePosition: sample tiles cover the grid without repeating, and a
+// sample as large as the grid is every tile.
+func TestSamplePosition(t *testing.T) {
+	seen := map[[2]int]bool{}
+	for j := range 64 {
+		c, r := samplePosition(j, 64, 100, 80)
+		if c < 0 || c >= 100 || r < 0 || r >= 80 {
+			t.Fatalf("sample %d at (%d,%d), off the grid", j, c, r)
+		}
+		seen[[2]int{c, r}] = true
+	}
+	if len(seen) < 60 {
+		t.Errorf("%d distinct tiles of 64 samples", len(seen))
+	}
+	all := map[[2]int]bool{}
+	for j := range 12 {
+		c, r := samplePosition(j, 12, 4, 3)
+		all[[2]int{c, r}] = true
+	}
+	if len(all) != 12 {
+		t.Errorf("%d of 12 tiles", len(all))
+	}
+}
