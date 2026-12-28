@@ -24,6 +24,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"log/slog"
 	"os"
 	"runtime"
@@ -730,12 +731,17 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 		assoc = nil
 	}
 
+	lossy, err := newDICOMLossy(src, input)
+	if err != nil {
+		return err
+	}
 	srcRegion := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: srcL0.Size}
 	if err := runDICOMEngine(ctx, slide, srcRegion, wsireader.Size{W: outW, H: outH}, codecName, quality, workers, src.Format(), md, assoc, dicomwriter.Options{
-		Associated:  !noAssociated,
-		L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "RESAMPLED"},
-		Identity:    identity,
-		TileOrder:   dicomTileOrder(tileOrderName),
+		Associated:   !noAssociated,
+		L0ImageType:  []string{"DERIVED", "PRIMARY", "VOLUME", "RESAMPLED"},
+		Identity:     identity,
+		TileOrder:    dicomTileOrder(tileOrderName),
+		LossyHistory: lossy.reencoded(false, image.Point{}),
 	}, output, force, nil); err != nil {
 		return err
 	}

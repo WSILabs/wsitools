@@ -69,6 +69,11 @@ type ImageDescriptor struct {
 	Lossy           bool   // LossyImageCompression "01" (true) vs "00" (false)
 	LossyMethod     string // "ISO_10918_1" | "ISO_15444_1" (empty when lossless)
 	LossyRatio      float64
+	// LossyMethods and LossyRatios, when set, are every lossy step the image
+	// went through, earliest first (withLossyHistory), written in place of
+	// LossyMethod and LossyRatio, the frames' own.
+	LossyMethods []string
+	LossyRatios  []float64
 }
 
 // instanceSpec is everything that varies per WSM instance (pyramid level or
@@ -209,7 +214,13 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		volumeDepth = float64(focalPlanes) * spec.FocalPlaneSpacingMicrons
 	}
 
-	ratioStr := fmt.Sprintf("%.4g", spec.LossyRatio)
+	methods, ratios := []string{spec.LossyMethod}, []string{fmt.Sprintf("%.4g", spec.LossyRatio)}
+	if len(spec.LossyMethods) > 0 {
+		methods, ratios = spec.LossyMethods, make([]string, len(spec.LossyRatios))
+		for i, r := range spec.LossyRatios {
+			ratios[i] = fmt.Sprintf("%.4g", r)
+		}
+	}
 	lossyFlag := "00"
 	if spec.Lossy {
 		lossyFlag = "01"
@@ -397,8 +408,8 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.PixelRepresentation, []int{0}),
 		mk(tag.BurnedInAnnotation, []string{"NO"}),
 		mk(tag.LossyImageCompression, []string{lossyFlag}),
-		mk(tag.LossyImageCompressionRatio, []string{ratioStr}),
-		mk(tag.LossyImageCompressionMethod, []string{spec.LossyMethod}),
+		mk(tag.LossyImageCompressionRatio, ratios),
+		mk(tag.LossyImageCompressionMethod, methods),
 
 		// ---- Specimen (group 0040) ----
 		mk(tag.ContainerIdentifier, []string{id.ContainerID}),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"log/slog"
 	"os"
 	"strings"
@@ -570,6 +571,10 @@ func cropToDICOM(p cropEmitParams) error {
 	src := source.FromSlide(p.src, p.input)
 	md := src.Metadata()
 	identity := dicomIdentity(md, p.input)
+	lossy, err := newDICOMLossy(src, p.input)
+	if err != nil {
+		return err
+	}
 	assoc := src.Associated()
 	if p.noAssociated {
 		assoc = nil
@@ -596,9 +601,10 @@ func cropToDICOM(p cropEmitParams) error {
 			Associated: !p.noAssociated,
 			// Crop extracts a spatial region at full resolution: ImageType[3]=NONE,
 			// not RESAMPLED (which downsample uses to signal spatial reduction).
-			L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
-			Identity:    identity,
-			TileOrder:   p.order,
+			L0ImageType:  []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
+			Identity:     identity,
+			TileOrder:    p.order,
+			LossyHistory: lossy.reencoded(true, src.Levels()[0].Size()),
 		}, p.output, p.force, &dicomEngineExtra{storedL0: l0}); err != nil {
 			return err
 		}
@@ -624,9 +630,10 @@ func cropToDICOM(p cropEmitParams) error {
 		assoc = replaceThumbnailAssoc(assoc, jpegBytes, tw, th)
 	}
 	return runDICOMEngine(p.ctx, p.src, rect, wsireader.Size{W: p.outW, H: p.outH}, p.codecName, p.quality, p.workers, src.Format(), lossyMD, assoc, dicomwriter.Options{
-		Associated:  !p.noAssociated,
-		L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
-		Identity:    identity,
-		TileOrder:   p.order,
+		Associated:   !p.noAssociated,
+		L0ImageType:  []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
+		Identity:     identity,
+		TileOrder:    p.order,
+		LossyHistory: lossy.reencoded(false, image.Point{}),
 	}, p.output, p.force, nil)
 }
