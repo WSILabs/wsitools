@@ -449,6 +449,9 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 	if err != nil {
 		return err
 	}
+	if m, ok := src.Levels()[level].(JPEGXLModer); ok {
+		desc = withJPEGXLMode(desc, m.JPEGXLMode())
+	}
 
 	// ImageType: a DICOM source re-emission is DERIVED at every level (P0); a
 	// non-DICOM level 0 is the native acquisition (ORIGINAL), reduced levels DERIVED.

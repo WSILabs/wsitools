@@ -799,6 +799,11 @@ wsitools convert --to dicom --level 0 -o level0.dcm slide.svs
   DICOM transfer syntax (e.g. the LZW label on an Aperio SVS) are decoded and
   stored as uncompressed native RGB so the barcode stays scannable.
   `--no-associated` skips them; `--level N` emits none.
+- **JPEG XL:** `--codec jpegxl` re-encodes the pyramid as JPEG XL (`.112`),
+  coded in RGB rather than XYB and labeled RGB (the Whole Slide Microscopy
+  image lists no XYB Photometric Interpretation), and lossy with method
+  `ISO_18181_1`; `--quality 100` writes JPEG XL Lossless (`.110`), RGB.
+  Coding without XYB costs some compression at a given quality.
 - **Stitched sources** (a Ventana BIF, or a Leica SCN of several regions),
   whose tiles can't be copied as stored, are composited and re-encoded to
   JPEG-baseline, as with `--factor`. `--level` isn't supported for them.

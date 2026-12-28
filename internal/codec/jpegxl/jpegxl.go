@@ -18,12 +18,15 @@ package jpegxl
 //
 // distance: 0.0 = lossless; 1.0 = visually lossless; higher = more compression.
 // effort:   1..9; higher = slower + smaller. libjxl default is 7.
+// original_profile: code the pixels in their own (sRGB) space rather than
+// libjxl's internal XYB; lossless always does. A lossy stream without XYB
+// is RGB as DICOM labels it (the WSM object lists no XYB, wsitools#214).
 //
 // On success, *outbuf is a malloc'd buffer of *outsize bytes; caller frees.
 // Returns 0 on success, -1 on error.
 static int wsi_jxl_encode(
     const unsigned char *rgb, int width, int height,
-    float distance, int effort,
+    float distance, int effort, int original_profile,
     unsigned char **outbuf, size_t *outsize)
 {
     *outbuf = NULL;
@@ -53,7 +56,7 @@ static int wsi_jxl_encode(
     info.alpha_bits = 0;
     // Lossless needs the original profile: libjxl refuses a lossless frame
     // coded in its internal XYB space.
-    info.uses_original_profile = distance == 0.0f ? JXL_TRUE : JXL_FALSE;
+    info.uses_original_profile = (distance == 0.0f || original_profile) ? JXL_TRUE : JXL_FALSE;
 
     if (JxlEncoderSetBasicInfo(enc, &info) != JXL_ENC_SUCCESS) goto fail;
 
@@ -157,19 +160,40 @@ func (Factory) NewEncoder(g codec.LevelGeometry, q codec.Quality) (codec.Encoder
 			effort = e
 		}
 	}
-	return &Encoder{distance: distance, effort: effort}, nil
+	// xyb=false codes a lossy stream in its own RGB space, not XYB.
+	var xyb bool
+	switch q.Knobs["xyb"] {
+	case "", "true":
+		xyb = true
+	case "false":
+	default:
+		return nil, fmt.Errorf("codec/jpegxl: xyb %q: want true or false", q.Knobs["xyb"])
+	}
+	return &Encoder{distance: distance, effort: effort, xyb: xyb}, nil
 }
 
 // Encoder encodes JPEG-XL tiles.
 type Encoder struct {
 	distance float32
 	effort   int
+	xyb      bool // a lossy stream in XYB (libjxl's default); lossless never is
 }
+
+// XYB reports whether the encoder's streams are coded in XYB: a lossy one,
+// unless xyb=false.
+func (e *Encoder) XYB() bool { return e.xyb && e.distance != 0 }
 
 func (*Encoder) LevelHeader() []byte        { return nil }
 func (*Encoder) TIFFCompressionTag() uint16 { return tiff.CompressionJPEGXL }
 func (*Encoder) TIFFPhotometric() uint16    { return codec.PhotometricRGB }
 func (*Encoder) Close() error               { return nil }
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
 
 // IsLossless reports whether this encoder produces byte-exact output (distance 0).
 func (e *Encoder) IsLossless() bool { return e.distance == 0 }
@@ -184,7 +208,7 @@ func (e *Encoder) EncodeTile(rgb []byte, w, h int, dst []byte) ([]byte, error) {
 	rc := C.wsi_jxl_encode(
 		(*C.uchar)(unsafe.Pointer(&rgb[0])),
 		C.int(w), C.int(h),
-		C.float(e.distance), C.int(e.effort),
+		C.float(e.distance), C.int(e.effort), C.int(boolInt(!e.xyb)),
 		&outBuf, &outSize,
 	)
 	runtime.KeepAlive(rgb)

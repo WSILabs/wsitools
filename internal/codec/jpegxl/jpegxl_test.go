@@ -94,3 +94,27 @@ func TestJPEGXLLossless(t *testing.T) {
 		}
 	}
 }
+
+// TestXYBKnob: xyb=false codes a lossy stream without XYB; lossless never
+// uses it; a bad value is refused.
+func TestXYBKnob(t *testing.T) {
+	for _, c := range []struct {
+		knobs map[string]string
+		xyb   bool
+	}{
+		{map[string]string{"q": "85"}, true},
+		{map[string]string{"q": "85", "xyb": "false"}, false},
+		{map[string]string{"q": "100"}, false},
+	} {
+		enc, err := Factory{}.NewEncoder(codec.LevelGeometry{}, codec.Quality{Knobs: c.knobs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := enc.(*Encoder).XYB(); got != c.xyb {
+			t.Errorf("%v: XYB %v, want %v", c.knobs, got, c.xyb)
+		}
+	}
+	if _, err := (Factory{}).NewEncoder(codec.LevelGeometry{}, codec.Quality{Knobs: map[string]string{"xyb": "maybe"}}); err == nil {
+		t.Error("xyb=maybe accepted")
+	}
+}

@@ -6,6 +6,13 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Added
 
+- `convert --to dicom --codec jpegxl` (wsitools#214) writes JPEG XL frames:
+  lossy as JPEG XL (`1.2.840.10008.1.2.4.112`), coded in RGB rather than
+  libjxl's XYB and labeled RGB, since the Whole Slide Microscopy image
+  lists no XYB Photometric Interpretation; `--quality 100` as JPEG XL
+  Lossless (`.110`), RGB. `capabilities` lists jpegxl as conformant for
+  DICOM. The JPEG XL encoder's `--quality xyb=false` codes a lossy stream
+  without XYB for any target.
 - `convert --rect --dry-run --json` (wsitools#133) prints crop's plan, which
   `convert --rect` is, and a crop's dry run now estimates the output's
   size: `estimated_bytes` (a lossless level 0's stored bytes, and each

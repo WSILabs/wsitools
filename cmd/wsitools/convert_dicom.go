@@ -67,7 +67,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	// (validateCodec) has already rejected any codec outside {jpeg,jpeg2000,htj2k}.
 	srcL0 := source.WritePlane(slide).Levels[0]
 	retileForTileSize := cvTileSize > 0 && cvTileSize != srcL0.TileSize.W
-	engineCodec := cvCodec == "jpeg2000" || cvCodec == "htj2k"
+	engineCodec := cvCodec == "jpeg2000" || cvCodec == "htj2k" || cvCodec == "jpegxl"
 	stitched := sourceIsOverlapping(src)
 	if retileForTileSize || engineCodec || stitched {
 		if cmd.Flags().Changed("level") {

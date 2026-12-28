@@ -72,6 +72,7 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 		fe.tileW, fe.tileH = levels[0].TileW, levels[0].TileH
 		defer fe.Close()
 		enc, comp = fe, c
+		x.jxlMode = fe.jxlMode
 	}
 
 	spoolDir, err := os.MkdirTemp("", "wsitools-dcm-spool-*")
@@ -129,6 +130,7 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 				return runErr
 			}
 			s := newSpoolSource(sink, format, comp, gmd, assoc)
+			s.jxlMode = x.jxlMode
 			spools = append(spools, s)
 			if storedL0 != nil {
 				// Level 0 as stored, then the levels written, without the
@@ -176,6 +178,8 @@ type dicomEngineExtra struct {
 	levels   []retile.LevelSpec
 	enc      retile.TileEncoder
 	comp     source.Compression
+	// jxlMode is how JPEG XL frames are coded (set from the frame encoder).
+	jxlMode dicomwriter.JPEGXLMode
 }
 
 // storedL0Source is a spooled pyramid with level 0 as stored in place of
@@ -237,6 +241,8 @@ type spoolSource struct {
 	comp   source.Compression
 	md     source.Metadata
 	assoc  []source.AssociatedImage
+	// jxlMode is how its JPEG XL frames were coded (spoolLevel.JPEGXLMode).
+	jxlMode dicomwriter.JPEGXLMode
 }
 
 func newSpoolSource(sink *spoolTileSink, format string, comp source.Compression, md source.Metadata, assoc []source.AssociatedImage) *spoolSource {
@@ -262,7 +268,12 @@ type spoolLevel struct {
 }
 
 func (l *spoolLevel) spec() retile.LevelSpec { return l.src.sink.levels[l.i] }
-func (l *spoolLevel) Index() int             { return l.i }
+
+// JPEGXLMode is how the spooled JPEG XL frames were coded
+// (dicomwriter.JPEGXLModer).
+func (l *spoolLevel) JPEGXLMode() dicomwriter.JPEGXLMode { return l.src.jxlMode }
+
+func (l *spoolLevel) Index() int { return l.i }
 func (l *spoolLevel) Size() image.Point {
 	s := l.spec()
 	if s.SinkWidth > 0 && s.SinkHeight > 0 {
@@ -299,8 +310,11 @@ func (l *spoolLevel) DecodedTile(x, y int) (*decoder.Image, error) {
 // codestream from EncodeTile.
 type dicomFrameEncoder struct {
 	jpeg         *jpegcodec.Encoder // non-nil for jpeg
-	codec        codec.Encoder      // non-nil for j2k-family
+	codec        codec.Encoder      // non-nil for j2k-family and JPEG XL
 	tileW, tileH int                // full frame size; partial edge tiles are padded up to it
+	// jxlMode is how a JPEG XL encoder codes its frames, for their transfer
+	// syntax and color (dicomwriter.JPEGXLModer).
+	jxlMode dicomwriter.JPEGXLMode
 }
 
 // newDicomFrameEncoder builds the frame encoder + reports the source.Compression
@@ -331,9 +345,31 @@ func newDicomFrameEncoder(codecName string, quality int, subsampling string) (*d
 		return newJ2KFrameEncoder("jpeg2000", quality)
 	case "htj2k":
 		return newJ2KFrameEncoder("htj2k", quality)
+	case "jpegxl":
+		return newJXLFrameEncoder(quality)
 	default:
-		return nil, 0, fmt.Errorf("--codec %q not supported for DICOM (jpeg, jpeg2000, htj2k)", codecName)
+		return nil, 0, fmt.Errorf("--codec %q not supported for DICOM (jpeg, jpeg2000, htj2k, jpegxl)", codecName)
 	}
+}
+
+// newJXLFrameEncoder is a JPEG XL frame encoder at quality (100 lossless),
+// coded in RGB rather than XYB: the WSM image lists no XYB Photometric
+// Interpretation, so its frames are labeled RGB (wsitools#214).
+func newJXLFrameEncoder(quality int) (*dicomFrameEncoder, source.Compression, error) {
+	fac, err := codec.Lookup("jpegxl")
+	if err != nil {
+		return nil, 0, err
+	}
+	ce, err := fac.NewEncoder(codec.LevelGeometry{PixelFormat: codec.PixelFormatRGB8},
+		codec.Quality{Knobs: map[string]string{"q": strconv.Itoa(quality), "xyb": "false"}})
+	if err != nil {
+		return nil, 0, err
+	}
+	mode := dicomwriter.JPEGXLLossyRGB
+	if encoderIsLossless(ce) {
+		mode = dicomwriter.JPEGXLLossless
+	}
+	return &dicomFrameEncoder{codec: ce, jxlMode: mode}, source.CompressionJPEGXL, nil
 }
 
 func newJ2KFrameEncoder(codecName string, quality int) (*dicomFrameEncoder, source.Compression, error) {
