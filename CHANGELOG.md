@@ -6,6 +6,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Added
 
+- `convert --rect --dry-run --json` (wsitools#133) prints crop's plan, which
+  `convert --rect` is, and a crop's dry run now estimates the output's
+  size: `estimated_bytes` (a lossless level 0's stored bytes, and each
+  re-encoded level from up to 64 sampled tiles encoded at the output's
+  codec and quality; within 4% on CMU-1) and `uncompressed_bytes`. Each
+  dry-run document carries a `kind` (`"crop"`, `"reversible"`,
+  `"pyramidize"`) so a front end can branch on it (wsitools#215). A
+  convert without `--rect` or `--reversible` has no dry run yet.
 - `pyramidize` (wsitools#213) rebuilds a slide's reduced levels from level
   0, keeping level 0 and the associated images as stored: the reverse of
   `depyramidize`, in the input's format (SVS, TIFF, OME-TIFF, COG-WSI,

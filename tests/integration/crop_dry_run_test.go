@@ -3,17 +3,20 @@
 package integration
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/wsilabs/wsireader"
 )
 
 type cropPlan struct {
-	Schema    int `json:"schema"`
+	Schema    int    `json:"schema"`
+	Kind      string `json:"kind"`
 	Requested struct{ X, Y, W, H int }
 	Resolved  struct{ X, Y, W, H int }
 	Lossless  bool               `json:"lossless"`
@@ -21,7 +24,10 @@ type cropPlan struct {
 	Container string             `json:"container"`
 	TileSize  struct{ W, H int } `json:"tile_size"`
 	Levels    []struct{ W, H int }
-	Would     bool `json:"would_overwrite"`
+	Would     bool  `json:"would_overwrite"`
+	Estimated int64 `json:"estimated_bytes"`
+	Uncomp    int64 `json:"uncompressed_bytes"`
+	Sampled   int   `json:"estimate_sampled_tiles"`
 }
 
 // TestCropDryRunMatchesCrop: crop --dry-run --json writes nothing, and
@@ -70,7 +76,8 @@ func TestCropDryRunMatchesCrop(t *testing.T) {
 			if ents, _ := os.ReadDir(dir); len(ents) != 0 {
 				t.Fatalf("the dry run wrote %d entries", len(ents))
 			}
-			if plan.Schema != 1 || plan.Lossless != c.lossless || plan.Would {
+			if plan.Schema != 1 || plan.Kind != "crop" || plan.Lossless != c.lossless || plan.Would ||
+				plan.Estimated <= 0 || plan.Uncomp <= plan.Estimated {
 				t.Errorf("plan %+v", plan)
 			}
 			if !c.lossless && (plan.Resolved != plan.Requested || plan.Level0 != "encode") {
@@ -97,6 +104,19 @@ func TestCropDryRunMatchesCrop(t *testing.T) {
 			}
 			if len(pl.Levels) != len(plan.Levels) {
 				t.Errorf("%d levels written, dry run said %d (%+v)", len(pl.Levels), len(plan.Levels), plan.Levels)
+			}
+			// The estimate is of the pyramid's tiles (wsitools#133): within
+			// a third of what's written.
+			var written int64
+			for i := range pl.Levels {
+				for _, r := range pl.Levels[i].TileLocations(context.Background()) {
+					if r.Err == nil {
+						written += r.Location.Length
+					}
+				}
+			}
+			if d := float64(plan.Estimated-written) / float64(written); d > 0.34 || d < -0.34 {
+				t.Errorf("estimated %d bytes of tiles, wrote %d", plan.Estimated, written)
 			}
 			for i := range pl.Levels {
 				if i >= len(plan.Levels) {
@@ -143,5 +163,38 @@ func TestCropDryRunErrors(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("an output was written")
+	}
+}
+
+// TestConvertRectDryRun (wsitools#133): convert --rect --dry-run --json,
+// what a front end's region export runs, prints crop's plan, kind "crop",
+// with its estimate, and writes nothing; a convert with no dry run of its
+// own yet is refused.
+func TestConvertRectDryRun(t *testing.T) {
+	bin := buildOnce(t)
+	src := filepath.Join(testdir(t), "svs/CMU-1-Small-Region.svs")
+	if _, err := os.Stat(src); err != nil {
+		t.Skip("CMU-1-Small-Region.svs missing")
+	}
+	dir := t.TempDir()
+	out := filepath.Join(dir, "roi.tiff")
+	b, err := exec.Command(bin, "convert", "--to", "tiff", "--rect", "100,150,1500,1300", "--factor", "2", "--codec", "jpeg",
+		"--dry-run", "--json", "-o", out, src).Output()
+	if err != nil {
+		t.Fatalf("dry run: %v", err)
+	}
+	var plan cropPlan
+	if err := json.Unmarshal(b, &plan); err != nil {
+		t.Fatalf("%v: %s", err, b)
+	}
+	if plan.Kind != "crop" || plan.Container != "tiff" || len(plan.Levels) == 0 || plan.Levels[0].W != 750 || plan.Estimated <= 0 {
+		t.Errorf("plan %+v", plan)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("the dry run wrote")
+	}
+	o, err := exec.Command(bin, "convert", "--to", "tiff", "--dry-run", "-o", out, src).CombinedOutput()
+	if err == nil || !strings.Contains(string(o), "no dry run yet") {
+		t.Errorf("a convert without --rect: %v\n%s", err, o)
 	}
 }

@@ -40,7 +40,10 @@ type planSize struct {
 
 // cropPlan is the crop --dry-run report.
 type cropPlan struct {
-	Schema         int        `json:"schema"`
+	Schema int `json:"schema"`
+	// Kind is "crop": convert's dry runs print one document per path, told
+	// apart by kind (wsitools#215).
+	Kind           string     `json:"kind"`
 	Input          string     `json:"input"`
 	Output         string     `json:"output"`
 	Container      string     `json:"container"`
@@ -52,6 +55,14 @@ type cropPlan struct {
 	TileSize       planSize   `json:"tile_size"`
 	Levels         []planSize `json:"levels"`
 	WouldOverwrite bool       `json:"would_overwrite"`
+	// EstimatedBytes is the pyramid's tiles' estimated size (estimateCrop):
+	// a lossless level 0's stored bytes, and each re-encoded level from
+	// EstimateSampledTiles tiles encoded at the output codec and quality.
+	// The associated images aren't counted. UncompressedBytes is the
+	// pyramid as RGB (wsitools#133).
+	EstimatedBytes       int64 `json:"estimated_bytes"`
+	UncompressedBytes    int64 `json:"uncompressed_bytes"`
+	EstimateSampledTiles int   `json:"estimate_sampled_tiles"`
 }
 
 // cropOutputLevels is the output pyramid a crop writes: the level sizes of
@@ -119,6 +130,8 @@ func reportCropPlan(w io.Writer, p cropPlan) error {
 		lv = append(lv, fmt.Sprintf("%dx%d", l.W, l.H))
 	}
 	fmt.Fprintf(w, "levels:    %s (%dx%d tiles)\n", strings.Join(lv, ", "), p.TileSize.W, p.TileSize.H)
+	fmt.Fprintf(w, "size:      about %s (%s uncompressed; estimated from %s, without the associated images)\n",
+		formatBytes(p.EstimatedBytes), formatBytes(p.UncompressedBytes), plural(p.EstimateSampledTiles, "sampled tile"))
 	return nil
 }
 

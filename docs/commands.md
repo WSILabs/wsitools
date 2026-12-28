@@ -420,8 +420,10 @@ regenerated from the crop region (label/macro/overview pass through).
 
 `--dry-run` runs every check a crop makes (rect bounds, lossless support,
 an existing output without `--force`) and reports the rectangle it would cut,
-after a lossless crop's snap to the tile grid, and the pyramid it would
-write, without reading pixels or creating any file. Add `--json` for a
+after a lossless crop's snap to the tile grid, the pyramid it would write,
+and its estimated size, from a sample of tiles encoded as the real crop
+would encode them (within a few percent on CMU-1). It creates no file.
+`convert --rect ... --dry-run` reports the same. Add `--json` for a
 document front ends and scripts can read (see
 [machine-interface.md](machine-interface.md#crop-dry-run)).
 

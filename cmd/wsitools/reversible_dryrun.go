@@ -35,7 +35,10 @@ const reversibleReportSchema = 1
 // reversibleReport is what --reversible --dry-run reports.
 // docs/machine-interface.md describes it.
 type reversibleReport struct {
-	Schema         int    `json:"schema"`
+	Schema int `json:"schema"`
+	// Kind is "reversible": convert's dry runs print one document per
+	// path, told apart by kind (wsitools#215).
+	Kind           string `json:"kind"`
 	DryRun         bool   `json:"dry_run"`
 	Input          string `json:"input"`
 	Output         string `json:"output"`
@@ -100,7 +103,7 @@ func runReversibleDryRun(ctx context.Context, w io.Writer, input, target string,
 		return fmt.Errorf("input %s: %w", input, err)
 	}
 	rep := reversibleReport{
-		Schema: reversibleReportSchema, DryRun: true,
+		Schema: reversibleReportSchema, Kind: "reversible", DryRun: true,
 		Input: input, Output: cvOutput, Target: target,
 		WouldOverwrite: outputExistsNow(cvOutput),
 		LibJXL:         jpegxl.EncoderVersion(), Effort: arch.effort,

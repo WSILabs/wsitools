@@ -444,6 +444,7 @@ func TestReversibleDryRun(t *testing.T) {
 
 	type report struct {
 		DryRun               bool   `json:"dry_run"`
+		Kind                 string `json:"kind"`
 		Target               string `json:"target"`
 		LibJXL               string `json:"libjxl"`
 		Effort               int    `json:"effort"`
@@ -482,7 +483,7 @@ func TestReversibleDryRun(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v\n%s", err, o)
 		}
-		if !r.DryRun || r.Target != "tiff" || r.Effort != 5 || r.LibJXL == "" || r.RefusedTiles != 0 || len(r.Levels) == 0 ||
+		if !r.DryRun || r.Kind != "reversible" || r.Target != "tiff" || r.Effort != 5 || r.LibJXL == "" || r.RefusedTiles != 0 || len(r.Levels) == 0 ||
 			r.Levels[0].SampledTiles == 0 || r.Levels[0].StoredTiles != 130 || r.EstimatedOutputBytes == nil {
 			t.Fatalf("report %+v", r)
 		}
@@ -556,7 +557,7 @@ func TestReversibleDryRun(t *testing.T) {
 			args []string
 			want string
 		}{
-			{[]string{"transcode", "--codec", "jpegxl", "--dry-run"}, "are for --reversible"},
+			{[]string{"transcode", "--codec", "jpegxl", "--dry-run"}, "no dry run yet"},
 			{[]string{"transcode", "--codec", "jpegxl", "--reversible", "--json"}, "--json needs --dry-run"},
 			{[]string{"transcode", "--codec", "jpeg", "--reversible", "--dry-run"}, "doesn't report a restore"},
 		} {
