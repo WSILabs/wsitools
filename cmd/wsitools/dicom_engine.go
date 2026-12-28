@@ -261,8 +261,8 @@ type spoolLevel struct {
 	i   int
 }
 
-func (l *spoolLevel) spec() retile.LevelSpec          { return l.src.sink.levels[l.i] }
-func (l *spoolLevel) Index() int                      { return l.i }
+func (l *spoolLevel) spec() retile.LevelSpec { return l.src.sink.levels[l.i] }
+func (l *spoolLevel) Index() int             { return l.i }
 func (l *spoolLevel) Size() image.Point {
 	s := l.spec()
 	if s.SinkWidth > 0 && s.SinkHeight > 0 {

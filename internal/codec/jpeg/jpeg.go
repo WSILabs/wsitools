@@ -302,7 +302,7 @@ func (e *Encoder) TIFFPhotometric() uint16 {
 	}
 	return codec.PhotometricYCbCr
 }
-func (e *Encoder) Close() error               { return nil }
+func (e *Encoder) Close() error { return nil }
 
 func (e *Encoder) computeTables() error {
 	var buf *C.uchar

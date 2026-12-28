@@ -13,9 +13,9 @@ type LevelSpec struct {
 	// smaller recorded size drops the extra edge pixels (pyramidize's levels
 	// at the size a scanner recorded, rounded down, wsitools#213).
 	SinkWidth, SinkHeight int
-	Cols, Rows    int // tile grid
-	TileW, TileH  int
-	Overlap       int // 0 for TIFF-family/cog-wsi; 1 for DZI
+	Cols, Rows            int // tile grid
+	TileW, TileH          int
+	Overlap               int // 0 for TIFF-family/cog-wsi; 1 for DZI
 	// Intermediate marks a level the descent computes ONLY to feed the box-
 	// reduction chain (a non-source octave in a select-octave transcode). Its
 	// strips are box-reduced to the child, but it never encodes/emits tiles.
