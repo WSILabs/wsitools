@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-28
+
 ### Added
 
 - `--reversible` archives DICOM slides (wsitools#214): `convert --to dicom
