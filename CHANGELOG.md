@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-28
+
 ### Added
 
 - `convert --to dicom --quality xyb=true` (wsitools#230): lossy JPEG XL
