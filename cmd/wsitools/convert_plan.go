@@ -47,6 +47,10 @@ type convertPlan struct {
 	// Codec is the re-encoded levels' codec; "" when every level is copied.
 	Codec  string `json:"codec"`
 	Factor int    `json:"factor"`
+	// ICC is the --icc choice that applies: "embed", "ignore" or "apply";
+	// "embed" for --icc apply on a source with no profile, with a note.
+	ICC   string   `json:"icc"`
+	Notes []string `json:"notes,omitempty"`
 	// Levels is the output pyramid, level 0 first: each level's size, tile
 	// size, and whether its tiles are copied as stored or re-encoded.
 	Levels               []convertPlanLevel `json:"levels"`
@@ -131,6 +135,10 @@ func reportConvertPlan(ctx context.Context, slide *wsireader.Slide, levels []con
 	p := convertPlan{
 		Schema: cropPlanSchema, Kind: req.kind, Input: req.input, Output: req.output, Container: req.container,
 		Factor: max(factor, 1), Levels: levels, WouldOverwrite: outputExistsNow(req.output),
+		ICC: source.WriteColor().String(),
+	}
+	if iccNote != "" {
+		p.Notes = append(p.Notes, iccNote)
 	}
 	encoders := map[int]*codecTileEncoder{}
 	defer func() {
@@ -213,6 +221,9 @@ func printConvertPlan(req *convertPlanReq, p convertPlan) error {
 	fmt.Fprintln(w)
 	if p.Factor > 1 {
 		fmt.Fprintf(w, "factor:    %d\n", p.Factor)
+	}
+	if p.ICC != "" && p.ICC != "embed" {
+		fmt.Fprintf(w, "icc:       %s\n", p.ICC)
 	}
 	var lv []string
 	for _, l := range p.Levels {

@@ -345,7 +345,8 @@ func writeIFELevel0Verbatim(w *ife.Writer, srcL0 source.Level, tx0, ty0, cols, r
 // into IFE without re-encoding: no transform, no codec override, and every level
 // is 256px-tiled, non-overlapping, JPEG or AVIF.
 func ifeVerbatimEligible(src source.Source, codecOverride string, factor, targetMag int, rectSet bool) bool {
-	if factor != 1 || targetMag != 0 || rectSet || codecOverride != "" {
+	// --icc apply converts the pixels, so the tiles are re-encoded.
+	if factor != 1 || targetMag != 0 || rectSet || codecOverride != "" || source.WriteSRGB() {
 		return false
 	}
 	levels := src.Levels()

@@ -64,7 +64,8 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 	// looser than runConvertTIFF's tileCopyEligible, which tile-copies only the
 	// JPEG-family codecs; cog-wsi has always tile-copied the wider set.)
 	tileSizeDiffers := cvTileSize > 0 && cvTileSize != l0.TileSize().X
-	reencode := overlapping || cvCodec != "" || tileSizeDiffers
+	// --icc apply converts the pixels, so the tiles are re-encoded.
+	reencode := overlapping || cvCodec != "" || tileSizeDiffers || source.WriteSRGB()
 	if cvArchive != nil {
 		if err := cvArchive.checkSource(src); err != nil {
 			return err
@@ -137,7 +138,7 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 
 	plan := assocEditPlan{dropAll: cvNoAssociated}
 	if reencode {
-		err = reencodeCOGWSI(cmd.Context(), slide, src, w, plan, srcCodec, overlapping)
+		err = reencodeCOGWSI(cmd.Context(), input, slide, src, w, plan, srcCodec, overlapping)
 	} else {
 		err = writeCOGWSI(w, src, rawJP2KTileCopyTag(input, src), plan, nil, cvArchive, nil)
 	}
@@ -166,7 +167,7 @@ func runConvertCOGWSI(cmd *cobra.Command, input string, start time.Time) error {
 // structure (select-octave) for a plain non-overlapping octave-aligned source —
 // mirroring the svs/tiff/ome-tiff re-encode; an overlapping (BIF) or non-octave-
 // aligned source takes the full-octave engine path (convertStitchedCOGWSI).
-func reencodeCOGWSI(ctx context.Context, slide *wsireader.Slide, src source.Source, w *cogwsiwriter.Writer, plan assocEditPlan, srcCodec source.Compression, overlapping bool) error {
+func reencodeCOGWSI(ctx context.Context, input string, slide *wsireader.Slide, src source.Source, w *cogwsiwriter.Writer, plan assocEditPlan, srcCodec source.Compression, overlapping bool) error {
 	codecName, err := reencodeCodecFor(srcCodec, cvCodec)
 	if err != nil {
 		return err
@@ -181,6 +182,11 @@ func reencodeCOGWSI(ctx context.Context, slide *wsireader.Slide, src source.Sour
 	if cvQuality == "" {
 		knobs = withSourceQualityFloor(knobs, slide)
 	}
+	extra, err := iccApplyKnobs(input, srcCodec, "cog-wsi")
+	if err != nil {
+		return err
+	}
+	knobs = withKnobs(knobs, extra)
 	workers := cvWorkers
 	if workers == 0 {
 		workers = runtime.NumCPU()

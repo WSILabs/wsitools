@@ -142,16 +142,21 @@ func (s *opentileSource) Levels() []Level {
 	}
 	levels := s.plane.Levels
 	out := make([]Level, 0, len(levels))
+	srgb := s.srgb()
 	for i := range levels {
-		out = append(out, &opentileLevel{lvl: &levels[i], index: i})
+		out = append(out, &opentileLevel{lvl: &levels[i], index: i, srgb: srgb})
 	}
 	return out
 }
 
+// srgb reports whether the source converts its pyramid's pixels to sRGB:
+// a write source under --icc apply (WriteSRGB).
+func (s *opentileSource) srgb() bool { return !s.anyPixels && WriteSRGB() }
+
 func (s *opentileSource) Associated() []AssociatedImage {
 	src := s.t.AssociatedImages()
 	if !s.anyPixels {
-		src = KeptAssociated(src)
+		src = WriteAssociated(s.t)
 	}
 	out := make([]AssociatedImage, 0, len(src))
 	for _, a := range src {
@@ -204,12 +209,26 @@ func (s *opentileSource) Metadata() Metadata {
 		}
 	}
 	m.ICCProfile = s.t.ICCProfile()
+	if !s.anyPixels {
+		m.ICCProfile = WriteICC(m.ICCProfile) // --icc
+	}
 	return m
 }
 
 type opentileLevel struct {
 	lvl   *wsireader.Level
 	index int
+	// srgb converts decoded pixels to sRGB (--icc apply).
+	srgb bool
+}
+
+// decodeOpts are the options of the level's decodes: RGB, converted to
+// sRGB under --icc apply.
+func (l *opentileLevel) decodeOpts() []wsireader.DecodeOption {
+	if l.srgb {
+		return []wsireader.DecodeOption{wsireader.WithFormat(decoder.RGB8), wsireader.WithSRGB()}
+	}
+	return []wsireader.DecodeOption{wsireader.WithFormat(decoder.RGB8)}
 }
 
 func (l *opentileLevel) Index() int { return l.index }
@@ -230,7 +249,7 @@ func (l *opentileLevel) TileInto(x, y int, dst []byte) (int, error) {
 }
 
 func (l *opentileLevel) DecodedTile(x, y int) (*decoder.Image, error) {
-	return l.lvl.DecodedTile(x, y, wsireader.WithFormat(decoder.RGB8))
+	return l.lvl.DecodedTile(x, y, l.decodeOpts()...)
 }
 
 // StitchedGrid is the canonical ceil(Size/TileSize) display grid. For an
@@ -245,7 +264,7 @@ func (l *opentileLevel) StitchedGrid() image.Point {
 // level it composites the stitched image into a clean, non-overlapping partition
 // of Size; for every other format it equals DecodedTile. wsireader ≥ v0.50.0.
 func (l *opentileLevel) StitchedTile(x, y int) (*decoder.Image, error) {
-	return l.lvl.StitchedTile(x, y, wsireader.WithFormat(decoder.RGB8))
+	return l.lvl.StitchedTile(x, y, l.decodeOpts()...)
 }
 
 func (l *opentileLevel) Compression() Compression {

@@ -165,7 +165,7 @@ func reportOMEZ(output string, planes int, start time.Time) {
 // (label, macro, thumbnail), in the order omeAssocs lists them; thumbnail,
 // when set, writes the thumbnail instead (a crop's, regenerated).
 func writeOMEAssociated(w *streamwriter.Writer, slide *wsireader.Slide, thumbnail func(w *streamwriter.Writer) error) error {
-	for _, a := range source.KeptAssociated(slide.AssociatedImages()) {
+	for _, a := range source.WriteAssociated(slide) {
 		if omeAssocName(string(a.Type())) == "" {
 			continue
 		}
@@ -238,7 +238,7 @@ func runConvertOMEZ(cmd *cobra.Command, input string, start time.Time) error {
 	if cvTileSize > 0 && cvTileSize != l0.TileSize().X {
 		retileTo = cvTileSize
 	}
-	if tileCopyEligible("ome-tiff", cvCodec, l0.Compression(), nativelyTiled(src.Format()), cvTileSize, l0.TileSize().X) {
+	if !source.WriteSRGB() && tileCopyEligible("ome-tiff", cvCodec, l0.Compression(), nativelyTiled(src.Format()), cvTileSize, l0.TileSize().X) {
 		for _, vs := range views {
 			for _, lvl := range vs[0].Levels() {
 				warn, err := checkTileCopyCodec("ome-tiff", lvl.Compression(), cvAllowNonconformant)
@@ -260,6 +260,11 @@ func runConvertOMEZ(cmd *cobra.Command, input string, start time.Time) error {
 		if err != nil {
 			return err
 		}
+		extra, err := iccApplyKnobs(input, l0.Compression(), "ome-tiff")
+		if err != nil {
+			return err
+		}
+		knobs = withKnobs(knobs, extra)
 		label = "encoding"
 		if retileTo == 0 {
 			if sub, ok := encoderChromaSubsampling(fac, knobs); ok {

@@ -4,6 +4,24 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- `--icc embed|apply|ignore` on `convert`, `crop`, `downsample` and
+  `region` (wsitools#134), as ImageScope's Extract Region offers. `embed`,
+  the default, keeps the pixels and writes the source's ICC profile, as
+  before. `ignore` keeps the pixels and writes no profile. `apply` converts
+  the pyramid's pixels from the profile to sRGB, re-encoding them (a copy
+  becomes a re-encode in the source's codec), and writes no profile. It
+  also converts an associated image built from the pyramid, such as an
+  Aperio thumbnail; labels and overviews are copied as they are. DICOM
+  always writes a profile for color, sRGB's under `apply` and `ignore`.
+  `apply` is refused with `--lossless`, `--reversible` and a copy into BIF,
+  and in a build without lcms2. On a source with no profile it keeps the
+  pixels, with a note. `capabilities --json` reports `icc_apply`, and the
+  dry run reports `icc`.
+- `region` writes the slide's ICC profile in the PNG (an `iCCP` chunk),
+  under the default `--icc embed`. It wrote none before.
+
 ### Changed
 
 - wsireader v0.101.0. `validate` warns (`nonstandard-compression`) on each

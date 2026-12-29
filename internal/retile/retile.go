@@ -103,6 +103,9 @@ func Run(ctx context.Context, spec Spec) error {
 	}
 	it := plane.ScaledStrips(spec.SrcRegion, spec.OutL0, spec.Levels[0].TileH, stripOpts...)
 	defer it.Close()
+	// --icc apply: strips are converted to sRGB as read. ScaledStrips takes
+	// no decode options, so the slide converts each strip.
+	srgb := source.WriteSRGB()
 
 	var srcErr error
 	for {
@@ -127,6 +130,9 @@ func Run(ctx context.Context, spec Spec) error {
 			srcErr = err
 			cancel()
 			break
+		}
+		if srgb {
+			spec.Slide.ToSRGB(img)
 		}
 		rgb, err := decoderImageToRGB(img)
 		if err != nil {

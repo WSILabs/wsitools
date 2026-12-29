@@ -91,7 +91,17 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 	retileForTileSize := cvTileSize > 0 && cvTileSize != srcL0.TileSize.W
 	engineCodec := (cvCodec == "jpeg2000" || cvCodec == "htj2k" || cvCodec == "jpegxl") && cvArchive == nil
 	stitched := sourceIsOverlapping(src)
-	if retileForTileSize || engineCodec || stitched {
+	// --icc apply converts the pixels, so a copy becomes a re-encode through
+	// the engine, in the source's codec (a lossless JPEG 2000 kept lossless).
+	iccCodec := ""
+	if source.WriteSRGB() && cvCodec == "" && cvArchive == nil {
+		var extra map[string]string
+		if iccCodec, extra, err = preservedSourceCodecOf(input, "dicom"); err != nil {
+			return err
+		}
+		reversible = reversible || knobReversible(qualityWithKnobs("", extra))
+	}
+	if retileForTileSize || engineCodec || stitched || iccCodec != "" {
 		if cmd.Flags().Changed("level") {
 			return fmt.Errorf("--to dicom with --codec jpeg2000|htj2k, a differing --tile-size or a stitched source emits the full pyramid via the engine; --level is not supported there — omit --level")
 		}
@@ -101,6 +111,9 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		codecName := cvCodec
 		if codecName == "" {
 			codecName = "jpeg"
+		}
+		if iccCodec != "" {
+			codecName = iccCodec
 		}
 		workers := cvWorkers
 		if workers == 0 {

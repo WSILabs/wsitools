@@ -163,7 +163,7 @@ func cropToTIFF(p cropEmitParams) error {
 		MPPX:             mppX,
 		MPPY:             mppY,
 		Magnification:    mag,
-		ICCProfile:       p.src.ICCProfile(),
+		ICCProfile:       source.WriteICC(p.src.ICCProfile()),
 		YCbCrSubSampling: engineYCbCrSubSampling(p.fac, p.knobs, p.src),
 	})
 	if err != nil {
@@ -199,7 +199,7 @@ func cropToTIFF(p cropEmitParams) error {
 		}
 	}
 	if !p.noAssociated {
-		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(p.src) {
 			if a.Type() == wsireader.AssociatedThumbnail {
 				// Lossy already emitted the thumbnail via the post-L0 hook; only
 				// the lossless (raster) path regenerates it here.
@@ -276,7 +276,7 @@ func cropToSVS(p cropEmitParams) error {
 		MPPX:             outMPP,
 		MPPY:             outMPP,
 		Magnification:    outMag,
-		ICCProfile:       p.src.ICCProfile(),
+		ICCProfile:       source.WriteICC(p.src.ICCProfile()),
 		YCbCrSubSampling: engineYCbCrSubSampling(p.fac, p.knobs, p.src),
 	})
 	if err != nil {
@@ -293,7 +293,7 @@ func cropToSVS(p cropEmitParams) error {
 	// be written after the pyramid (Aperio positional convention).
 	var label, macro wsireader.AssociatedImage
 	if !p.noAssociated {
-		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(p.src) {
 			switch a.Type() {
 			case "label":
 				label = a
@@ -359,7 +359,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 	ttw, tth := thumbDims(p.l0W, p.l0H, thumbLongSide)
 	var omeAssocs []OMEAssoc
 	if !p.noAssociated {
-		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(p.src) {
 			name := omeAssocName(string(a.Type()))
 			if name == "" {
 				continue
@@ -389,7 +389,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 		MPPX:                 mppX,
 		MPPY:                 mppY,
 		Magnification:        mag,
-		ICCProfile:           p.src.ICCProfile(),
+		ICCProfile:           source.WriteICC(p.src.ICCProfile()),
 		YCbCrSubSampling:     engineYCbCrSubSampling(p.fac, p.knobs, p.src),
 		SubResolutionPyramid: true,
 		SampleFormat:         1,
@@ -427,7 +427,7 @@ func cropToOMETIFF(p cropEmitParams) error {
 		}
 	}
 	if !p.noAssociated {
-		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(p.src) {
 			if omeAssocName(string(a.Type())) == "" {
 				continue
 			}
@@ -479,7 +479,7 @@ func cropToCOGWSI(p cropEmitParams) error {
 			MPPX:            mppX,
 			MPPY:            mppY,
 			Magnification:   mag,
-			ICCProfile:      p.src.ICCProfile(),
+			ICCProfile:      source.WriteICC(p.src.ICCProfile()),
 			SourceFormat:    string(p.src.Format()),
 			SourceImageDesc: fmt.Sprintf("wsitools/%s crop source=%s", Version, p.src.Format()),
 		},
@@ -511,7 +511,7 @@ func cropToCOGWSI(p cropEmitParams) error {
 		}
 	}
 	if !p.noAssociated {
-		for _, a := range source.KeptAssociated(p.src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(p.src) {
 			if a.Type() == wsireader.AssociatedThumbnail {
 				{
 					// Read+downscale the crop rect from the source (no raster).

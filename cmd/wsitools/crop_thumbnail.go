@@ -150,8 +150,9 @@ func encodeThumbnailJPEG(rgb []byte, tw, th, quality int) ([]byte, error) {
 // readScaledRGB reads the level-0 rectangle rect of plane scaled to tw×th
 // as RGB888, through ScaledStrips (Box) in strips of stripH rows: it
 // decodes from the coarsest level with the detail, a strip at a time, so
-// memory stays bounded however large rect is.
-func readScaledRGB(plane *wsireader.Plane, rect wsireader.Region, tw, th, stripH int) ([]byte, error) {
+// memory stays bounded however large rect is. A non-nil srgb converts the
+// strips from its ICC profile to sRGB (--icc apply); srgb is plane's slide.
+func readScaledRGB(plane *wsireader.Plane, srgb *wsireader.Slide, rect wsireader.Region, tw, th, stripH int) ([]byte, error) {
 	it := plane.ScaledStrips(rect, wsireader.Size{W: tw, H: th}, stripH, wsireader.WithStripKernel(otresample.Box))
 	defer it.Close()
 	rgb := make([]byte, tw*th*3)
@@ -163,6 +164,9 @@ func readScaledRGB(plane *wsireader.Plane, rect wsireader.Region, tw, th, stripH
 		}
 		if nerr != nil {
 			return nil, fmt.Errorf("region read: %w", nerr)
+		}
+		if srgb != nil {
+			srgb.ToSRGB(img)
 		}
 		// Convert the strip's rows straight into rgb: RGBA loses its alpha
 		// and a gray plane (a fluorescence channel) is replicated, as
@@ -187,7 +191,13 @@ func readScaledRGB(plane *wsireader.Plane, rect wsireader.Region, tw, th, stripH
 // streaming (engine) crop path, which holds no decoded raster.
 func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, quality int) (jpegBytes []byte, tw, th int, err error) {
 	tw, th = thumbDims(ew, eh, thumbLongSide)
-	rgb, err := readScaledRGB(source.WritePlane(slide), rect, tw, th, th)
+	// The thumbnail's pixels come from the pyramid: under --icc apply they
+	// are converted as the pyramid's are.
+	var srgb *wsireader.Slide
+	if source.WriteSRGB() {
+		srgb = slide
+	}
+	rgb, err := readScaledRGB(source.WritePlane(slide), srgb, rect, tw, th, th)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("thumbnail %w", err)
 	}

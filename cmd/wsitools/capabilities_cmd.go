@@ -36,6 +36,9 @@ type capabilitiesDoc struct {
 	Formats    []formatEntry             `json:"formats"`
 	Codecs     map[string]codecCaps      `json:"codecs"`
 	Containers map[string]containerEntry `json:"containers"`
+	// ICCApply is whether --icc apply can convert pixels to sRGB in this
+	// build: it needs color management (lcms2; not -tags nolcms2).
+	ICCApply bool `json:"icc_apply"`
 }
 
 // formatEntry is a source format this build reads: the name `info` and
@@ -129,6 +132,7 @@ func buildCapabilities(root *cobra.Command) capabilitiesDoc {
 		Formats:    []formatEntry{},
 		Codecs:     map[string]codecCaps{},
 		Containers: map[string]containerEntry{},
+		ICCApply:   wsireader.ColorManagementAvailable(),
 	}
 	for _, f := range wsireader.Formats() {
 		doc.Formats = append(doc.Formats, formatEntry{Name: string(f.Format), PathOnly: f.PathOnly, Fallback: f.Fallback})
@@ -287,5 +291,6 @@ func renderCapabilities(w io.Writer, d capabilitiesDoc) {
 		}
 		fmt.Fprintf(w, "    lossless crop: %s\n", lossless)
 	}
+	fmt.Fprintf(w, "\n--icc apply (color management): %s\n", yn(d.ICCApply))
 	fmt.Fprintf(w, "\nCommands: %s\n", strings.Join(d.Commands, ", "))
 }
