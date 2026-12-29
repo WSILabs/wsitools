@@ -255,7 +255,7 @@ func downsampleToSVS(
 		MPPX:             outMPP,
 		MPPY:             outMPP,
 		Magnification:    outMag,
-		ICCProfile:       src.ICCProfile(),
+		ICCProfile:       source.WriteICC(src.ICCProfile()),
 		YCbCrSubSampling: engineYCbCrSubSampling(fac, knobs, src),
 	})
 	if err != nil {
@@ -277,7 +277,7 @@ func downsampleToSVS(
 	// macro/overview at the end — mirrors runDownsample exactly.
 	var thumbnail, label, macro wsireader.AssociatedImage
 	if !noAssociated {
-		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(src) {
 			switch a.Type() {
 			case "thumbnail":
 				thumbnail = a
@@ -390,7 +390,7 @@ func downsampleToTIFF(
 		MPPX:             mppX,
 		MPPY:             mppY,
 		Magnification:    mag,
-		ICCProfile:       src.ICCProfile(),
+		ICCProfile:       source.WriteICC(src.ICCProfile()),
 		YCbCrSubSampling: engineYCbCrSubSampling(fac, knobs, src),
 	})
 	if err != nil {
@@ -415,7 +415,7 @@ func downsampleToTIFF(
 	}
 
 	if !noAssociated {
-		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(src) {
 			if err := writeOneAssociated(w, a); err != nil {
 				return fmt.Errorf("write associated %s: %w", a.Type(), err)
 			}
@@ -493,7 +493,7 @@ func downsampleToCOGWSI(
 			MPPX:            mppX,
 			MPPY:            mppY,
 			Magnification:   mag,
-			ICCProfile:      src.ICCProfile(),
+			ICCProfile:      source.WriteICC(src.ICCProfile()),
 			SourceFormat:    string(src.Format()),
 			SourceImageDesc: fmt.Sprintf("wsitools/%s convert --factor %d source=%s", Version, factor, src.Format()),
 		},
@@ -520,7 +520,7 @@ func downsampleToCOGWSI(
 	}
 
 	if !noAssociated {
-		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(src) {
 			spec, err := faithfulCOGWSISpecOT(a)
 			if err != nil {
 				if errors.Is(err, errSkipAssociated) {
@@ -591,7 +591,7 @@ func downsampleToOMETIFF(
 	// (label/macro/thumbnail) are listed so IFD positions stay consistent.
 	var omeAssocs []OMEAssoc
 	if !noAssociated {
-		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(src) {
 			name := omeAssocName(string(a.Type()))
 			if name == "" {
 				continue
@@ -632,7 +632,7 @@ func downsampleToOMETIFF(
 		MPPX:                 mppX,
 		MPPY:                 mppY,
 		Magnification:        mag,
-		ICCProfile:           src.ICCProfile(),
+		ICCProfile:           source.WriteICC(src.ICCProfile()),
 		YCbCrSubSampling:     engineYCbCrSubSampling(omeFac, omeKnobs, src),
 		SubResolutionPyramid: true,
 		SampleFormat:         1,
@@ -661,7 +661,7 @@ func downsampleToOMETIFF(
 	// Write associated images filtered to recognized OME types (consistent
 	// with omeAssocs above so IFD count matches OME-XML Image list).
 	if !noAssociated {
-		for _, a := range source.KeptAssociated(src.AssociatedImages()) {
+		for _, a := range source.WriteAssociated(src) {
 			if omeAssocName(string(a.Type())) == "" {
 				continue
 			}

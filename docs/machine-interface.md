@@ -188,6 +188,10 @@ refuses something the document says otherwise.
     reversible JPEG XL, and restores it (SVS, TIFF, OME-TIFF and COG-WSI, in
     a build with libjxl's encoder; see
     [commands.md](commands.md#reversible-jpeg-xl-archives)).
+- `icc_apply`: whether `--icc apply` can convert pixels to sRGB in this
+  build. It needs color management (lcms2); a build made with
+  `-tags nolcms2` reports `false` and refuses `apply` (see
+  [commands.md](commands.md#icc-profiles)).
 
 Every target accepts `--factor`/`--target-mag` and `--rect`. When `--codec`
 is absent, `convert` copies the source's tiles if their codec is conformant
@@ -350,6 +354,7 @@ them.
   "container": "dicom",
   "codec": "jpegxl",
   "factor": 1,
+  "icc": "embed",
   "levels": [
     {"w": 46000, "h": 32914, "tile_size": {"w": 256, "h": 256}, "tiles": "encode"},
     {"w": 23000, "h": 16457, "tile_size": {"w": 256, "h": 256}, "tiles": "encode"}
@@ -371,6 +376,10 @@ them.
 - `codec` is the re-encoded levels' codec, `""` when every level is copied.
   `factor` is the reduction (`--factor`, `--target-mag`, or downsample's
   factor), 1 for none.
+- `icc` is the `--icc` choice that applies: `"embed"`, `"apply"` or
+  `"ignore"`. `--icc apply` on a source with no ICC profile is `"embed"`,
+  with a line in `notes` saying so (`notes` is left out when there are
+  none). Under `"apply"` every level is `"encode"`.
 - `estimated_bytes` counts a copied level's stored bytes, from the source's
   tile tables. For a re-encoded level it encodes up to 64 of its tiles,
   read from the source at the level's scale, with the output's codec and

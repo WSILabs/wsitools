@@ -32,6 +32,7 @@ var (
 	cropDropAssoc []string
 	cropDesc      string
 	cropLossless  bool
+	cropICC       string
 	cropPyramid   int
 	cropZ         int
 )
@@ -81,6 +82,11 @@ effective snapped rect when the input is not already tile-aligned.`,
 			return err
 		}
 		defer resetDesc()
+		resetICC, err := applyICC(args[0], cropICC)
+		if err != nil {
+			return err
+		}
+		defer resetICC()
 		return runCrop(cmd.Context(), args[0], cropOutput, x, y, w, h,
 			cropQuality, workers, 1, cropTileOrder, cropBigTIFF, cropForce, cropNoAssoc, cropLossless, "", "", "", time.Now())
 	},
@@ -95,6 +101,7 @@ func init() {
 	cropCmd.Flags().StringVarP(&cropOutput, "output", "o", "", "Output path, same container as source (required)")
 	cropCmd.Flags().IntVar(&cropQuality, "quality", 0, "JPEG quality 1-100 (default: per-codec, 85 for jpeg)")
 	addPlaneFlags(cropCmd, &cropPyramid, &cropZ)
+	addICCFlag(cropCmd, &cropICC)
 	cropCmd.Flags().IntVar(&cropWorkers, "workers", 0, "Encode workers (default: NumCPU)")
 	cropCmd.Flags().StringVar(&cropTileOrder, "tile-order", "row-major", "Tile order: row-major|column-major|hilbert|morton (SVS and BIF: row-major only; DICOM writes TILED_SPARSE for the others)")
 	cropCmd.Flags().StringVar(&cropBigTIFF, "bigtiff", "auto", "BigTIFF mode: auto|on|off")
@@ -159,6 +166,11 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	}
 	if output == "" {
 		return fmt.Errorf("--output is required")
+	}
+	if lossless {
+		if err := refuseICCApply("--lossless"); err != nil {
+			return err
+		}
 	}
 	if workers == 0 {
 		workers = runtime.NumCPU()

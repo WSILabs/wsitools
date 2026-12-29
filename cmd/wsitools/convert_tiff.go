@@ -78,7 +78,8 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 		}
 		return runConvertTIFFTileCopy(cmd, src, input, target, start)
 	}
-	if tileCopyEligible(target, cvCodec, srcCodec, tiled, cvTileSize, l0.TileSize().X) {
+	// --icc apply converts the pixels, so the tiles are re-encoded.
+	if !source.WriteSRGB() && tileCopyEligible(target, cvCodec, srcCodec, tiled, cvTileSize, l0.TileSize().X) {
 		return runConvertTIFFTileCopy(cmd, src, input, target, start)
 	}
 	if cvKeep != nil {
@@ -108,7 +109,11 @@ func runConvertTIFF(cmd *cobra.Command, input, target string, start time.Time) e
 			fmt.Fprintln(os.Stderr, "warning:", warn)
 		}
 	}
-	return runConvertTIFFReencode(cmd, input, target, codecName, cvQuality, cvWorkers, start)
+	extra, err := iccApplyKnobs(input, srcCodec, target)
+	if err != nil {
+		return err
+	}
+	return runConvertTIFFReencode(cmd, input, target, codecName, qualityWithKnobs(cvQuality, extra), cvWorkers, start)
 }
 
 func runConvertTIFFTileCopy(_ *cobra.Command, src source.Source, input, target string, start time.Time) error {

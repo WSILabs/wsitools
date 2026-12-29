@@ -52,6 +52,7 @@ var (
 	dsOutput    string
 	dsDropAssoc []string
 	dsDesc      string
+	dsICC       string
 	dsFactor    int
 	dsPyramid   int
 	dsZ         int
@@ -99,6 +100,7 @@ func init() {
 	downsampleCmd.Flags().IntVar(&dsTargetMag, "target-mag", 0, "alternative to --factor: derive factor from source AppMag")
 	downsampleCmd.Flags().IntVar(&dsQuality, "quality", 85, "JPEG quality 1..100")
 	addPlaneFlags(downsampleCmd, &dsPyramid, &dsZ)
+	addICCFlag(downsampleCmd, &dsICC)
 	downsampleCmd.Flags().IntVar(&dsWorkers, "workers", runtime.NumCPU(), "worker goroutines")
 	downsampleCmd.Flags().BoolVarP(&dsForce, "force", "f", false, "overwrite output if it exists")
 	downsampleCmd.Flags().BoolVar(&dsDryRun, "dry-run", false, "check the downsample, report the pyramid it would write with an estimated size, and write nothing")
@@ -136,6 +138,11 @@ func runDownsample(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer resetDesc()
+	resetICC, err := applyICC(input, dsICC)
+	if err != nil {
+		return err
+	}
+	defer resetICC()
 
 	slog.Info("starting downsample",
 		"input", input,

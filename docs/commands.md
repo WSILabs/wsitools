@@ -109,6 +109,10 @@ stays small however large the slide is. It replaces `--level`.
 wsitools region --max-size 512 -o preview.png slide.svs
 ```
 
+`--icc embed|apply|ignore` chooses what happens to the slide's ICC profile:
+embedded in the PNG (the default), applied to convert the pixels to sRGB, or
+left out. See [ICC profiles](#icc-profiles).
+
 ### `extract`
 Save an associated image (label / macro / thumbnail / overview) as PNG (default)
 or JPEG. JPEG output is a byte pass-through when the source is already JPEG. Run
@@ -831,6 +835,45 @@ Aperio Image, wsitools/0.49.0
   into them is refused, as it is with `--anonymous`.
 - `capabilities --json` shows the targets that take one as `description`.
 
+### ICC profiles
+
+`convert`, `crop`, `downsample` and `region` take `--icc embed|apply|ignore`,
+the choices of ImageScope's Extract Region (wsitools#134):
+
+| `--icc` | Pixels | Profile written |
+|---|---|---|
+| `embed` (default) | as stored | the source's |
+| `apply` | converted from the source's profile to sRGB, so re-encoded | none |
+| `ignore` | as stored | none |
+
+```sh
+wsitools convert --to tiff --icc apply -o srgb.tiff slide.svs
+wsitools region --max-size 1024 --icc apply -o preview.png slide.svs
+```
+
+- **`region`** writes the profile in the PNG's `iCCP` chunk under `embed`.
+  It used to write none.
+- **`apply` re-encodes.** A convert that would copy tiles re-encodes them
+  instead, in the source's codec at its estimated quality, as `--factor`
+  does; a lossless JPEG 2000 source stays lossless. `--lossless`,
+  `--reversible` and a BIF without `--codec jpeg`, `--factor` or
+  `--target-mag` copy tiles as stored, so they refuse `apply`.
+- **Only images the profile describes are converted:** the pyramid, and
+  the associated images wsireader reports as built from it (an Aperio
+  thumbnail). Labels, macros and overviews come from other cameras and
+  are copied as they are.
+- **A source with no profile:** under `apply` its pixels are taken as sRGB
+  and kept as they are, so tiles can still be copied, with a note on stderr
+  and in the dry run's `notes`.
+- **DICOM** writes a profile for every color image, as the Whole Slide
+  Microscopy image requires: sRGB's under `apply` and `ignore`, as for a
+  source without one.
+- **DZI and SZI** have nowhere to keep a profile, so `embed` and `ignore`
+  are the same there.
+- `apply` needs color management (lcms2). A build without it
+  (`-tags nolcms2`), or a profile lcms2 can't use, refuses `apply`;
+  `capabilities --json` reports `icc_apply`.
+
 ---
 
 ## DICOM output
@@ -997,7 +1040,8 @@ Report what this build can write: the commands, the codecs it can encode and
 decode, and for each `convert --to` target its conformant and
 non-conformant codecs, the tile orders it accepts, which sources a
 `--rect --lossless` crop into it can copy, and which associated images
-`--drop-associated` can leave out, and whether it takes `--description`.
+`--drop-associated` can leave out, and whether it takes `--description`;
+and whether `--icc apply` works in this build.
 `--json` prints a versioned
 document for front ends and scripts (see
 [machine-interface.md](machine-interface.md#capabilities)).

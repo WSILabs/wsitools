@@ -22,7 +22,8 @@ external names as they are (e.g. a `LICENCE` filename glob).
 - Reader = `github.com/wsilabs/wsireader` (formerly opentile-go; consumed as a Go
   module dep, not forked). Its `decoder/all` links lcms2 via cgo: every cgo build
   needs lcms2 (`little-cms2` / `liblcms2-dev` / msys2 `lcms2` / vcpkg `lcms`), or
-  `-tags nolcms2` (wsitools does not use color management yet).
+  `-tags nolcms2` (wsitools uses color management only for `--icc apply`,
+  which such a build refuses).
 - TIFF core = `internal/tiff` (byte-emission primitives: types, tag IDs,
   EntryBuilder, WriteHeader, JPEGTables, BigTIFF auto-promote,
   PatchUint32/64; plus `tagnames.go` with TagName/TypeName/TypeSize/

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/png"
@@ -29,6 +30,7 @@ var (
 	regionOutput  string
 	regionForce   bool
 	regionMaxSize int
+	regionICC     string
 )
 
 // resolveRect resolves the region rectangle from the region command's flags.
@@ -72,6 +74,7 @@ func init() {
 	regionCmd.Flags().BoolVarP(&regionForce, "force", "f", false, "Overwrite existing output file")
 	regionCmd.Flags().IntVar(&regionMaxSize, "max-size", 0,
 		"write the region (level-0 coords; default the whole slide) scaled to at most N pixels on its long side, instead of a --level")
+	addICCFlag(regionCmd, &regionICC)
 	_ = regionCmd.MarkFlagRequired("output")
 	rootCmd.AddCommand(regionCmd)
 }
@@ -92,6 +95,10 @@ func runRegion(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--image is the old name of --pyramid; pass only --pyramid")
 	}
 
+	iccChoice, err := parseICC(regionICC)
+	if err != nil {
+		return err
+	}
 	if regionMaxSize < 0 {
 		return withCode(codeUsage, "", fmt.Errorf("--max-size must be positive"))
 	}
@@ -124,8 +131,12 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if iccChoice, _, err = resolveICC(slide, iccChoice, os.Stderr); err != nil {
+		return err
+	}
+	color := regionColor{slide: slide, choice: iccChoice}
 	if regionMaxSize > 0 {
-		return writeRegionMaxSize(plane, x, y, w, h, rectFlagsSet(cmd))
+		return writeRegionMaxSize(plane, color, x, y, w, h, rectFlagsSet(cmd))
 	}
 	levels := plane.Levels
 	if regionLevel < 0 || regionLevel >= len(levels) {
@@ -142,6 +153,9 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	default:
 		return fmt.Errorf("--format: expected \"rgb\" or \"rgba\", got %q", regionFormat)
 	}
+	if color.choice == source.ColorSRGB {
+		opts = append(opts, wsireader.WithSRGB())
+	}
 
 	// Read the region.
 	lv, err := plane.Level(regionLevel)
@@ -154,7 +168,7 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	}
 
 	// Encode + write.
-	if err := writeDecoderImagePNG(img, regionOutput); err != nil {
+	if err := writeDecoderImagePNG(img, regionOutput, color.profile()); err != nil {
 		return fmt.Errorf("writing PNG: %w", err)
 	}
 
@@ -162,9 +176,32 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// regionColor is region's --icc choice for slide.
+type regionColor struct {
+	slide  *wsireader.Slide
+	choice source.ColorChoice
+}
+
+// profile is the ICC profile the PNG embeds: the slide's under embed.
+func (c regionColor) profile() []byte {
+	if c.choice != source.ColorEmbed {
+		return nil
+	}
+	return c.slide.ICCProfile()
+}
+
+// srgb is the slide that converts read pixels to sRGB under apply, else nil.
+func (c regionColor) srgb() *wsireader.Slide {
+	if c.choice != source.ColorSRGB {
+		return nil
+	}
+	return c.slide
+}
+
 // writeDecoderImagePNG converts a *decoder.Image to a stdlib image
-// type and writes it as PNG at path.
-func writeDecoderImagePNG(img *decoder.Image, path string) error {
+// type and writes it as PNG at path, with profile in an iCCP chunk when
+// it isn't empty.
+func writeDecoderImagePNG(img *decoder.Image, path string, profile []byte) error {
 	var stdimg image.Image
 	if img.Format == decoder.RGBA8 {
 		// Zero-copy: NRGBA's pixel layout matches decoder.RGBA8
@@ -190,19 +227,25 @@ func writeDecoderImagePNG(img *decoder.Image, path string) error {
 		stdimg = rgba
 	}
 
-	f, err := os.Create(path)
-	if err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, stdimg); err != nil {
 		return err
 	}
-	defer f.Close()
-	return png.Encode(f, stdimg)
+	data := buf.Bytes()
+	if len(profile) > 0 {
+		var err error
+		if data, err = pngWithICC(data, profile); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(path, data, 0o644)
 }
 
 // writeRegionMaxSize writes the level-0 rectangle (the whole plane when
 // !rectSet) scaled to fit regionMaxSize on its long side, never upscaled,
 // read through readScaledRGB from the coarsest level with the detail
 // (wsitools#124). The rectangle is clipped to the slide.
-func writeRegionMaxSize(plane *wsireader.Plane, x, y, w, h int, rectSet bool) error {
+func writeRegionMaxSize(plane *wsireader.Plane, color regionColor, x, y, w, h int, rectSet bool) error {
 	if regionFormat != "rgb" && regionFormat != "rgba" {
 		return withCode(codeUsage, "", fmt.Errorf("--format: expected \"rgb\" or \"rgba\", got %q", regionFormat))
 	}
@@ -215,7 +258,7 @@ func writeRegionMaxSize(plane *wsireader.Plane, x, y, w, h int, rectSet bool) er
 		return withCode(codeUsage, "", fmt.Errorf("--rect %d,%d,%d,%d lies outside the %dx%d slide", x, y, w, h, l0.W, l0.H))
 	}
 	tw, th := thumbDims(r.Dx(), r.Dy(), regionMaxSize)
-	rgb, err := readScaledRGB(plane, wsireader.Region{Origin: wsireader.Point{X: r.Min.X, Y: r.Min.Y}, Size: wsireader.Size{W: r.Dx(), H: r.Dy()}}, tw, th, previewStripRows)
+	rgb, err := readScaledRGB(plane, color.srgb(), wsireader.Region{Origin: wsireader.Point{X: r.Min.X, Y: r.Min.Y}, Size: wsireader.Size{W: r.Dx(), H: r.Dy()}}, tw, th, previewStripRows)
 	if err != nil {
 		return err
 	}
@@ -228,7 +271,7 @@ func writeRegionMaxSize(plane *wsireader.Plane, x, y, w, h int, rectSet bool) er
 		}
 		img = &decoder.Image{Width: tw, Height: th, Stride: tw * 4, Format: decoder.RGBA8, Pix: rgba}
 	}
-	if err := writeDecoderImagePNG(img, regionOutput); err != nil {
+	if err := writeDecoderImagePNG(img, regionOutput, color.profile()); err != nil {
 		return fmt.Errorf("writing PNG: %w", err)
 	}
 	level := 0

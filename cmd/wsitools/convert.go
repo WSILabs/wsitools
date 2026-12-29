@@ -33,6 +33,7 @@ var (
 	cvDZIFormat  string
 
 	cvLossless bool
+	cvICC      string
 
 	cvFactor    int
 	cvPyramid   int
@@ -105,6 +106,7 @@ func init() {
 	convertCmd.Flags().StringVar(&cvCodec, "codec", "", "output tile codec (jpeg|jpeg2000|jpegxl|avif|webp|htj2k, or lossless lzw|deflate|none; jpeg|png for dzi|szi); absent = tile-copy when eligible")
 	convertCmd.Flags().StringVar(&cvQuality, "quality", "", "codec quality (codec-specific; comma-separated k=v knobs accepted)")
 	addPlaneFlags(convertCmd, &cvPyramid, &cvZ)
+	addICCFlag(convertCmd, &cvICC)
 	convertCmd.Flags().IntVar(&cvWorkers, "workers", 0, "pipeline workers (0 = GOMAXPROCS)")
 	convertCmd.Flags().BoolVar(&cvLossless, "lossless", false, "copy source level-0 tiles verbatim: with --to dzi|szi, the JPEG base tiles; with --rect and another target, the tile-snapped crop (smaller levels re-encoded)")
 	convertCmd.Flags().IntVar(&cvFactor, "factor", 1, "downsample factor for any --to target (1 = no scaling; one of {2,4,8,16})")
@@ -141,6 +143,11 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer resetDesc()
+	resetICC, err := applyICC(input, cvICC)
+	if err != nil {
+		return err
+	}
+	defer resetICC()
 
 	if cvFactor != 1 || cvTargetMag != 0 {
 		if cvFactor != 1 && !isValidFactor(cvFactor) {
@@ -186,6 +193,9 @@ func runConvert(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer func() { cvArchive = nil }()
+	if err := checkICCApplyConvert(); err != nil {
+		return err
+	}
 
 	codecSet := cmd.Flags().Changed("codec")
 	if cvLossless && !isDeepZoom(cvTo) {
