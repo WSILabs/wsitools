@@ -57,7 +57,8 @@ func TestValidateProbesDecodability(t *testing.T) {
 		t.Errorf("validate output missing the undecodable-tile finding for tile (0,0):\n%s", o)
 	}
 
-	// HTJ2K tiles in an SVS (--allow-nonconformant) decode, so validate passes.
+	// HTJ2K tiles in an SVS (--allow-nonconformant) decode, so validate
+	// passes, with wsireader's nonstandard-compression warning (v0.101.0).
 	htj2k := filepath.Join(dir, "src.htj2k.cog.tiff")
 	if o, err := exec.Command(bin, "convert", "--to", "cog-wsi", "--codec", "htj2k", "-f", "-o", htj2k, src).CombinedOutput(); err != nil {
 		t.Fatalf("build htj2k source: %v\n%s", err, o)
@@ -66,8 +67,9 @@ func TestValidateProbesDecodability(t *testing.T) {
 	if o, err := exec.Command(bin, "convert", "--to", "svs", "--allow-nonconformant", "-f", "-o", nonconformant, htj2k).CombinedOutput(); err != nil {
 		t.Fatalf("build htj2k-in-svs: %v\n%s", err, o)
 	}
-	if o, err := exec.Command(bin, "validate", nonconformant).CombinedOutput(); err != nil || strings.Contains(string(o), "undecodable-tile") {
-		t.Errorf("validate of an HTJ2K SVS should pass without undecodable-tile: %v\n%s", err, o)
+	if o, err := exec.Command(bin, "validate", nonconformant).CombinedOutput(); err != nil || strings.Contains(string(o), "undecodable-tile") ||
+		!strings.Contains(string(o), "nonstandard-compression") {
+		t.Errorf("validate of an HTJ2K SVS should pass with nonstandard-compression and without undecodable-tile: %v\n%s", err, o)
 	}
 
 	// A good slide still validates cleanly (no false positive).

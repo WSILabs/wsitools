@@ -4,6 +4,18 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- wsireader v0.101.0. `validate` warns (`nonstandard-compression`) on each
+  level of an SVS or OME-TIFF stored as WebP, JPEG XL, AVIF or HTJ2K, which
+  neither format defines and OpenSlide and Bio-Formats can't read: the files
+  `--allow-nonconformant` writes. Since 0.51.0 these reported plain `valid`.
+  The file stays valid (exit 0).
+- `validate`'s `reversible-jpegxl` note is information for every format. It
+  was a warning for SVS and OME-TIFF; wsireader's `nonstandard-compression`
+  warning now covers why. For those formats it still says how to restore
+  the archive.
+
 ## [0.51.0] - 2026-12-29
 
 ### Added

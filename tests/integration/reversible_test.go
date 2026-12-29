@@ -186,7 +186,10 @@ type reversibleMarks struct {
 	provenance string // info's metadata.reversible_archive
 	levels     int    // info's levels marked reversible
 	validated  string // the severity of validate's reversible-jpegxl finding, or ""
-	ok         bool   // validate passed
+	// nonstandard is the number of wsireader's nonstandard-compression
+	// warnings: one per level of an SVS or OME-TIFF archive.
+	nonstandard int
+	ok          bool // validate passed
 }
 
 // levelCount is the number of levels of the slide at path.
@@ -235,8 +238,13 @@ func marksOf(t *testing.T, bin, path string) reversibleMarks {
 		t.Fatalf("validate --json: %v\n%s", jerr, o)
 	}
 	for _, f := range v.Findings {
-		if f.Code == "reversible-jpegxl" {
+		switch f.Code {
+		case "reversible-jpegxl":
 			m.validated = f.Severity
+		case "nonstandard-compression":
+			if f.Severity == "warning" {
+				m.nonstandard++
+			}
 		}
 	}
 	return m
@@ -293,17 +301,18 @@ func TestReversibleArchive(t *testing.T) {
 			if a, b := fileSize(t, src), fileSize(t, out); b >= a {
 				t.Errorf("archive %d bytes, the source %d", b, a)
 			}
-			// The marks: info's levels and provenance, validate's finding (a
-			// warning where the format's readers have no JPEG XL).
-			sev := "info"
-			if c.to == "svs" || c.to == "ome-tiff" {
-				sev = "warning"
-			}
+			// The marks: info's levels and provenance, validate's note, and
+			// wsireader's warning on each level where the format defines no
+			// JPEG XL.
 			m := marksOf(t, bin, out)
 			srcLevels := levelCount(t, src)
+			warned := 0
+			if c.to == "svs" || c.to == "ome-tiff" {
+				warned = srcLevels
+			}
 			if !strings.Contains(m.provenance, " transcode reversible-jpegxl libjxl=") || !strings.Contains(m.provenance, " lfs=0 effort=7") ||
-				m.levels != srcLevels || m.validated != sev || !m.ok {
-				t.Errorf("archive marks %+v; want the provenance, %d reversible levels, a %s finding, valid", m, srcLevels, sev)
+				m.levels != srcLevels || m.validated != "info" || m.nonstandard != warned || !m.ok {
+				t.Errorf("archive marks %+v; want the provenance, %d reversible levels, an info note, %d nonstandard-compression warnings, valid", m, srcLevels, warned)
 			}
 			back := filepath.Join(dir, "restored-"+c.to+c.ext)
 			restore(t, bin, out, back, "")

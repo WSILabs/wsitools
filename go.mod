@@ -10,7 +10,7 @@ require (
 	golang.org/x/sys v0.41.0
 )
 
-require github.com/wsilabs/wsireader v0.100.0
+require github.com/wsilabs/wsireader v0.101.0
 
 require github.com/wsilabs/wsiannotations v0.1.4
 
