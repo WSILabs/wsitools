@@ -62,10 +62,10 @@ jobs:
           {
             echo "Automated **dciodvfy-watch** finding (pinned: \`$PINNED\`):"
             echo
-            [ "$PIN_GONE" = 1 ] && echo "- ⚠️ The pinned snapshot is **no longer served** by dclunie.com (moved or pruned). CI still works (it pulls the mirror on \`WSILabs/dicom3tools-mirror\` \`v1\`), but the mirror should be refreshed before the pinned URL is needed again."
+            [ "$PIN_GONE" = 1 ] && echo "- ⚠️ The pinned snapshot is **no longer served** by dclunie.com (moved or pruned). CI still works (it pulls the pinned release from \`WSILabs/dicom3tools-mirror\`), but the mirror should be refreshed before the pinned URL is needed again."
             [ "$NEWER" = 1 ] && echo "- ℹ️ A **newer** upstream snapshot is available: \`$LATEST\`."
             echo
-            echo "**To refresh:** download the desired snapshot from $MACEXE/, upload it (+ \`dicom3tools-COPYRIGHT.txt\`) as a new \`WSILabs/dicom3tools-mirror\` release (\`v2\`, …), bump the pin in \`.github/workflows/ci.yml\` (Download dciodvfy step + cache key), and let the DICOM conformance gate re-validate against it."
+            echo "**To refresh:** download the desired snapshot from $MACEXE/, upload it (+ \`dicom3tools-COPYRIGHT.txt\`) as a new \`WSILabs/dicom3tools-mirror\` release (the next \`vN\`), bump the pin in \`.github/workflows/ci.yml\` (Download dciodvfy step + cache key), and let the DICOM conformance gate re-validate against it."
           } > body.md
 
           # Dedup: one open issue at a time (stable title).

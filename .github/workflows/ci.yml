@@ -124,15 +124,15 @@ jobs:
           path: dicom3tools
           # Key includes the mirror source so a cache miss exercises the
           # gh-release-download path (bump when the pinned snapshot changes).
-          key: dicom3tools-macexe-20261125045859-mirror
+          key: dicom3tools-macexe-20261219101204-mirror
 
       - name: Download dciodvfy
         if: steps.dciodvfy-cache.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ZIP=dicom3tools_macexe_1.00.snapshot.20261125045859.zip
-          TAG=v2
+          ZIP=dicom3tools_macexe_1.00.snapshot.20261219101204.zip
+          TAG=v3
           # dciodvfy is mirrored on WSILabs/dicom3tools-mirror (release $TAG, BSD —
           # see dicom3tools-COPYRIGHT.txt) so CI does NOT depend on dclunie.com
           # being reachable. The dciodvfy-watch workflow notifies us when upstream
