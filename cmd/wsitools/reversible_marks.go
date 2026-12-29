@@ -149,17 +149,16 @@ func probeReversible(path string) (levels, tiles int, findings []validateFinding
 	return levels, tiles, findings
 }
 
-// reversibleArchiveFinding is validate's note on a whole archive: a
-// warning for an SVS or OME-TIFF, whose readers have no JPEG XL, else
-// information.
+// reversibleArchiveFinding is validate's note on a whole archive,
+// information. For an SVS or OME-TIFF, whose other readers have no JPEG
+// XL, it says how to restore it; wsireader's nonstandard-compression
+// warning flags those levels.
 func reversibleArchiveFinding(format string, levels, tiles int) validateFinding {
 	msg := fmt.Sprintf("a reversible JPEG XL archive: %s, %s rebuild their JPEGs", plural(levels, "level"), plural(tiles, "tile"))
-	sev := wsireader.Info
 	if format == string(wsireader.FormatSVS) || format == string(wsireader.FormatOMETIFF) {
-		sev = wsireader.Warning
-		msg += fmt.Sprintf("; %s readers have no JPEG XL, so restore it (transcode --codec jpeg --reversible) to view it", strings.ToUpper(format))
+		msg += fmt.Sprintf("; restore it (transcode --codec jpeg --reversible) to view it in other %s readers", strings.ToUpper(format))
 	}
-	return validateFinding{Severity: sev.String(), Code: "reversible-jpegxl", Message: msg, Count: 1}
+	return validateFinding{Severity: wsireader.Info.String(), Code: "reversible-jpegxl", Message: msg, Count: 1}
 }
 
 // inspectReversibleLevel is the quality of the JPEGs a reversible archive's

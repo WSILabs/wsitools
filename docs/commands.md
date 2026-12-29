@@ -667,9 +667,10 @@ provenance as `Reversible archive`, such as
 The provenance is in the SVS ImageDescription (`WSITools Transcode`), a
 CommentAnnotation in the OME-XML, or the TIFF and COG-WSI provenance string,
 and restoring removes it. `validate` rebuilds every archived tile against
-its digest: a good archive gets a `reversible-jpegxl` note (a warning for SVS
-and OME-TIFF), and a tile that doesn't rebuild is an `irreversible-tile`
-error.
+its digest: a good archive gets a `reversible-jpegxl` note, and a tile that
+doesn't rebuild is an `irreversible-tile` error. An SVS or OME-TIFF archive
+also gets wsireader's `nonstandard-compression` warning on each level, since
+neither format defines JPEG XL.
 
 **Dry run.** `--dry-run` reads every tile's JPEG header for what libjxl
 can't recompress, recompresses 24 tiles per level to estimate the archive's
