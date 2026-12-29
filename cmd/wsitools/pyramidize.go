@@ -65,9 +65,11 @@ The existing reduced levels are replaced. A slide whose smallest rebuilt level
 is still large gets a warning. --dry-run reports the levels and writes nothing;
 --json prints the report as JSON.
 
-Refused: reversible JPEG XL archives (restore first), IFE (for now), BIF, DZI,
-SZI, MRXS and NDPI inputs; slides of several scanned regions, focal planes or
-channels.`,
+An IFE's layers are 2x apart down to one tile, so it takes --level-ratio 2 or a
+record of 2x steps.
+
+Refused: reversible JPEG XL archives (restore first), BIF, DZI, SZI, MRXS and
+NDPI inputs; slides of several scanned regions, focal planes or channels.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
@@ -282,8 +284,6 @@ func planPyramidize(ctx context.Context, a pyrArgs) (r *pyrRun, err error) {
 		return nil, unsupportedOp(fmt.Errorf("pyramidize writes the input's format, and wsitools can't write %s", format))
 	case t == "bif":
 		return nil, unsupportedOp(errors.New("pyramidize: BIF levels are stitched from overlapping tiles; rebuilding them isn't supported"))
-	case t == "ife":
-		return nil, unsupportedOp(errors.New("pyramidize doesn't write IFE yet; convert --to ife --lossless --rect 0,0,<W>,<H> rebuilds its layers 2x apart"))
 	}
 	r.target = t
 	if err := checkDescriptionTarget(r.target); err != nil {
@@ -393,6 +393,11 @@ func planPyramidize(ctx context.Context, a pyrArgs) (r *pyrRun, err error) {
 	}
 	if len(r.levels) == 0 {
 		return nil, withCode(codeUsage, "", errors.New("no levels to build: level 0 is already within one tile"))
+	}
+	if t == "ife" {
+		if err := planIFELayers(r, a, l0); err != nil {
+			return nil, err
+		}
 	}
 	if t == "dicom" {
 		for _, l := range r.levels {

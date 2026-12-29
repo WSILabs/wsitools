@@ -29,8 +29,11 @@ func writePyramidized(ctx context.Context, r *pyrRun, prov string) error {
 		return source.OpenFailed(r.args.Input, err)
 	}
 	defer opened.Close()
-	if r.target == "dicom" {
+	switch r.target {
+	case "dicom":
 		return writePyramidizedDICOM(ctx, r, opened, prov)
+	case "ife":
+		return writePyramidizedIFE(ctx, r, prov)
 	}
 	src, err := source.KeepLevels(opened, []int{0})
 	if err != nil {

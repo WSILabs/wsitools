@@ -46,18 +46,27 @@ func pyrInfoOf(t *testing.T, bin, path string) pyrInfo {
 // TestPyramidizeRestoresDepyramidized (wsitools#213): depyramidize, then
 // pyramidize, gives back the source's levels: their sizes (even where the
 // scanner rounded down), tile sizes, codec, colorspace and quality, encoded
-// with the source's own tables; level 0 stays as stored.
+// with the source's own tables; level 0 stays as stored. An IFE's layers
+// come back too, 2x apart down to one tile (wsitools#225).
 func TestPyramidizeRestoresDepyramidized(t *testing.T) {
 	bin := buildOnce(t)
 	dir := t.TempDir()
 	for _, c := range []struct{ name, in, ext string }{
 		{"svs", "svs/239551.svs", ".svs"},
 		{"dicom", "dicom/Leica-4", ""},
+		{"ife", "svs/CMU-1-Small-Region.svs", ".iris"}, // converted to IFE first
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := filepath.Join(testdir(t), c.in)
 			if _, err := os.Stat(in); err != nil {
 				t.Skip(c.in + " missing")
+			}
+			if c.name == "ife" {
+				ife := filepath.Join(dir, "src.iris")
+				if o, err := runCLI(bin, "convert", "--to", "ife", "-o", ife, in); err != nil {
+					t.Fatalf("convert --to ife: %v\n%s", err, o)
+				}
+				in = ife
 			}
 			flat := filepath.Join(dir, "flat-"+c.name+c.ext)
 			out := filepath.Join(dir, "pyr-"+c.name+c.ext)

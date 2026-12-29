@@ -93,6 +93,10 @@ type ifeJob struct {
 	// tileOrder is the --tile-order name ("" = row-major): where tile data
 	// sits in the file within each level.
 	tileOrder string
+	// noAssociated leaves out the associated images; attrs are set over the
+	// source's attributes (an empty value removes one).
+	noAssociated bool
+	attrs        map[string]string
 }
 
 // writeIFE writes j as an IFE and returns its level count and whether the
@@ -278,7 +282,7 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	}
 
 	// Metadata sub-blocks: ICC, associated images, free-text attributes.
-	assembleIFEMetadata(w, src, ifeEditPlan{})
+	assembleIFEMetadataWith(w, src, ifeEditPlan{}, j.noAssociated, j.attrs)
 
 	if err := w.Finalize(); err != nil {
 		return 0, false, fmt.Errorf("finalize ife: %w", err)
@@ -632,6 +636,10 @@ func buildIFEAttributes(md source.Metadata, srcFormat string, extra map[string]s
 		kvs["scanner-serial-number"] = md.SerialNumber
 	}
 	for k, v := range extra {
+		if v == "" {
+			delete(kvs, k) // an empty value removes the attribute
+			continue
+		}
 		kvs[k] = v
 	}
 	keys := make([]string, 0, len(kvs))
