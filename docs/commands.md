@@ -642,12 +642,12 @@ DICOM.
 | Restore | the original tiles and JPEGTables exactly | the original file byte for byte |
 
 **Reading an archive.** Few viewers open JPEG XL: OpenSlide and
-Bio-Formats/QuPath can't, nor can any SVS or OME-TIFF reader, which is why
-those archives need `--allow-nonconformant`. Restore an archive before
+Bio-Formats/QuPath can't, and SVS and OME-TIFF don't define it, which is
+why those archives need `--allow-nonconformant`. Restore an archive before
 viewing it elsewhere.
-- **wsireader** restores every archive and reads its metadata. It decodes the
-  pixels of a TIFF, COG-WSI or DICOM archive, but its SVS and OME-TIFF
-  readers don't decode JPEG XL tiles.
+- **wsireader** restores every archive, reads its metadata and decodes its
+  pixels: SVS and OME-TIFF archives since wsireader v0.100.0, TIFF, COG-WSI
+  and DICOM ones before.
 - **tifffile and imagecodecs** decode every archive, SVS and OME-TIFF
   included (tested with tifffile 2026.12.12 and imagecodecs 2026.11.11,
   wsitools#215). Their pixels match wsireader's decode exactly.

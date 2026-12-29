@@ -254,6 +254,18 @@ func TestReversibleArchive(t *testing.T) {
 	}
 	dir := t.TempDir()
 
+	// Each archive's pixels, which every reader decodes (SVS and OME-TIFF
+	// since wsireader v0.100.0) to the same hash: the formats copy the same
+	// JPEG tiles, so the archives hold the same JPEG XL.
+	archivePixels := map[string]string{}
+	t.Cleanup(func() {
+		for to, h := range archivePixels {
+			if want := archivePixels["svs"]; want != "" && h != want {
+				t.Errorf("%s archive's pixels %s, the SVS archive's %s", to, h, want)
+			}
+		}
+	})
+
 	for _, c := range []struct {
 		to, ext string
 		extra   []string
@@ -277,6 +289,7 @@ func TestReversibleArchive(t *testing.T) {
 				t.Fatalf("archive: %v\n%s", err, o)
 			}
 			checkArchive(t, src, out)
+			archivePixels[c.to] = pixelHash(t, bin, out)
 			if a, b := fileSize(t, src), fileSize(t, out); b >= a {
 				t.Errorf("archive %d bytes, the source %d", b, a)
 			}

@@ -200,8 +200,8 @@ func (a *reversibleArchive) checkLevel(lvl source.Level) error {
 		}
 		return nil
 	}
-	// The stored compression: wsireader's SVS and OME-TIFF readers don't
-	// name JPEG XL, which their formats don't define.
+	// The stored compression tag, as the archive wrote it: SVS and
+	// OME-TIFF don't define JPEG XL.
 	comp, _ := source.StoredShort(lvl, tiff.TagCompression)
 	if _, ok := source.StoredShort(lvl, tiff.TagWSISourcePhotometric); comp != tiff.CompressionJPEGXL || !ok {
 		return unsupportedOp(fmt.Errorf("--reversible --codec jpeg restores a reversible JPEG XL archive (made with --codec jpegxl --reversible); level %d isn't one (compression %d, no tag %d)",
