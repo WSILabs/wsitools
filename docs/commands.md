@@ -643,9 +643,22 @@ DICOM.
 
 **Reading an archive.** Few viewers open JPEG XL: OpenSlide and
 Bio-Formats/QuPath can't, nor can any SVS or OME-TIFF reader, which is why
-those archives need `--allow-nonconformant`. wsireader reads every archive,
-and tifffile/imagecodecs and GDAL read JPEG XL tiles in a TIFF (compression
-50002). Restore an archive before viewing it elsewhere.
+those archives need `--allow-nonconformant`. Restore an archive before
+viewing it elsewhere.
+- **wsireader** restores every archive and reads its metadata. It decodes the
+  pixels of a TIFF, COG-WSI or DICOM archive, but its SVS and OME-TIFF
+  readers don't decode JPEG XL tiles.
+- **tifffile and imagecodecs** decode every archive, SVS and OME-TIFF
+  included (tested with tifffile 2026.12.12 and imagecodecs 2026.11.11,
+  wsitools#215). Their pixels match wsireader's decode exactly.
+- **GDAL** reads JPEG XL tiles in a TIFF (compression 50002).
+
+A decoded archive's pixels are close to the source's, not equal. A JPEG XL
+decoder turns the recompressed JPEG's coefficients into pixels its own way.
+The mean difference was 0.45 to 0.8 levels for YCbCr JPEGs (239551, and a
+wsitools JPEG TIFF of CMU-1-Small-Region) and about 3.5 (max 54) for
+Aperio's RGB JPEGs (CMU-1-Small-Region). The JPEGs themselves come back
+byte for byte when restored.
 
 **How to tell an archive.** `info` shows its levels as
 `jpegxl (reversible)`, with the quality of the JPEGs they rebuild, and its

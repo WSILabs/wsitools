@@ -192,7 +192,15 @@ every tile's JPEG header.
     `validate` must pass on archive and restore.
   - `info` and `validate` show the marks.
 - **Interop:** tifffile/imagecodecs decodes the archive's pixels to the
-  source's.
+  source's. Run by hand on 2026-12-28 (wsitools#215) with tifffile
+  2026.12.12 and imagecodecs 2026.11.11:
+  - It decoded every archive (SVS, OME-TIFF, TIFF, COG-WSI), identically to
+    wsireader's libjxl decode where wsireader decodes one.
+  - Against the source JPEGs' decode, mean 0.45 to 0.8 for YCbCr JPEGs, and
+    about 3.5 (max 54) for Aperio's RGB JPEGs: a JPEG XL decoder's own
+    decode of the coefficients. The JPEGs restore byte for byte.
+  - wsireader's SVS and OME-TIFF readers don't decode JPEG XL tiles
+    (reported to wsireader).
 
 ## Build order
 
