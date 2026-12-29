@@ -199,6 +199,17 @@ every tile's JPEG header.
   - Against the source JPEGs' decode, mean 0.45 to 0.8 for YCbCr JPEGs, and
     about 3.5 (max 54) for Aperio's RGB JPEGs: a JPEG XL decoder's own
     decode of the coefficients. The JPEGs restore byte for byte.
+  - The RGB JPEGs' gap is mostly a uniform darkening of
+    `(1024 mod q_DC)/8` levels per channel. libjxl's encoder stores the
+    level shift of a non-YCbCr JPEG's DC as `1024 / q_DC` rounded down
+    (enc_frame.cc in 0.13.0). Reconstruction subtracts the same value, so
+    JPEGs rebuild exactly; decoders (libjxl, jxl-oxide 0.12.6, which
+    agree) are short by the remainder. Aperio's `q_DC` of 27 gives 3.125,
+    measured −3.13 (signed mean). The 3.8 absolute mean adds the usual
+    IDCT rounding. Found by the wsireader team, 2026-12-29.
+  - A check that compares an archive's decoded pixels with the source
+    JPEG's decode must allow up to `(q_DC − 1)/8` levels of uniform
+    darkening for RGB JPEG sources.
   - wsireader's SVS and OME-TIFF readers didn't decode JPEG XL tiles.
     They do since wsireader v0.100.0, and `TestReversibleArchive` checks
     that every archive decodes to the same pixels.

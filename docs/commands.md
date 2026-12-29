@@ -660,6 +660,15 @@ wsitools JPEG TIFF of CMU-1-Small-Region) and about 3.5 (max 54) for
 Aperio's RGB JPEGs (CMU-1-Small-Region). The JPEGs themselves come back
 byte for byte when restored.
 
+RGB JPEGs (Adobe APP14 transform 0, as Aperio writes) decode darker, by a
+nearly uniform `(1024 mod q_DC)/8` levels per channel, where `q_DC` is the
+JPEG's DC quantizer: at most `(q_DC − 1)/8`. libjxl's encoder stores the
+JPEG level shift of such a JPEG's DC as `1024 / q_DC` rounded down. libjxl
+and jxl-oxide subtract the same value to rebuild the JPEG, so it comes back
+exact, but their pixel decodes are short by the remainder. Aperio's DC
+quantizer is 27: 3.125 levels, measured −3.13 on average. YCbCr JPEGs
+don't show it, since the shift passes through the color transform there.
+
 **How to tell an archive.** `info` shows its levels as
 `jpegxl (reversible)`, with the quality of the JPEGs they rebuild, and its
 provenance as `Reversible archive`, such as
