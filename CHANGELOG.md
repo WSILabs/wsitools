@@ -44,6 +44,13 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Changed
 
+- wsireader v0.100.0. Its SVS and OME-TIFF readers decode JPEG XL, WebP,
+  AVIF and HTJ2K tiles (TIFF compression 50002, 50001, 60001 and 60003), so
+  `region`, `hash --mode pixel`, `convert` and the rest read the
+  `--allow-nonconformant` SVS and OME-TIFF files wsitools writes, reversible
+  JPEG XL archives included. SVS also gains Deflate. A JPEG XL stream with
+  splines, oversized frames or an oversized ICC profile is refused as over
+  the decode budget.
 - `sparsify --rect` streams its rebuilt levels (wsitools#212), as `crop
   --lossless` has since 0.49.0. The retile engine reads the window from
   the source, computing level 0 only to feed the smaller levels, and spools

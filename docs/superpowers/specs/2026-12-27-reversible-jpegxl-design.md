@@ -199,8 +199,9 @@ every tile's JPEG header.
   - Against the source JPEGs' decode, mean 0.45 to 0.8 for YCbCr JPEGs, and
     about 3.5 (max 54) for Aperio's RGB JPEGs: a JPEG XL decoder's own
     decode of the coefficients. The JPEGs restore byte for byte.
-  - wsireader's SVS and OME-TIFF readers don't decode JPEG XL tiles
-    (reported to wsireader).
+  - wsireader's SVS and OME-TIFF readers didn't decode JPEG XL tiles.
+    They do since wsireader v0.100.0, and `TestReversibleArchive` checks
+    that every archive decodes to the same pixels.
 
 ## Build order
 
