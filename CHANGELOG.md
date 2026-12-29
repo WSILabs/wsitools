@@ -4,6 +4,8 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-29
+
 ### Added
 
 - A dry run for any convert into SVS, TIFF, OME-TIFF, COG-WSI or DICOM, and
