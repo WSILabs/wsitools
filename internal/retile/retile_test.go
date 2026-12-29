@@ -3,6 +3,7 @@ package retile
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	stdjpeg "image/jpeg"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/wsilabs/wsireader"
 	_ "github.com/wsilabs/wsireader/decoder/all"
@@ -155,4 +157,64 @@ func (stubJPEG) EncodeTile(rgb []byte, w, h int) ([]byte, error) {
 		return nil, err
 	}
 	return b.Bytes(), nil
+}
+
+// cancelingEncoder encodes as stubJPEG does, a little slowly, and cancels the
+// run on its n-th tile: on the second-to-last, the source has been read and
+// flushed, so the cancel lands while the encoders drain.
+type cancelingEncoder struct {
+	mu     sync.Mutex
+	n      int
+	calls  int
+	cancel context.CancelFunc
+}
+
+func (e *cancelingEncoder) EncodeTile(rgb []byte, w, h int) ([]byte, error) {
+	e.mu.Lock()
+	e.calls++
+	if e.calls == e.n {
+		e.cancel()
+	}
+	e.mu.Unlock()
+	time.Sleep(5 * time.Millisecond)
+	return stubJPEG{}.EncodeTile(rgb, w, h)
+}
+
+// TestRunReportsCancelAfterRead (wsitools#222): a cancel that lands after the
+// source was read, while tiles are still being encoded, makes Run return
+// context.Canceled. The encoders drop the queued tiles, so a nil return
+// would report an incomplete pyramid as done.
+func TestRunReportsCancelAfterRead(t *testing.T) {
+	path := filepath.Join(testdir(), "svs", "CMU-1-Small-Region.svs")
+	if _, err := os.Stat(path); err != nil {
+		t.Skipf("fixture missing: %v", err)
+	}
+	slide, err := wsireader.OpenFile(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer slide.Close()
+	l0 := slide.Default().Levels[0]
+	srcW, srcH := l0.Size.W, l0.Size.H
+	levels := ComputeLevels(wsireader.Size{W: srcW, H: srcH}, 256, 256, 1, 2, octaveCount(srcW, srcH))
+	total := 0
+	for _, l := range levels {
+		total += l.Cols * l.Rows
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sink := &captureSink{}
+	err = Run(ctx, Spec{
+		Slide:     slide,
+		SrcRegion: wsireader.Region{Size: wsireader.Size{W: srcW, H: srcH}},
+		OutL0:     wsireader.Size{W: srcW, H: srcH},
+		Levels:    levels,
+		Kernel:    resample.Nearest,
+		Encoder:   &cancelingEncoder{n: total - 1, cancel: cancel},
+		Sink:      sink,
+		Workers:   1,
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run returned %v after a cancel, want context.Canceled", err)
+	}
 }
