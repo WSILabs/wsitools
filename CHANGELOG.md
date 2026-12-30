@@ -18,7 +18,9 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `apply` is refused with `--lossless`, `--reversible` and a copy into BIF,
   and in a build without lcms2. On a source with no profile it keeps the
   pixels, with a note. `capabilities --json` reports `icc_apply`, and the
-  dry run reports `icc`.
+  dry run reports `icc`. `transcode` takes `--icc` as `convert` does.
+  `pyramidize` and `sparsify` take `embed` and `ignore`, and refuse
+  `apply`, since they copy level 0's tiles as stored.
 - `region` writes the slide's ICC profile in the PNG (an `iCCP` chunk),
   under the default `--icc embed`. It wrote none before.
 

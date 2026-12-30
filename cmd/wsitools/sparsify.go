@@ -43,6 +43,7 @@ var (
 	sparsifyNoAssoc   bool
 	sparsifyDropAssoc []string
 	sparsifyDesc      string
+	sparsifyICC       string
 )
 
 var sparsifyCmd = &cobra.Command{
@@ -88,6 +89,14 @@ report as JSON, for a dry run or a real one.`,
 			return err
 		}
 		defer resetDesc()
+		resetICC, err := applyICC(args[0], sparsifyICC)
+		if err != nil {
+			return err
+		}
+		defer resetICC()
+		if err := refuseICCApply("sparsify"); err != nil {
+			return err
+		}
 		o := sparsifyArgs{
 			Input: args[0], Output: sparsifyOutput, Force: sparsifyForce, To: sparsifyTo, Rect: sparsifyRect,
 			Mask: sparsifyMask, MaskClass: sparsifyMaskClass,
@@ -143,6 +152,7 @@ func init() {
 	f.BoolVar(&sparsifyNoAssoc, "no-associated", false, "leave out the label, macro, thumbnail and overview")
 	addDropAssociatedFlag(f, &sparsifyDropAssoc)
 	addDescriptionFlag(f, &sparsifyDesc)
+	addICCCopyFlag(sparsifyCmd, &sparsifyICC)
 	rootCmd.AddCommand(sparsifyCmd)
 }
 

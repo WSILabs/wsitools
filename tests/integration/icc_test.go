@@ -249,3 +249,50 @@ func TestICCApplyNoProfile(t *testing.T) {
 		t.Errorf("plan icc %q, level 0 %s, notes %q; want embed, copied, the note", p.ICC, p.Levels[0].Tiles, p.Notes)
 	}
 }
+
+// TestICCCopyCommands: transcode takes --icc as convert does; pyramidize
+// and sparsify, which copy level 0's tiles as stored, take embed and
+// ignore and refuse apply.
+func TestICCCopyCommands(t *testing.T) {
+	bin := buildOnce(t)
+	dir := t.TempDir()
+	in := filepath.Join(dir, "c.svs")
+	if o, err := runCLI(bin, "crop", "--rect", "2000,2000,4000,3000", "-f", "-o", in, iccSource(t)); err != nil {
+		t.Fatalf("crop: %v\n%s", err, o)
+	}
+	flat := filepath.Join(dir, "flat.svs")
+	if o, err := runCLI(bin, "depyramidize", "-f", "-o", flat, in); err != nil {
+		t.Fatalf("depyramidize: %v\n%s", err, o)
+	}
+	src := slideICC(t, in)
+	for _, c := range []struct {
+		name string
+		args []string
+		in   string
+	}{
+		{"transcode", []string{"transcode", "--codec", "jpeg2000"}, in},
+		{"pyramidize", []string{"pyramidize"}, flat},
+		{"sparsify", []string{"sparsify"}, in},
+	} {
+		for _, choice := range []string{"embed", "ignore", "apply"} {
+			out := filepath.Join(dir, c.name+"-"+choice+".svs")
+			o, err := runCLI(bin, append(c.args, "--icc", choice, "-f", "-o", out, c.in)...)
+			if choice == "apply" && c.name != "transcode" {
+				if err == nil || !strings.Contains(o, "--icc apply converts the pixels") {
+					t.Errorf("%s --icc apply: want the refusal, got %v\n%s", c.name, err, o)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatalf("%s --icc %s: %v\n%s", c.name, choice, err, o)
+			}
+			want := 0
+			if choice == "embed" {
+				want = src
+			}
+			if n := slideICC(t, out); n != want {
+				t.Errorf("%s --icc %s: profile %d bytes, want %d", c.name, choice, n, want)
+			}
+		}
+	}
+}
