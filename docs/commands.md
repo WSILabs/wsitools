@@ -87,31 +87,61 @@ wsitools dump-ifds --raw-full slide.svs   # disable truncation of long arrays / 
 TIFF-only; does not apply to DICOM.
 
 ### `region`
-Extract a rectangular pixel region as PNG. Analog of `openslide-write-png`.
+Extract a rectangular pixel region as one flat image: PNG, JPEG or TIFF,
+chosen by the output's extension (`.png`, `.jpg`, `.tif`). Analog of
+`openslide-write-png` and of ImageScope's Extract Region.
 
 ```sh
 wsitools region --x 10000 --y 8000 --w 1024 --h 1024 --level 0 -o tile.png slide.svs
 wsitools region --pyramid 1 --z 0 --rect 0,0,1024,1024 --level 0 -o z0.png zstack/
+wsitools region --rect 10000,8000,4096,4096 --scale 0.3 -o roi.jpg slide.svs
+wsitools region --rect 10000,8000,4096,4096 --size 1000 -o roi.tif slide.svs
 ```
 
 `--pyramid N` and `--z N` choose the image to read, numbered as `info` lists
 them (default: pyramid 0 at its nominal focal plane). `--image` is the old
 name of `--pyramid` and still works.
 
-`--max-size N` writes a preview instead: the region (level-0 coordinates;
-the whole slide when `--rect` is omitted) scaled to at most N pixels on its
-long side, never upscaled. It reads, a strip at a time, from the coarsest
-level that still has the detail, so it works on any readable slide, whether
-or not it embeds a thumbnail and however few levels it has, and memory
-stays small however large the slide is. It replaces `--level`.
+**Size.** `--level N` reads the rectangle, in that level's coordinates, at
+the level's own scale. The other three take it in level-0 coordinates (the
+whole slide when `--rect` is omitted) and write it at any size, scaled
+down, never up:
 
-```sh
-wsitools region --max-size 512 -o preview.png slide.svs
-```
+| Flag | Output size |
+|---|---|
+| `--scale S` | the region times S, more than 0 and at most 1 (`0.3` is 30%) |
+| `--size W` / `--size W,H` | W pixels wide, the height keeping the aspect ratio; or W × H |
+| `--max-size N` | at most N pixels on the long side |
+
+They read, a strip at a time, from the coarsest level that still has the
+detail, so they work on any readable slide, whether or not it embeds a
+thumbnail and however few levels it has, and memory stays near the output's
+size however large the region is. An output larger than its region is
+refused (wsitools#137).
+
+**Filter.** `--resample` chooses how the scaled modes shrink: `area` (the
+default) averages, for each output pixel, the source area it covers, with
+border pixels weighted by how much of them falls inside. It never rings, and
+at 2×, 4× and 8× it is the plain block average, as before. `lanczos` is
+sharper and aliases less, but leaves a halo of up to 10–25 levels at hard
+edges such as dark nuclei; `bilinear` and `nearest` are for special cases
+(`nearest` keeps exact source values, for masks).
+
+**Formats.**
+
+| Extension | Written as | ICC profile (`--icc embed`) |
+|---|---|---|
+| `.png` | 8-bit RGB (or RGBA, `--format rgba`) | `iCCP` chunk |
+| `.jpg`, `.jpeg` | baseline JPEG, 4:4:4, `--quality` (default 90) | APP2 `ICC_PROFILE` segments |
+| `.tif`, `.tiff` | baseline TIFF, Deflate strips with horizontal differencing; RGB or RGBA; BigTIFF past the classic size | tag 34675 |
+
+A JPEG holds at most 65,535 pixels on a side. An output whose pixels
+wouldn't fit in the memory limit (`--max-memory`) is refused before
+anything is read, with its size in the message.
 
 `--icc embed|apply|ignore` chooses what happens to the slide's ICC profile:
-embedded in the PNG (the default), applied to convert the pixels to sRGB, or
-left out. See [ICC profiles](#icc-profiles).
+embedded in the image (the default), applied to convert the pixels to sRGB,
+or left out. See [ICC profiles](#icc-profiles).
 
 ### `extract`
 Save an associated image (label / macro / thumbnail / overview) as PNG (default)
@@ -860,8 +890,8 @@ wsitools convert --to tiff --icc apply -o srgb.tiff slide.svs
 wsitools region --max-size 1024 --icc apply -o preview.png slide.svs
 ```
 
-- **`region`** writes the profile in the PNG's `iCCP` chunk under `embed`.
-  It used to write none.
+- **`region`** writes the profile into its image under `embed`: a PNG
+  `iCCP` chunk, JPEG APP2 segments or TIFF tag 34675. It used to write none.
 - **`apply` re-encodes.** A convert that would copy tiles re-encodes them
   instead, in the source's codec at its estimated quality, as `--factor`
   does; a lossless JPEG 2000 source stays lossless. `--lossless`,

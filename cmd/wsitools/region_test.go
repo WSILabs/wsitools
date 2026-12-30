@@ -265,8 +265,8 @@ func TestRegionExtensionCheck(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected non-zero exit, got success\n%s", output)
 	}
-	if !strings.Contains(string(output), "only PNG output is supported") {
-		t.Errorf("want 'only PNG output is supported' in error, got: %s", output)
+	if !strings.Contains(string(output), "name a .png, .jpg (.jpeg) or .tif (.tiff) file") {
+		t.Errorf("want the supported extensions in the error, got: %s", output)
 	}
 }
 

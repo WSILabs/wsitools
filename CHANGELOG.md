@@ -21,6 +21,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   dry run reports `icc`.
 - `region` writes the slide's ICC profile in the PNG (an `iCCP` chunk),
   under the default `--icc embed`. It wrote none before.
+- `region` writes JPEG (`.jpg`, with `--quality`, 4:4:4) and TIFF
+  (`.tif`, Deflate, BigTIFF when large) as well as PNG, by the output's
+  extension, and takes `--scale S` or `--size W[,H]` to write a level-0
+  rectangle at any size, never larger than the region (wsitools#137).
+  `--resample area|lanczos|bilinear|nearest` chooses the filter for
+  `--scale`, `--size` and `--max-size`; `area`, the default, is an exact
+  area average. An output that wouldn't fit in the memory limit is refused
+  before anything is read, with its size.
 
 ### Changed
 

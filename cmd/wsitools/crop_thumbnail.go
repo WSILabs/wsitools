@@ -148,12 +148,12 @@ func encodeThumbnailJPEG(rgb []byte, tw, th, quality int) ([]byte, error) {
 }
 
 // readScaledRGB reads the level-0 rectangle rect of plane scaled to tw×th
-// as RGB888, through ScaledStrips (Box) in strips of stripH rows: it
+// as RGB888, through ScaledStrips with kernel in strips of stripH rows: it
 // decodes from the coarsest level with the detail, a strip at a time, so
 // memory stays bounded however large rect is. A non-nil srgb converts the
 // strips from its ICC profile to sRGB (--icc apply); srgb is plane's slide.
-func readScaledRGB(plane *wsireader.Plane, srgb *wsireader.Slide, rect wsireader.Region, tw, th, stripH int) ([]byte, error) {
-	it := plane.ScaledStrips(rect, wsireader.Size{W: tw, H: th}, stripH, wsireader.WithStripKernel(otresample.Box))
+func readScaledRGB(plane *wsireader.Plane, srgb *wsireader.Slide, kernel otresample.Kernel, rect wsireader.Region, tw, th, stripH int) ([]byte, error) {
+	it := plane.ScaledStrips(rect, wsireader.Size{W: tw, H: th}, stripH, wsireader.WithStripKernel(kernel))
 	defer it.Close()
 	rgb := make([]byte, tw*th*3)
 	filled := 0
@@ -197,7 +197,7 @@ func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, 
 	if source.WriteSRGB() {
 		srgb = slide
 	}
-	rgb, err := readScaledRGB(source.WritePlane(slide), srgb, rect, tw, th, th)
+	rgb, err := readScaledRGB(source.WritePlane(slide), srgb, otresample.Box, rect, tw, th, th)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("thumbnail %w", err)
 	}
