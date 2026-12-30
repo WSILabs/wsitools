@@ -35,6 +35,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   was a warning for SVS and OME-TIFF; wsireader's `nonstandard-compression`
   warning now covers why. For those formats it still says how to restore
   the archive.
+- wsireader v0.102.0, with github.com/WSILabs/dicom v1.1.0-wsilabs.5:
+  - `validate` warns (`photometric-mismatch`) when a DICOM JPEG XL
+    instance's Photometric Interpretation contradicts how its frames are
+    coded (wsitools#230). wsitools' own JPEG XL output passes.
+  - DICOM series with an Extended Offset Table in Explicit VR now open;
+    before, they failed or ran out of memory.
+  - A crafted DICOM header can no longer make reading it allocate
+    gigabytes, in wsireader or in the `label`/`macro`/`thumbnail`/
+    `overview` edits of a DICOM series. Those edits now also read files
+    with an undefined-length UN element, and refuse a truncated file
+    instead of reading part of it.
 
 ## [0.51.0] - 2026-12-29
 
