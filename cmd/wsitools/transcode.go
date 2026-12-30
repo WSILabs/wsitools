@@ -37,6 +37,7 @@ func init() {
 	addDropAssociatedFlag(transcodeCmd.Flags(), &cvDropAssoc)
 	addDescriptionFlag(transcodeCmd.Flags(), &cvDescription)
 	addReversibleFlag(transcodeCmd.Flags(), &cvReversible)
+	addICCFlag(transcodeCmd, &cvICC)
 	transcodeCmd.Flags().StringVar(&cvTileOrder, "tile-order", "row-major", "tile emission order (row-major|column-major|hilbert|morton)")
 	transcodeCmd.Flags().StringVar(&cvBigTIFFFlag, "bigtiff", "auto", "auto|on|off")
 	transcodeCmd.Flags().BoolVar(&cvAllowNonconformant, "allow-nonconformant", false, "write a valid-but-non-readable output with a warning")

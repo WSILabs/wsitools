@@ -37,6 +37,7 @@ var (
 	pyrNoAssoc   bool
 	pyrDropAssoc []string
 	pyrDesc      string
+	pyrICC       string
 	pyrRatio     int
 	pyrFactors   string
 	pyrQuality   int
@@ -83,6 +84,14 @@ NDPI inputs; slides of several scanned regions, focal planes or channels.`,
 			return err
 		}
 		defer resetDesc()
+		resetICC, err := applyICC(args[0], pyrICC)
+		if err != nil {
+			return err
+		}
+		defer resetICC()
+		if err := refuseICCApply("pyramidize"); err != nil {
+			return err
+		}
 		factors, err := parseLevelFactors(pyrFactors)
 		if err != nil {
 			return withCode(codeUsage, "", err)
@@ -106,6 +115,7 @@ func init() {
 	f.BoolVar(&pyrNoAssoc, "no-associated", false, "leave out the label, macro, thumbnail and overview")
 	addDropAssociatedFlag(f, &pyrDropAssoc)
 	addDescriptionFlag(f, &pyrDesc)
+	addICCCopyFlag(pyramidizeCmd, &pyrICC)
 	rootCmd.AddCommand(pyramidizeCmd)
 }
 

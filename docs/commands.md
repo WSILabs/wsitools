@@ -526,6 +526,8 @@ IFE in the attribute `wsitools-sparsify`.
 `--dry-run` reports what would be dropped and writes nothing; `--json` prints
 the report as JSON for a dry run or a real one (see
 [machine-interface.md](machine-interface.md#sparsify-dry-run)).
+`--icc embed|ignore` keeps or drops the ICC profile (see
+[ICC profiles](#icc-profiles)).
 
 Refused in this version, before any work: slides of several scanned regions,
 focal planes or channels; MRXS and BIF (their tiles overlap); a source whose
@@ -755,7 +757,8 @@ with factors to add. The output records how its levels were made, as
 prints the report (see
 [machine-interface.md](machine-interface.md#pyramidize-report)).
 `--no-associated`, `--drop-associated` and `--description` work as for
-depyramidize.
+depyramidize. `--icc embed|ignore` keeps or drops the ICC profile (see
+[ICC profiles](#icc-profiles)).
 
 **IFE** (wsitools#225): an IFE's layers are 2× apart down to one 256-pixel
 tile, by format, so an IFE takes `--level-ratio 2` or a record of 2× steps,
@@ -846,8 +849,9 @@ Aperio Image, wsitools/0.49.0
 
 ### ICC profiles
 
-`convert`, `crop`, `downsample` and `region` take `--icc embed|apply|ignore`,
-the choices of ImageScope's Extract Region (wsitools#134):
+`convert`, `transcode`, `crop`, `downsample` and `region` take
+`--icc embed|apply|ignore`, the choices of ImageScope's Extract Region
+(wsitools#134). `pyramidize` and `sparsify` take `embed` and `ignore`:
 
 | `--icc` | Pixels | Profile written |
 |---|---|---|
@@ -866,7 +870,8 @@ wsitools region --max-size 1024 --icc apply -o preview.png slide.svs
   instead, in the source's codec at its estimated quality, as `--factor`
   does; a lossless JPEG 2000 source stays lossless. `--lossless`,
   `--reversible` and a BIF without `--codec jpeg`, `--factor` or
-  `--target-mag` copy tiles as stored, so they refuse `apply`.
+  `--target-mag` copy tiles as stored, so they refuse `apply`. So do
+  `pyramidize` and `sparsify`, which copy level 0's tiles as stored.
 - **Only images the profile describes are converted:** the pyramid, and
   the associated images wsireader reports as built from it (an Aperio
   thumbnail). Labels, macros and overviews come from other cameras and

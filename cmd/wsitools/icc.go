@@ -27,6 +27,14 @@ func addICCFlag(cmd *cobra.Command, p *string) {
 	cmd.Flags().StringVar(p, "icc", "embed", iccUsage)
 }
 
+// addICCCopyFlag registers --icc on cmd, a command that copies level 0's
+// tiles as stored (pyramidize, sparsify): apply is refused there, by
+// refuseICCApply.
+func addICCCopyFlag(cmd *cobra.Command, p *string) {
+	cmd.Flags().StringVar(p, "icc", "embed", "the source's ICC profile: embed (write it) or ignore (write none); "+
+		"apply is refused, since level 0's tiles are copied as stored")
+}
+
 // parseICC parses an --icc value.
 func parseICC(s string) (source.ColorChoice, error) {
 	switch s {
