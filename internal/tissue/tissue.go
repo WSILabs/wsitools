@@ -1,6 +1,6 @@
 // Package tissue finds stained tissue in a low-resolution RGB picture of a
-// slide. It is a port of openscope-qt's tissue detector (src/Tissue.cpp:
-// tissue::score + tissue::mask with default Params), used to write the
+// slide. It is a port of a C++ tissue detector (its score and mask steps,
+// with the default parameters), used to write the
 // Probability_Image of a BIF (wsitools#13).
 //
 // Each pixel scores its CIELAB distance from the glass color, counting lightness

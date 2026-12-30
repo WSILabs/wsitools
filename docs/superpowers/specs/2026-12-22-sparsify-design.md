@@ -20,7 +20,7 @@ shared blank tile, or left empty where the format allows it.
 | Savings survey over 34 full-size slides | `scripts/qa/sparse-survey` | #159 |
 | Blank tile matched to a level's own tiles (JPEG tables, Aperio RGB framing, restart intervals) | `internal/blanktile` | #161 |
 | Tile-copy verifier: every output tile checked against its source | `internal/tileverify`, `scripts/qa/tile-verify` | #162 |
-| Tissue detector (port of OpenScope's) | `internal/tissue` | (BIF, #13) |
+| Tissue detector (a port of a C++ detector) | `internal/tissue` | (BIF, #13) |
 | Tile decisions, tuned on the fixture pool | `internal/sparsify`, `scripts/qa/sparsify-plan` | #165, #166 |
 | The command's plan, `--dry-run` and `--json` | `cmd/wsitools/sparsify*.go` | #167 |
 | Writing the TIFF family, provenance, `info` | `cmd/wsitools/sparsify_write.go` | #169 |
@@ -122,7 +122,7 @@ to GeoJSON with wsiannotations first.
 pinned to a release, through its Go module, whose cgo build compiles the
 library's sources: `internal/maskfile`) to read the GeoJSON and do the geometry: the union, holes,
 repair, and the margin. Clipper2 then does the polygon work, as it does for
-OpenScope, so a mask reviewed in OpenScope keeps exactly the same tiles here.
+front ends, so a mask reviewed in a front end keeps exactly the same tiles here.
 wsitools already links C libraries for its codecs; this one is C++, so builds
 need a C++ toolchain. The `nowsiannotations` build tag leaves it out, as
 `nohtj2k` does for HTJ2K. Without it, `--mask` fails with an error saying it

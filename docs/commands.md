@@ -1037,7 +1037,7 @@ in its top third, where BIF readers crop the label (a DP 200 has no separate
 label or thumbnail image). The `Probability_Image` tissue map is written where
 it can be exact: a BIF source's own map is carried, and a synthesized overview
 gets one from tissue detection on the pyramid thumbnail (a port of
-openscope-qt's detector). An overview taken from another vendor's photo gets
+a C++ tissue detector). An overview taken from another vendor's photo gets
 none, since where the scanned tissue sits in that photo isn't recorded.
 Limitations: single-AOI, no Z.
 
