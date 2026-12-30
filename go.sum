@@ -1,7 +1,7 @@
 github.com/VividCortex/ewma v1.2.0 h1:f58SaIzcDXrSy3kWaHNvuJgJ3Nmz59Zji6XoJR/q1ow=
 github.com/VividCortex/ewma v1.2.0/go.mod h1:nz4BbCtbLyFDeC9SUHbtcT5644juEuWfUAUnGx7j5l4=
-github.com/WSILabs/dicom v1.1.0-wsilabs.2 h1:fRXWKbGs8WslHZu+DeIZIykVNY3t4xqh2CkkzNTzmBg=
-github.com/WSILabs/dicom v1.1.0-wsilabs.2/go.mod h1:xSi6Eyn0p5BUZdFnedNUZgN9dgyQQDzOOddzl3i86aM=
+github.com/WSILabs/dicom v1.1.0-wsilabs.5 h1:N8ScYDju1TbOb0K8TvMYmyBCB0F8qi5BrymW6EjIvNk=
+github.com/WSILabs/dicom v1.1.0-wsilabs.5/go.mod h1:xSi6Eyn0p5BUZdFnedNUZgN9dgyQQDzOOddzl3i86aM=
 github.com/acarl005/stripansi v0.0.0-20180116102854-5a71ef0e047d h1:licZJFw2RwpHMqeKTCYkitsPqHNxTmd4SNR5r94FGM8=
 github.com/acarl005/stripansi v0.0.0-20180116102854-5a71ef0e047d/go.mod h1:asat636LX7Bqt5lYEZ27JNDcqxfjdBQuJ/MM4CN/Lzo=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
@@ -24,8 +24,8 @@ github.com/vbauerster/mpb/v8 v8.12.0 h1:+gneY3ifzc88tKDzOtfG8k8gfngCx615S2ZmFM4l
 github.com/vbauerster/mpb/v8 v8.12.0/go.mod h1:V02YIuMVo301Y1VE9VtZlD8s84OMsk+EKN6mwvf/588=
 github.com/wsilabs/wsiannotations v0.1.4 h1:YGVTNA8jA3QsykFdvwNKlsRsy65I8Q7MaKw45iJDKcQ=
 github.com/wsilabs/wsiannotations v0.1.4/go.mod h1:e6TB/JFGp/vB8coaopW/2aFSia4vNLUOrd6alqjelEY=
-github.com/wsilabs/wsireader v0.101.0 h1:pVksaGszO2l74jHj+0RVJ3+OjZ4X5Lo3qcGe62VBPM8=
-github.com/wsilabs/wsireader v0.101.0/go.mod h1:KP8hnyE7SUnCp6cfLrb4c2QruPrCRs+im2AIdMxOrzE=
+github.com/wsilabs/wsireader v0.102.0 h1:rc9Qdkz9EYMdPrWUimxHAFaKQto2M81rQCcaiT1R1sg=
+github.com/wsilabs/wsireader v0.102.0/go.mod h1:THTLOI3ANhYGSr8+nc8qH+J5ux/+rPjzzQPpEKQ/64k=
 go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
 golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f h1:W3F4c+6OLc6H2lb//N1q4WpJkhzJCK5J6kUi1NTVXfM=
 golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f/go.mod h1:J1xhfL/vlindoeF/aINzNzt2Bket5bjo9sdOYzOsU80=

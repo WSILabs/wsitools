@@ -10,13 +10,13 @@ require (
 	golang.org/x/sys v0.41.0
 )
 
-require github.com/wsilabs/wsireader v0.101.0
+require github.com/wsilabs/wsireader v0.102.0
 
 require github.com/wsilabs/wsiannotations v0.1.4
 
 require (
 	github.com/VividCortex/ewma v1.2.0 // indirect
-	github.com/WSILabs/dicom v1.1.0-wsilabs.2
+	github.com/WSILabs/dicom v1.1.0-wsilabs.5
 	github.com/acarl005/stripansi v0.0.0-20180116102854-5a71ef0e047d // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
