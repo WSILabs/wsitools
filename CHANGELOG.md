@@ -1103,7 +1103,7 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `Probability_Image` tissue map (IFD 1 on a DP 200) is written where it can
   be exact: a BIF source's own map is carried through `convert`/`downsample`/
   `crop`, and a synthesized overview gets one from tissue detection on the
-  pyramid thumbnail (`internal/tissue`, a port of a C++ tissue detector;
+  pyramid thumbnail (`internal/tissue`, a port of openscope-qt's detector;
   Dice 0.98 against Roche's map on Ventana-1). An overview taken from another
   vendor's photo gets none.
 
