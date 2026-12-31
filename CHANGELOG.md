@@ -23,6 +23,14 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `apply`, since they copy level 0's tiles as stored.
 - `region` writes the slide's ICC profile in the PNG (an `iCCP` chunk),
   under the default `--icc embed`. It wrote none before.
+- `region` writes JPEG (`.jpg`, with `--quality`, 4:4:4) and TIFF
+  (`.tif`, Deflate, BigTIFF when large) as well as PNG, by the output's
+  extension, and takes `--scale S` or `--size W[,H]` to write a level-0
+  rectangle at any size, never larger than the region (wsitools#137).
+  `--resample area|lanczos|bilinear|nearest` chooses the filter for
+  `--scale`, `--size` and `--max-size`; `area`, the default, is an exact
+  area average. An output that wouldn't fit in the memory limit is refused
+  before anything is read, with its size.
 
 ### Changed
 
@@ -46,6 +54,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
     `overview` edits of a DICOM series. Those edits now also read files
     with an undefined-length UN element, and refuse a truncated file
     instead of reading part of it.
+- wsireader v0.103.0:
+  - Scaled reads are registered with the slide (wsireader#211). Each
+    strip of a scaled read used to be resampled on its own, which
+    stretched the output by about a source pixel, varied with the strip
+    height, and kept a 2× area average from being exact. Every output
+    scaled through it changes slightly: DZI and SZI, `convert` and
+    `downsample` levels made by scaling, regenerated thumbnails, and
+    `region --max-size`, `--scale` and `--size`. Copies at scale 1 don't
+    change.
+  - `region --resample area` is an exact area average at every ratio
+    (wsireader#200). At 2×, 4× and 8× it is byte for byte what it was.
 
 ## [0.51.0] - 2026-12-29
 

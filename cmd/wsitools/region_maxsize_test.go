@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wsilabs/wsireader"
+	otresample "github.com/wsilabs/wsireader/resample"
 
 	"github.com/wsilabs/wsitools/internal/source"
 )
@@ -71,7 +72,7 @@ func TestReadScaledRGBBoundedMemory(t *testing.T) {
 			tw, th := thumbDims(l0.W, l0.H, 512)
 			var rgb []byte
 			peak := peakHeapDuring(func() {
-				rgb, err = readScaledRGB(pl, nil, wsireader.Region{Size: l0}, tw, th, previewStripRows)
+				rgb, err = readScaledRGB(pl, nil, otresample.Box, wsireader.Region{Size: l0}, tw, th, previewStripRows)
 			})
 			if err != nil {
 				t.Fatal(err)

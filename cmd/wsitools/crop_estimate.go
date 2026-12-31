@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/wsilabs/wsireader"
+	otresample "github.com/wsilabs/wsireader/resample"
 
 	"github.com/wsilabs/wsitools/internal/codec"
 	"github.com/wsilabs/wsitools/internal/source"
@@ -108,7 +109,7 @@ func sampleLevelBytes(ctx context.Context, plane *wsireader.Plane, region wsirea
 			Origin: wsireader.Point{X: region.Origin.X + x0, Y: region.Origin.Y + y0},
 			Size:   wsireader.Size{W: x1 - x0, H: y1 - y0},
 		}
-		rgb, err := readScaledRGB(plane, nil, rect, tw, th, th)
+		rgb, err := readScaledRGB(plane, nil, otresample.Box, rect, tw, th, th)
 		if err != nil {
 			return 0, 0, fmt.Errorf("estimate: read level %d's tile (%d,%d): %w", i, c, r, err)
 		}
