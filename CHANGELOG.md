@@ -18,7 +18,9 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   `apply` is refused with `--lossless`, `--reversible` and a copy into BIF,
   and in a build without lcms2. On a source with no profile it keeps the
   pixels, with a note. `capabilities --json` reports `icc_apply`, and the
-  dry run reports `icc`.
+  dry run reports `icc`. `transcode` takes `--icc` as `convert` does.
+  `pyramidize` and `sparsify` take `embed` and `ignore`, and refuse
+  `apply`, since they copy level 0's tiles as stored.
 - `region` writes the slide's ICC profile in the PNG (an `iCCP` chunk),
   under the default `--icc embed`. It wrote none before.
 - `region` writes JPEG (`.jpg`, with `--quality`, 4:4:4) and TIFF
@@ -41,6 +43,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   was a warning for SVS and OME-TIFF; wsireader's `nonstandard-compression`
   warning now covers why. For those formats it still says how to restore
   the archive.
+- wsireader v0.102.0, with github.com/WSILabs/dicom v1.1.0-wsilabs.5:
+  - `validate` warns (`photometric-mismatch`) when a DICOM JPEG XL
+    instance's Photometric Interpretation contradicts how its frames are
+    coded (wsitools#230). wsitools' own JPEG XL output passes.
+  - DICOM series with an Extended Offset Table in Explicit VR now open;
+    before, they failed or ran out of memory.
+  - A crafted DICOM header can no longer make reading it allocate
+    gigabytes, in wsireader or in the `label`/`macro`/`thumbnail`/
+    `overview` edits of a DICOM series. Those edits now also read files
+    with an undefined-length UN element, and refuse a truncated file
+    instead of reading part of it.
 
 ## [0.51.0] - 2026-12-29
 
