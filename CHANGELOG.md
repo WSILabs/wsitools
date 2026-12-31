@@ -65,6 +65,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
     change.
   - `region --resample area` is an exact area average at every ratio
     (wsireader#200). At 2×, 4× and 8× it is byte for byte what it was.
+- wsireader v0.104.0. Lanczos kept its full width when a read enlarges an
+  axis (wsireader#212). wsitools never enlarges on purpose, but a DZI or
+  SZI level or a thumbnail can enlarge one axis by a hair when its size is
+  rounded; a few such pixels change, by at most 2 levels.
 
 ## [0.51.0] - 2026-12-29
 
