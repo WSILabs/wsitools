@@ -54,6 +54,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
     `overview` edits of a DICOM series. Those edits now also read files
     with an undefined-length UN element, and refuse a truncated file
     instead of reading part of it.
+- wsireader v0.103.0:
+  - Scaled reads are registered with the slide (wsireader#211). Each
+    strip of a scaled read used to be resampled on its own, which
+    stretched the output by about a source pixel, varied with the strip
+    height, and kept a 2× area average from being exact. Every output
+    scaled through it changes slightly: DZI and SZI, `convert` and
+    `downsample` levels made by scaling, regenerated thumbnails, and
+    `region --max-size`, `--scale` and `--size`. Copies at scale 1 don't
+    change.
+  - `region --resample area` is an exact area average at every ratio
+    (wsireader#200). At 2×, 4× and 8× it is byte for byte what it was.
 
 ## [0.51.0] - 2026-12-29
 
