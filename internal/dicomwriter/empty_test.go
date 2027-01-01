@@ -177,3 +177,114 @@ func TestEmptyTilesAllEmpty(t *testing.T) {
 		t.Fatal("an all-empty level was written")
 	}
 }
+
+// TestEmptyTilesDimensionIndex (wsitools#269): with the first tile column
+// and an inner tile row empty, the frames' Dimension Index Values still run
+// 1, 2, ... with no gaps, each the ordinal of the frame's column (row) among
+// those holding frames, in the order of their positions.
+func TestEmptyTilesDimensionIndex(t *testing.T) {
+	dir := os.Getenv("WSI_TOOLS_TESTDIR")
+	if dir == "" {
+		dir = "../../sample_files"
+	}
+	p := filepath.Join(dir, "svs", "CMU-1-Small-Region.svs")
+	if _, err := os.Stat(p); err != nil {
+		t.Skip("no CMU SVS fixture")
+	}
+	base, err := source.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer base.Close()
+	grid := base.Levels()[0].Grid()
+	if grid.X < 3 || grid.Y < 3 {
+		t.Skipf("level 0 is %v tiles; the test needs 3x3", grid)
+	}
+	const emptyRow = 1
+	src := holeySource{Source: base, empty: func(x, y int) bool { return x == 0 || y == emptyRow }}
+	var buf bytes.Buffer
+	if err := WriteVolumeInstance(&buf, src, 0, Options{EmptyTiles: true}); err != nil {
+		t.Fatal(err)
+	}
+	ds, err := dicom.Parse(bytes.NewReader(buf.Bytes()), int64(buf.Len()), nil)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	pf, err := ds.FindElementByTag(tag.PerFrameFunctionalGroupsSequence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := base.Levels()[0].TileSize()
+	cols, rows := map[int]bool{}, map[int]bool{}
+	for i, it := range pf.Value.GetValue().([]*dicom.SequenceItemValue) {
+		var idx []int
+		var col, row int
+		for _, e := range it.GetValue().([]*dicom.Element) {
+			switch e.Tag {
+			case tag.FrameContentSequence:
+				for _, fe := range e.Value.GetValue().([]*dicom.SequenceItemValue)[0].GetValue().([]*dicom.Element) {
+					if fe.Tag == tag.DimensionIndexValues {
+						idx = fe.Value.GetValue().([]int)
+					}
+				}
+			case tag.PlanePositionSlideSequence:
+				for _, pe := range e.Value.GetValue().([]*dicom.SequenceItemValue)[0].GetValue().([]*dicom.Element) {
+					switch pe.Tag {
+					case tag.ColumnPositionInTotalImagePixelMatrix:
+						col = pe.Value.GetValue().([]int)[0]
+					case tag.RowPositionInTotalImagePixelMatrix:
+						row = pe.Value.GetValue().([]int)[0]
+					}
+				}
+			}
+		}
+		tx, ty := (col-1)/ts.X, (row-1)/ts.Y
+		// Tile column tx is the tx-th present column (column 0 is empty);
+		// tile row ty is the ty+1-th present row above the empty one, the
+		// ty-th below it.
+		wantCol, wantRow := tx, ty+1
+		if ty > emptyRow {
+			wantRow = ty
+		}
+		if len(idx) != 2 || idx[0] != wantCol || idx[1] != wantRow {
+			t.Fatalf("frame %d, tile (%d,%d): Dimension Index Values %v, want [%d %d]", i, tx, ty, idx, wantCol, wantRow)
+		}
+		cols[idx[0]], rows[idx[1]] = true, true
+	}
+	for n, set := range map[string]map[int]bool{"column": cols, "row": rows} {
+		for i := 1; i <= len(set); i++ {
+			if !set[i] {
+				t.Errorf("%s index %d missing from 1..%d", n, i, len(set))
+			}
+		}
+	}
+	if len(cols) != grid.X-1 || len(rows) != grid.Y-1 {
+		t.Errorf("%d column and %d row indices, want %d and %d", len(cols), len(rows), grid.X-1, grid.Y-1)
+	}
+}
+
+// TestDimensionIndices: ordinals among the columns and rows present; with
+// all present, the tile's own column and row plus 1.
+func TestDimensionIndices(t *testing.T) {
+	col, row := dimensionIndices([]image.Point{{X: 5, Y: 2}, {X: 2, Y: 2}, {X: 9, Y: 7}, {X: 2, Y: 7}})
+	if col[2] != 1 || col[5] != 2 || col[9] != 3 || row[2] != 1 || row[7] != 2 || len(col) != 3 || len(row) != 2 {
+		t.Errorf("col %v, row %v", col, row)
+	}
+	var full []image.Point
+	for y := range 3 {
+		for x := range 4 {
+			full = append(full, image.Point{X: x, Y: y})
+		}
+	}
+	col, row = dimensionIndices(full)
+	for x := range 4 {
+		if col[x] != x+1 {
+			t.Errorf("full grid: column %d index %d", x, col[x])
+		}
+	}
+	for y := range 3 {
+		if row[y] != y+1 {
+			t.Errorf("full grid: row %d index %d", y, row[y])
+		}
+	}
+}

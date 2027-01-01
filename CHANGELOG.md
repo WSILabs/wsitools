@@ -35,6 +35,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- A sparse DICOM level's Dimension Index Values run 1, 2, ... over the
+  tile columns and rows that hold frames (wsitools#269). They were each
+  frame's tile column and row, so they skipped a whole column or row that
+  `sparsify` left out, and didn't start at 1 when it was the first. PS3.3
+  C.7.6.17.1 makes them ordinals starting from 1 and increasing by 1. A
+  level with every tile present is unchanged.
 - `pyramidize` no longer fails on a sparse DICOM level 0 ("sparse tile (no
   compressed bytes at this position)", wsitools#252): its missing frames
   stay missing, and a sparse IFE level 0's missing tiles stay out too.
