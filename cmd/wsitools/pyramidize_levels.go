@@ -42,7 +42,7 @@ func writePyramidized(ctx context.Context, r *pyrRun, prov string) error {
 	return writeTileCopy(src, r.slide, tileCopyJob{
 		input: r.args.Input, output: r.args.Output, target: r.target, force: r.args.Force,
 		noAssociated: r.args.NoAssociated, rawJP2K: rawJP2KTileCopyTag(r.args.Input, opened),
-		provenance: prov, stripProvenance: "depyramidize",
+		provenance: prov, stripProvenance: "depyramidize", keepProvenance: r.sparsifyRecord,
 		extraLevels:    func(w *streamwriter.Writer) error { return buildPyrLevels(ctx, r, w) },
 		extraLevelsCOG: func(w *cogwsiwriter.Writer) error { return buildPyrLevelsCOGWSI(ctx, r, w) },
 	})
@@ -208,8 +208,45 @@ func buildPyrLevels(ctx context.Context, r *pyrRun, w *streamwriter.Writer) erro
 		}
 		handles[i] = h
 	}
+	ep, err := r.sparseEngine(chain)
+	if err != nil {
+		return err
+	}
+	var blanks []*streamwriter.SharedTile
+	if r.sparse != nil {
+		// Each level's blank tile, encoded as its other tiles are.
+		for i, l := range levels {
+			b, err := encs[l.spec.Index].EncodeTile(flatRGB(l.spec.TileW, l.spec.TileH, r.sparse.bg), l.spec.TileW, l.spec.TileH)
+			if err != nil {
+				return fmt.Errorf("level %d's blank tile: %w", i+1, err)
+			}
+			st, err := handles[i].NewSharedTile(b)
+			if err != nil {
+				return fmt.Errorf("level %d's blank tile: %w", i+1, err)
+			}
+			blanks = append(blanks, st)
+		}
+	}
+	var sink retileSink = newStreamwriterSink(handles)
+	if blanks != nil {
+		sink = &sharedBlankSink{streamwriterSink: sink.(*streamwriterSink), blanks: blanks}
+	}
 	region := r.pyrRegion()
-	return runEngineRetileAt(ctx, r.slide, enginePlane{}, region, region.Size, chain, encs, newStreamwriterSink(handles), r.workers())
+	return runEngineRetileAt(ctx, r.slide, ep, region, region.Size, chain, encs, sink, r.workers())
+}
+
+// sparseEngine is the engine pass over r's level 0: with a sparse level 0,
+// chain's tiles over only dropped level-0 tiles are dropped, and the
+// dropped tiles are painted the background (wsitools#252).
+func (r *pyrRun) sparseEngine(chain []retile.LevelSpec) (enginePlane, error) {
+	if r.sparse == nil {
+		return enginePlane{}, nil
+	}
+	drop, err := r.sparse.dropped(chain)
+	if err != nil {
+		return enginePlane{}, err
+	}
+	return enginePlane{dropped: drop, prepare: r.sparse.paint}, nil
 }
 
 // buildPyrLevelsCOGWSI is buildPyrLevels for COG-WSI.
@@ -234,8 +271,12 @@ func buildPyrLevelsCOGWSI(ctx context.Context, r *pyrRun, w *cogwsiwriter.Writer
 		}
 		handles[i], specs[i] = h, l.spec
 	}
+	ep, err := r.sparseEngine(chain)
+	if err != nil {
+		return err
+	}
 	region := r.pyrRegion()
-	return runEngineRetileAt(ctx, r.slide, enginePlane{}, region, region.Size, chain, encs, newCogwsiSink(handles, specs), r.workers())
+	return runEngineRetileAt(ctx, r.slide, ep, region, region.Size, chain, encs, newCogwsiSink(handles, specs), r.workers())
 }
 
 // writePyramidizedDICOM writes r's output as a DICOM series: level 0's
@@ -279,13 +320,21 @@ func writePyramidizedDICOM(ctx context.Context, r *pyrRun, opened source.Source,
 	if err != nil {
 		return err
 	}
+	ep, err := r.sparseEngine(chain)
+	if err != nil {
+		return err
+	}
+	// A sparse level 0's missing frames stay missing, and so do the rebuilt
+	// frames over only those (EmptyTiles, wsitools#252); sparsify's record
+	// stays beside pyramidize's, as it does in the TIFF family.
 	return runDICOMEngine(ctx, r.slide, region, region.Size, "", 0, r.workers(), opened.Format(), md, opened.Associated(), dicomwriter.Options{
 		Associated:            !r.args.NoAssociated,
 		L0ImageType:           []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 		Identity:              dicomIdentity(md, r.args.Input),
-		DerivationDescription: prov,
+		EmptyTiles:            true,
+		DerivationDescription: joinProvenance(r.sparsifyRecord, prov),
 		LossyHistory:          lossy.reencoded(true, src0.Size()),
-	}, r.args.Output, r.args.Force, &dicomEngineExtra{storedL0: l0, levels: chain, enc: encs, comp: comp})
+	}, r.args.Output, r.args.Force, &dicomEngineExtra{storedL0: l0, levels: chain, enc: encs, comp: comp, dropped: ep.dropped, prepare: ep.prepare})
 }
 
 // withoutProvenance is desc without the provenance the wsitools command cmd

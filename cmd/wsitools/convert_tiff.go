@@ -163,6 +163,9 @@ type tiffCopyParams struct {
 	// Reversible, when set, recompresses the JPEG tiles as reversible
 	// JPEG XL (--reversible).
 	Reversible *reversibleArchive
+	// KeepProvenance is a record of the source's kept beside Provenance in
+	// a generic TIFF's description (tileCopyJob.keepProvenance).
+	KeepProvenance string
 	// Provenance, when set, is recorded in the output's description
 	// (sparsify): an Aperio property, a CommentAnnotation in the OME-XML, or
 	// appended to the provenance string.
@@ -296,7 +299,7 @@ func tiffTileCopy(src source.Source, input string, p tiffCopyParams) error {
 		case "ome-tiff":
 			srcImageDesc = withOMEProvenance(srcImageDesc, p.Provenance)
 		default:
-			opts.ImageDescription += " " + p.Provenance
+			opts.ImageDescription += " " + joinProvenance(p.KeepProvenance, p.Provenance)
 		}
 	}
 

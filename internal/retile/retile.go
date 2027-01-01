@@ -31,6 +31,17 @@ type Spec struct {
 	// sink (from the single sink-drain goroutine, so calls are serialized). The
 	// CLI uses it to advance a progress bar without coupling the engine to a UI.
 	OnTileWritten func()
+	// Dropped, if non-nil, names the emitted tiles to store as dropped
+	// rather than encode (level is LevelSpec.Index): the engine neither
+	// renders nor encodes them, and hands them to the sink's WriteDropped,
+	// so Sink must be a DroppedSink. pyramidize drops a rebuilt tile whose
+	// level-0 tiles were all dropped (wsitools#252).
+	Dropped func(level, col, row int) bool
+	// PrepareStrip, if non-nil, is called with each level-0 strip before it
+	// feeds the levels, with y its top row in OutL0; it may change the
+	// strip's pixels. pyramidize paints a sparse level 0's dropped tiles
+	// with the background color (wsitools#252).
+	PrepareStrip func(strip *RGBImage, y int)
 }
 
 // Run executes the pass: ScaledStrips → level-builder chain (2× box descent) →
@@ -44,6 +55,9 @@ func Run(ctx context.Context, spec Spec) error {
 	}
 	if len(spec.Levels) == 0 {
 		return nil
+	}
+	if _, ok := spec.Sink.(DroppedSink); spec.Dropped != nil && !ok {
+		return fmt.Errorf("retile: Spec.Dropped needs a sink that stores dropped tiles (%T doesn't)", spec.Sink)
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -67,7 +81,7 @@ func Run(ctx context.Context, spec Spec) error {
 	// iterator); each subsequent is the box-downsampled child.
 	builders := make([]*levelBuilder, len(spec.Levels))
 	for i := range spec.Levels {
-		builders[i] = &levelBuilder{spec: spec.Levels[i], jobs: encodeJobs, ctx: ctx}
+		builders[i] = &levelBuilder{spec: spec.Levels[i], jobs: encodeJobs, ctx: ctx, dropped: spec.Dropped}
 		if i > 0 {
 			builders[i-1].child = builders[i]
 		}
@@ -108,6 +122,7 @@ func Run(ctx context.Context, spec Spec) error {
 	srgb := source.WriteSRGB()
 
 	var srcErr error
+	stripY := 0
 	for {
 		// Honor cancellation per strip: without this the loop drains the entire
 		// source read to EOF on cancel (ScaledStrips keeps producing; feed's
@@ -140,6 +155,10 @@ func Run(ctx context.Context, spec Spec) error {
 			cancel()
 			break
 		}
+		if spec.PrepareStrip != nil {
+			spec.PrepareStrip(rgb, stripY)
+		}
+		stripY += rgb.H
 		top.feed(rgb)
 	}
 	// A cancel during the last strips can end the read as if the region were

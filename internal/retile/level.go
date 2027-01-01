@@ -47,6 +47,9 @@ type encodeJob struct {
 	level, col, row int
 	img             *RGBImage
 	band            *tileBand
+	// dropped: the tile isn't rendered or encoded, and the sink stores it
+	// as dropped (Spec.Dropped).
+	dropped bool
 }
 
 // image is the job's tile, rendering it from band when it has none yet.
@@ -85,6 +88,8 @@ type levelBuilder struct {
 	child *levelBuilder
 	jobs  chan<- encodeJob
 	ctx   context.Context
+	// dropped is Spec.Dropped, or nil.
+	dropped func(level, col, row int) bool
 }
 
 // feed accepts one strip at this level's resolution: rotate the buffer, emit the
@@ -164,8 +169,12 @@ func (lb *levelBuilder) flush() {
 func (lb *levelBuilder) emitRow(row int) {
 	band := &tileBand{spec: lb.spec, prev: lb.prev, cur: lb.cur, next: lb.next}
 	for col := 0; col < lb.spec.Cols; col++ {
+		job := encodeJob{level: lb.spec.Index, col: col, row: row, band: band}
+		if lb.dropped != nil && lb.dropped(lb.spec.Index, col, row) {
+			job = encodeJob{level: lb.spec.Index, col: col, row: row, dropped: true}
+		}
 		select {
-		case lb.jobs <- encodeJob{level: lb.spec.Index, col: col, row: row, band: band}:
+		case lb.jobs <- job:
 		case <-lb.ctx.Done():
 			return
 		}

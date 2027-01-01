@@ -17,8 +17,27 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   longer makes the slide larger. Replacement labels from `label replace`
   get sRGB's too. Thumbnails keep the slide's profile, and `--icc ignore`
   and `apply` are unchanged.
+- `pyramidize` keeps a sparse level 0 sparse (wsitools#252). A rebuilt
+  tile over only dropped level-0 tiles is dropped too, as `sparsify` drops
+  a smaller level's tiles, and is stored as `sparsify` stores them: the
+  level's shared blank tile in SVS, TIFF and OME-TIFF, an empty tile in
+  COG-WSI, left out of DICOM and IFE. `sparsify`, `depyramidize`,
+  `pyramidize` now gives back the sparse slide's layout: a Leica GT450 SVS
+  comes back at 28.2 MB, against 28.8 MB sparse and 33.2 MB before, with
+  the sparse slide's stored tiles at every level. Level 0's dropped tiles
+  are the ones it leaves out and the ones that share one stored tile of a
+  single color. A kept rebuilt tile over both kinds is built with the
+  dropped tiles in `sparsify`'s recorded background, else the blank tile's
+  color, else white. `depyramidize` and `pyramidize` now keep `sparsify`'s
+  record beside their own in the formats with one provenance string
+  (DICOM, generic TIFF, COG-WSI) and in IFE. The report gives each level's
+  `tiles` and `dropped_tiles`, and a `sparse` summary.
 
 ### Fixed
+
+- `pyramidize` no longer fails on a sparse DICOM level 0 ("sparse tile (no
+  compressed bytes at this position)", wsitools#252): its missing frames
+  stay missing, and a sparse IFE level 0's missing tiles stay out too.
 
 - The JPEG quality estimate is exact for libjpeg-family tables, and no
   longer reads low (wsitools#253). It compared a tile's quantization table,

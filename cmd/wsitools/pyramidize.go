@@ -175,6 +175,11 @@ type pyrRun struct {
 	warnings  []string
 	// inputBytes is the input's size (a DICOM input's series files).
 	inputBytes int64
+	// sparse is level 0's dropped tiles, nil when it has none
+	// (wsitools#252); sparsifyRecord is sparsify's provenance, when the
+	// input has it.
+	sparse         *pyrSparse
+	sparsifyRecord string
 }
 
 // recordedLevelRE is one dropped level in depyramidize's record:
@@ -316,6 +321,12 @@ func planPyramidize(ctx context.Context, a pyrArgs) (r *pyrRun, err error) {
 	if e, ok := jpegEncodingOf(srcLevels[0]); ok {
 		r.l0.enc = &e
 	}
+	r.sparsifyRecord = provenanceOf(source.FromSlide(s, a.Input), a.Input, "sparsify")
+	sp, serr := findSparseL0(ctx, l0, r.sparsifyRecord)
+	if serr != nil {
+		return nil, fmt.Errorf("pyramidize: reading level 0's tile table: %w", serr)
+	}
+	r.sparse = sp
 
 	// The octave sizes the engine builds: level 0 halved, rounding up.
 	octave := func(f int) (int, int) {
@@ -491,9 +502,12 @@ type pyrReport struct {
 	ReplacedLevels int              `json:"replaced_levels"`
 	Levels         []pyrReportLevel `json:"levels"`
 	InputBytes     int64            `json:"input_bytes"`
-	Warnings       []string         `json:"warnings"`
-	OutputBytes    int64            `json:"output_bytes,omitempty"`
-	Provenance     string           `json:"provenance,omitempty"`
+	// Sparse describes a sparse level 0, whose dropped tiles the rebuilt
+	// levels carry (wsitools#252); nil when level 0 has none.
+	Sparse      *pyrReportSparse `json:"sparse,omitempty"`
+	Warnings    []string         `json:"warnings"`
+	OutputBytes int64            `json:"output_bytes,omitempty"`
+	Provenance  string           `json:"provenance,omitempty"`
 }
 
 type pyrReportLevel struct {
@@ -505,6 +519,22 @@ type pyrReportLevel struct {
 	Quality  string   `json:"quality,omitempty"`
 	// Kept is true for level 0, copied as stored; the others are rebuilt.
 	Kept bool `json:"kept"`
+	// Tiles is the level's tile grid, in tiles; DroppedTiles the ones
+	// stored as dropped (level 0's as the input stores them).
+	Tiles        int `json:"tiles"`
+	DroppedTiles int `json:"dropped_tiles"`
+}
+
+// pyrReportSparse is a sparse level 0: its dropped tiles (left out, and
+// shared blank ones) and the background its dropped tiles read as under a
+// kept rebuilt tile, with where that came from: "sparsify" (its record),
+// "blank" (level 0's blank tile) or "white".
+type pyrReportSparse struct {
+	DroppedTiles   int      `json:"dropped_tiles"`
+	AbsentTiles    int      `json:"absent_tiles"`
+	BlankTiles     int      `json:"blank_tiles"`
+	Background     [3]uint8 `json:"background"`
+	BackgroundFrom string   `json:"background_from"`
 }
 
 func newPyrReport(r *pyrRun, dryRun bool) pyrReport {
@@ -514,13 +544,39 @@ func newPyrReport(r *pyrRun, dryRun bool) pyrReport {
 		From: r.from, Record: r.record, ReplacedLevels: r.replaced, InputBytes: r.inputBytes,
 		Warnings: append([]string{}, r.warnings...), Provenance: pyramidizeProvenance(r),
 	}
+	if s := r.sparse; s != nil {
+		rep.Sparse = &pyrReportSparse{DroppedTiles: s.l0.Count(), AbsentTiles: s.absent, BlankTiles: s.flat,
+			Background: s.bg, BackgroundFrom: s.bgFrom}
+	}
 	for i, l := range append([]pyrLevel{r.l0}, r.levels...) {
-		rep.Levels = append(rep.Levels, pyrReportLevel{
+		rl := pyrReportLevel{
 			Index: i, Factor: l.factor, Size: planSize{l.w, l.h}, TileSize: planSize{l.tileW, l.tileH},
 			Codec: l.codec, Quality: l.quality, Kept: i == 0,
-		})
+		}
+		built := r.builtSize(l)
+		rl.Tiles = ((built.W + l.tileW - 1) / l.tileW) * ((built.H + l.tileH - 1) / l.tileH)
+		switch {
+		case r.sparse == nil:
+		case i == 0:
+			rl.DroppedTiles = r.sparse.l0.Count()
+		default:
+			rl.DroppedTiles = r.sparse.grid(built, wsireader.Size{W: l.tileW, H: l.tileH}).Count()
+		}
+		rep.Levels = append(rep.Levels, rl)
 	}
 	return rep
+}
+
+// builtSize is the size rebuilt level l is built at, whose tile grid the
+// written level has: its own, except in IFE, whose writer builds level 0's
+// octaves, rounding up, and records each layer's size rounded.
+func (r *pyrRun) builtSize(l pyrLevel) wsireader.Size {
+	if r.target != "ife" || l.factor < 2 {
+		return wsireader.Size{W: l.w, H: l.h}
+	}
+	chain := retile.ComputeLevels(wsireader.Size{W: r.l0.w, H: r.l0.h}, l.tileW, l.tileH, 0, 2, bits.Len(uint(l.factor)))
+	last := chain[len(chain)-1]
+	return wsireader.Size{W: last.Width, H: last.Height}
 }
 
 func writePyrReport(w io.Writer, rep pyrReport, asJSON bool) error {
@@ -556,8 +612,15 @@ func writePyrReport(w io.Writer, rep pyrReport, asJSON bool) error {
 		if l.Kept {
 			what = "kept as stored"
 		}
+		if rep.Sparse != nil {
+			what += fmt.Sprintf(", %d of %d tiles dropped", l.DroppedTiles, l.Tiles)
+		}
 		fmt.Fprintf(w, "  level %d: %dx%d (1/%d), tile %dx%d, %s: %s\n",
 			l.Index, l.Size.W, l.Size.H, l.Factor, l.TileSize.W, l.TileSize.H, q, what)
+	}
+	if s := rep.Sparse; s != nil {
+		fmt.Fprintf(w, "sparse:  a rebuilt tile over only dropped level-0 tiles is dropped too; dropped tiles under a kept one read as %d,%d,%d (%s)\n",
+			s.Background[0], s.Background[1], s.Background[2], backgroundFromText(s.BackgroundFrom))
 	}
 	if rep.OutputBytes > 0 {
 		fmt.Fprintf(w, "wrote:   %s (%s)\n", rep.Output, formatBytes(rep.OutputBytes))

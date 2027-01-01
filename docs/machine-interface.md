@@ -562,17 +562,19 @@ real run reports it.
   "target": "svs",
   "would_overwrite": false,
   "from": "record",
-  "record": "wsitools/0.49.0 depyramidize kept=0 dropped=1:11500x8228/256/jpeg/q59/rgb/tq000/_9sAQw...",
+  "record": "wsitools/0.49.0 depyramidize kept=0 dropped=1:11500x8228/256/jpeg/q65/rgb/tq000/_9sAQw...",
   "replaced_levels": 0,
   "levels": [
     {"index": 0, "factor": 1, "size": {"w": 46000, "h": 32914}, "tile_size": {"w": 256, "h": 256},
-     "codec": "jpeg", "quality": "q26", "kept": true},
+     "codec": "jpeg", "quality": "q30", "kept": true, "tiles": 23220, "dropped_tiles": 17581},
     {"index": 1, "factor": 4, "size": {"w": 11500, "h": 8228}, "tile_size": {"w": 256, "h": 256},
-     "codec": "jpeg", "quality": "q59", "kept": false},
+     "codec": "jpeg", "quality": "q65", "kept": false, "tiles": 1485, "dropped_tiles": 732},
     {"index": 2, "factor": 16, "size": {"w": 2875, "h": 2057}, "tile_size": {"w": 256, "h": 256},
-     "codec": "jpeg", "quality": "q79", "kept": false}
+     "codec": "jpeg", "quality": "q82", "kept": false, "tiles": 108, "dropped_tiles": 18}
   ],
-  "input_bytes": 158058221,
+  "input_bytes": 113779498,
+  "sparse": {"dropped_tiles": 17581, "absent_tiles": 0, "blank_tiles": 17581,
+             "background": [243, 243, 243], "background_from": "sparsify"},
   "warnings": []
 }
 ```
@@ -583,6 +585,16 @@ real run reports it.
 - `levels` lists the output's levels, level 0 first (`kept`: copied as
   stored), each with its `factor` (reduction from level 0), size, tile size,
   codec and quality (`q<estimate>`, `lossless`, or absent).
+- `tiles` is each level's tile grid, in tiles, and `dropped_tiles` the ones
+  it stores as dropped: level 0's as the input stores them, a rebuilt
+  level's over only dropped level-0 tiles (wsitools#252). 0 when level 0
+  drops none.
+- `sparse`, present when level 0 has dropped tiles, counts them: left out
+  (`absent_tiles`: DICOM, IFE, COG-WSI empty tiles, Philips' left-out ones)
+  and shared blank ones (`blank_tiles`). `background` is the color dropped
+  tiles read as under a kept rebuilt tile, and `background_from` where it
+  came from: `"sparsify"` (its record), `"blank"` (level 0's blank tile) or
+  `"white"`.
 - `replaced_levels` counts the input's own reduced levels, replaced.
 - `warnings` notes a smallest level more than 16 tiles across.
 

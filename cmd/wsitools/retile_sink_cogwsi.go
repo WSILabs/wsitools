@@ -59,7 +59,13 @@ type cogwsiSink struct {
 func newCogwsiSink(handles []*cogwsiwriter.LevelHandle, levels []retile.LevelSpec) *cogwsiSink {
 	rs := make([]*cogwsiLevelReorder, len(handles))
 	for i, h := range handles {
-		rs[i] = newCogwsiLevelReorder(levels[i].Cols, levels[i].Rows, h.WriteTile)
+		// A nil body is a dropped tile (WriteDropped): an empty slot.
+		rs[i] = newCogwsiLevelReorder(levels[i].Cols, levels[i].Rows, func(tx, ty uint32, body []byte) error {
+			if body == nil {
+				return h.WriteEmptyTile(tx, ty)
+			}
+			return h.WriteTile(tx, ty, body)
+		})
 	}
 	return &cogwsiSink{reorders: rs}
 }
@@ -69,6 +75,15 @@ func (s *cogwsiSink) WriteTile(level, col, row int, encoded []byte) error {
 		return fmt.Errorf("cogwsiSink: level %d out of range", level)
 	}
 	return s.reorders[level].submit(col, row, encoded)
+}
+
+// WriteDropped leaves a dropped tile's slot empty, as sparsify does in
+// COG-WSI (retile.DroppedSink). It keeps its place in the row-major order.
+func (s *cogwsiSink) WriteDropped(level, col, row int) error {
+	if level < 0 || level >= len(s.reorders) {
+		return fmt.Errorf("cogwsiSink: level %d out of range", level)
+	}
+	return s.reorders[level].submit(col, row, nil)
 }
 
 // finish errors if any level did not receive every tile (a lost-tile guard).
