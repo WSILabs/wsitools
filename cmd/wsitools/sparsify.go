@@ -341,7 +341,7 @@ func planSparsify(ctx context.Context, o sparsifyArgs) (r *sparsifyRun, err erro
 
 	opts := sparsify.Options{
 		Margin: o.Margin, Check: check, Threshold: o.Threshold, Background: bg,
-		MinObject: o.MinObject, Workers: o.Workers,
+		MinObject: o.MinObject, Workers: o.Workers, SlideMPP: r.slide.Metadata().MPP,
 	}
 	if r.cropped {
 		opts.Window = r.window

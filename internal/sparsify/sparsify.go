@@ -102,6 +102,9 @@ type Options struct {
 	// MinObject is the smallest stained object, in µm², that keeps a tile
 	// (see Judge); 0 means the default, MinObject.
 	MinObject float64
+	// SlideMPP is the slide's base resolution, used for MinObject when level
+	// 0 reports none of its own (wsireader's DICOM levels; wsitools#262).
+	SlideMPP wsireader.MPP
 	// Workers decode candidates in parallel; 0 means one per CPU.
 	Workers int
 	// Window, when set, crops the output to it (Snap): the plan covers only
@@ -159,6 +162,9 @@ type Plan struct {
 	// in level-0 pixels.
 	MinObject   float64
 	MinObjectPx int
+	// MPPSource is where the resolution MinObjectPx was worked out at came
+	// from: MPPFromLevel, MPPFromSlide or MPPFromFallback (MinPixels).
+	MPPSource string
 	// Levels holds each level's dropped tiles.
 	Levels []Level
 	// Rescued lists the level-0 candidates the check kept, and Passed those it
@@ -223,7 +229,7 @@ func Make(ctx context.Context, p *wsireader.Plane, o Options) (*Plan, error) {
 	if plan.MinObject <= 0 {
 		plan.MinObject = MinObject
 	}
-	plan.MinObjectPx = MinPixels(l0, plan.MinObject)
+	plan.MinObjectPx, plan.MPPSource = MinPixels(l0, o.SlideMPP, plan.MinObject)
 
 	if o.Background != nil {
 		plan.Background = *o.Background
