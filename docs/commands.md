@@ -1054,12 +1054,41 @@ Values are limited to 64 characters (DICOM LO); a backslash becomes `_`. The
 same name is written as Series Description, and a DICOM source's Accession
 Number is carried. A scanner-recorded barcode (Leica SCN, Philips TIFF) goes to
 **Barcode Value** (2200,0005) on the label/overview instances, never to the
-Container Identifier, because barcodes are often internal numbers. Patient ID
-is the placeholder `WSITOOLS`.
+Container Identifier, because barcodes are often internal numbers. From a
+non-DICOM source, Patient ID is the placeholder `WSITOOLS`, and the study is
+new.
+
+**A DICOM source's study.** A DICOM→DICOM write (`convert`, `downsample`,
+`crop`, `sparsify`, `depyramidize`, `pyramidize`, `label|overview replace`)
+is the same patient, study, slide and specimen, in a new series. So a
+processed or archived copy matches back to its study in a PACS or VNA. Every
+instance copies these from the source, as they are:
+
+- the Patient module (name, ID and issuer, birth date, sex; all of groups
+  0010 and 0012);
+- the study (Study Instance UID, date and time, Study ID, Accession Number,
+  referring physician, description);
+- the Series Number and Description;
+- the Specimen module (specimen UID, identifier and preparation items), but
+  not the Container Identifier, which `--container-id` can still set;
+- the scanner (manufacturer, model, serial number, software versions,
+  institution), and Acquisition DateTime;
+- the label's Barcode Value and Label Text, on the label and overview.
+
+The output gets a new Series Instance UID and SOP Instance UIDs. wsitools is
+added to the source's Contributing Equipment, after any equipment the source
+already lists. Two known scanner faults are repaired rather than copied:
+- an Acquisition DateTime whose UTC offset isn't four digits loses the
+  offset;
+- a specimen item missing its Type 2 Issuer of the Specimen Identifier or
+  Specimen Preparation Sequence gets them empty.
+
+Leica GT450 has both.
 
 `--anonymous` writes `ANONYMOUS` as the container/specimen and patient
 identifiers and omits Series Description, Accession Number and Barcode Value
-(an explicit `--container-id` still wins). It only suppresses these fields:
+(an explicit `--container-id` still wins). From a DICOM source it starts a
+new study, with none of the above copied. It only suppresses these fields:
 wsitools does not de-identify, and pixels, label images and other metadata
 are written unchanged.
 

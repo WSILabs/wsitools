@@ -35,6 +35,29 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- A DICOM→DICOM write keeps the source's patient, study, specimen and
+  scanner (wsitools#261), so an archived or processed copy matches back to
+  its study in a PACS or VNA. Every write, even a plain `convert`, used to
+  put the slide in a new study, with new Study and Specimen UIDs, the
+  time of writing as its study and acquisition dates, `WSITOOLS` as the
+  patient ID, no patient name or birth date, and `wsitools` as the scanner
+  serial number and software version. Now `convert`, `downsample`, `crop`,
+  `sparsify`, `depyramidize`, `pyramidize` and `label|overview replace`
+  copy from the source as they are:
+  - the Patient module;
+  - the study (UID, date and time, ID, accession, referring physician,
+    description);
+  - the Series Number and Description;
+  - the Specimen module;
+  - the scanner's equipment, and Acquisition DateTime.
+
+  Each write is a new series. wsitools is added to the Contributing
+  Equipment after the source's. `--container-id` still sets the Container
+  Identifier, and `--anonymous` still starts a new study with the
+  placeholders. Two Leica GT450 faults are repaired rather than copied: an
+  Acquisition DateTime with a broken UTC offset (`+429496728900`) loses
+  the offset, and the specimen item gets its missing Type 2 Specimen
+  Preparation Sequence. A non-DICOM source is unchanged.
 - A DICOM→DICOM write keeps the source's slide coordinates (wsitools#270).
   Every write placed the image at origin 0,0 with orientation
   `0\1\0\1\0\0`, under a new Frame of Reference. After a rewrite of a Leica

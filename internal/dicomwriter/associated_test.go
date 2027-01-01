@@ -207,7 +207,7 @@ func TestWriteAssociatedInstance_Native(t *testing.T) {
 		DimensionOrg:     "1.2.3.4",
 	}
 	var buf bytes.Buffer
-	if err := WriteAssociatedInstance(&buf, src, a, shared, 99, nil); err != nil {
+	if err := WriteAssociatedInstance(&buf, src, a, shared, 99, AssociatedExtra{}); err != nil {
 		t.Fatalf("WriteAssociatedInstance: %v", err)
 	}
 	ds, err := dicom.Parse(bytes.NewReader(buf.Bytes()), int64(buf.Len()), nil)

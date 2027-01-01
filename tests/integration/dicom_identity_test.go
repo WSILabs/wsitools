@@ -139,3 +139,69 @@ func TestDICOMIdentity_CropFlag(t *testing.T) {
 	}
 	wantAll(t, "ContainerIdentifier", dcmStrings(t, out, tag.ContainerIdentifier, false), "CROP-1")
 }
+
+// TestDICOMKeepsStudy (wsitools#261): a DICOM → DICOM write keeps the
+// source's patient, study, specimen and scanner in every instance, in a new
+// series; so does label replace. --anonymous starts a new study with the
+// placeholders.
+func TestDICOMKeepsStudy(t *testing.T) {
+	bin := buildOnce(t)
+	src := dicomFixture(t, "Leica-4")
+	one := func(dir string, tg tag.Tag, nested bool) string {
+		t.Helper()
+		for _, v := range dcmStrings(t, dir, tg, nested) {
+			return v
+		}
+		return ""
+	}
+	kept := []tag.Tag{tag.StudyInstanceUID, tag.PatientID, tag.PatientName, tag.PatientBirthDate, tag.AccessionNumber, tag.DeviceSerialNumber, tag.SoftwareVersions, tag.ManufacturerModelName, tag.StudyDate}
+	want := map[tag.Tag]string{}
+	for _, tg := range kept {
+		want[tg] = one(src, tg, false)
+	}
+	specimen := one(src, tag.SpecimenUID, true)
+	series := one(src, tag.SeriesInstanceUID, false)
+	dir := t.TempDir()
+	conv := filepath.Join(dir, "conv")
+	for _, args := range [][]string{
+		{"convert", "--to", "dicom", "-o", conv, src},
+		{"sparsify", "-o", filepath.Join(dir, "sp"), src},
+		{"crop", "--rect", "0,0,1024,1024", "-o", filepath.Join(dir, "crop"), src},
+	} {
+		if o, err := runCLI(bin, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, o)
+		}
+	}
+	png := filepath.Join(dir, "ov.png")
+	rep := filepath.Join(dir, "rep")
+	for _, args := range [][]string{
+		{"extract", "--type", "overview", "-o", png, conv},
+		{"label", "replace", "--image", png, "-o", rep, conv},
+	} {
+		if o, err := runCLI(bin, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, o)
+		}
+	}
+	for _, d := range []string{"conv", "sp", "crop", "rep"} {
+		out := filepath.Join(dir, d)
+		for _, tg := range kept {
+			wantAll(t, d+" "+tag.DebugString(tg), dcmStrings(t, out, tg, false), want[tg])
+		}
+		wantAll(t, d+" SpecimenUID", dcmStrings(t, out, tag.SpecimenUID, true), specimen)
+		for name, v := range dcmStrings(t, out, tag.SeriesInstanceUID, false) {
+			if v == series || v == "" {
+				t.Errorf("%s/%s: Series Instance UID %q, want a new one", d, name, v)
+			}
+		}
+	}
+	anon := filepath.Join(dir, "anon")
+	if o, err := runCLI(bin, "convert", "--to", "dicom", "--anonymous", "-o", anon, src); err != nil {
+		t.Fatalf("--anonymous: %v\n%s", err, o)
+	}
+	wantAll(t, "anon PatientID", dcmStrings(t, anon, tag.PatientID, false), "ANONYMOUS")
+	for name, v := range dcmStrings(t, anon, tag.StudyInstanceUID, false) {
+		if v == want[tag.StudyInstanceUID] {
+			t.Errorf("anon/%s: the source's Study Instance UID", name)
+		}
+	}
+}

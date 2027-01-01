@@ -171,3 +171,22 @@ func floatValues(v []string) []float64 {
 	}
 	return out
 }
+
+// CarriedAttributes is the patient, study, specimen and equipment
+// attributes a DICOM → DICOM write keeps (dicomwriter.Carried;
+// wsitools#261), from the first VOLUME instance of the series path opens
+// (SeriesFiles). nil when the series can't be read.
+func CarriedAttributes(path string) []*dicom.Element {
+	files, err := SeriesFiles(path)
+	if err != nil {
+		return nil
+	}
+	for _, f := range files {
+		ds, err := dicom.ParseFile(f, nil, dicom.SkipPixelData())
+		if err != nil || !isVolume(ds) {
+			continue
+		}
+		return dicomwriter.Carried(ds)
+	}
+	return nil
+}

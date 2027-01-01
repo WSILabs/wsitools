@@ -121,6 +121,11 @@ type instanceSpec struct {
 	// placeholder for a source with no slide coordinates: origin 0,0 and
 	// 0\1\0\1\0\0 (wsitools#270).
 	Slide Geometry
+
+	// Carried is a DICOM source's patient, study, specimen and equipment
+	// attributes (Carried), written in place of the writer's own
+	// (wsitools#261). nil: the writer's.
+	Carried []*dicom.Element
 }
 
 // slide is spec's slide geometry, the placeholder when it has none.
@@ -380,6 +385,20 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		}))
 	}
 
+	contributor := []*dicom.Element{
+		mk(tag.Manufacturer, []string{writerSoftware}),
+		mk(tag.SoftwareVersions, []string{writerSoftware}),
+		mk(tag.ContributionDateTime, []string{contentDA + contentTM}),
+	}
+	if spec.Derivation != "" {
+		contributor = append(contributor, mk(tag.ContributionDescription, []string{spec.Derivation}))
+	}
+	contributor = append(contributor, mk(tag.PurposeOfReferenceCodeSequence, [][]*dicom.Element{{
+		mk(tag.CodeValue, []string{"109103"}),
+		mk(tag.CodingSchemeDesignator, []string{"DCM"}),
+		mk(tag.CodeMeaning, []string{"Modifying Equipment"}),
+	}}))
+
 	elems := []*dicom.Element{
 		// ---- File-meta (group 0002) ----
 		mk(tag.FileMetaInformationVersion, []byte{0x00, 0x01}),
@@ -424,18 +443,9 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.DeviceSerialNumber, []string{serial}),
 		mk(tag.SoftwareVersions, []string{writerSoftware}),
 		// Contributing Equipment: wsitools as the modifying equipment, when
-		// the image is derived (filtered out below otherwise).
-		mk(tag.ContributingEquipmentSequence, [][]*dicom.Element{{
-			mk(tag.Manufacturer, []string{writerSoftware}),
-			mk(tag.SoftwareVersions, []string{writerSoftware}),
-			mk(tag.ContributionDateTime, []string{contentDA + contentTM}),
-			mk(tag.ContributionDescription, []string{spec.Derivation}),
-			mk(tag.PurposeOfReferenceCodeSequence, [][]*dicom.Element{{
-				mk(tag.CodeValue, []string{"109103"}),
-				mk(tag.CodingSchemeDesignator, []string{"DCM"}),
-				mk(tag.CodeMeaning, []string{"Modifying Equipment"}),
-			}}),
-		}}),
+		// the image is derived or a DICOM source's is carried (filtered out
+		// below otherwise).
+		mk(tag.ContributingEquipmentSequence, [][]*dicom.Element{contributor}),
 
 		// ---- General Study / Series / FrameOfReference (group 0020) ----
 		mk(tag.StudyInstanceUID, []string{uids.Study}),
@@ -553,7 +563,7 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 			if id.ImageComments == "" && e.Tag == tag.ImageComments {
 				continue
 			}
-			if spec.Derivation == "" && (e.Tag == tag.DerivationDescription || e.Tag == tag.ContributingEquipmentSequence) {
+			if spec.Derivation == "" && (e.Tag == tag.DerivationDescription || (e.Tag == tag.ContributingEquipmentSequence && len(spec.Carried) == 0)) {
 				continue
 			}
 			if !spec.Lossy && (e.Tag == tag.LossyImageCompressionRatio || e.Tag == tag.LossyImageCompressionMethod) {
@@ -578,5 +588,7 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		}
 		elems = kept
 	}
+	// A DICOM source's patient, study, specimen and equipment (wsitools#261).
+	elems = withCarried(elems, spec.Carried, hasLabel, mk)
 	return dicom.Dataset{Elements: elems}, nil
 }

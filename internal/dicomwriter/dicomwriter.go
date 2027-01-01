@@ -78,6 +78,11 @@ type Options struct {
 	// spacing (wsitools#270). nil: origin 0,0, orientation 0\1\0\1\0\0 and
 	// a new Frame of Reference.
 	Slide *SlidePlacement
+	// Carried, when set, is a DICOM source's patient, study, specimen and
+	// equipment attributes (Carried), written into every instance in place
+	// of the writer's own, with wsitools added to its Contributing
+	// Equipment (wsitools#261). nil: the writer's placeholders.
+	Carried []*dicom.Element
 }
 
 // FrameCount is the number of VOLUME frames written for src's levels
@@ -271,7 +276,7 @@ func writeAssociatedAll(src source.Source, shared SharedUIDs, instanceNumber int
 		if g, ok := opts.Slide.associated(a.Type(), a.Size()); ok {
 			geo = &g
 		}
-		if err := writeAssociatedAt(&buf, src, a, shared, instanceNumber, opts.Identity, geo); err != nil {
+		if err := writeAssociatedAt(&buf, src, a, shared, instanceNumber, opts.Identity, AssociatedExtra{Geometry: geo, Carried: opts.Carried}); err != nil {
 			if errors.Is(err, errSkipAssociated) {
 				slog.Warn("skipping associated image", "type", name, "reason", err)
 				continue
@@ -341,16 +346,26 @@ func associatedICC(md source.Metadata, a source.AssociatedImage) []byte {
 // It reuses writeAssociated, which encapsulates a tile-copyable codec verbatim or
 // stores a decoded image as native RGB, and sets the SlideLabel module for
 // label/overview. Its identity is the source's own (an edited DICOM series keeps
-// its Container Identifier and friends). geo, when set, places it in the
-// slide coordinate system (the image it replaces; wsitools#270); nil writes
-// the placeholders.
-func WriteAssociatedInstance(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, geo *Geometry) error {
-	return writeAssociatedAt(w, src, a, shared, instanceNumber, Identity{}, geo)
+// its Container Identifier and friends), with extra's carried attributes and
+// geometry.
+func WriteAssociatedInstance(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, extra AssociatedExtra) error {
+	return writeAssociatedAt(w, src, a, shared, instanceNumber, Identity{}, extra)
+}
+
+// AssociatedExtra is what a DICOM source gives an associated instance.
+type AssociatedExtra struct {
+	// Geometry, when set, places it in the slide coordinate system (the
+	// source's, or that of the image it replaces; wsitools#270). nil: the
+	// placeholders.
+	Geometry *Geometry
+	// Carried is the source's patient, study, specimen and equipment
+	// attributes (Carried; wsitools#261).
+	Carried []*dicom.Element
 }
 
 // writeAssociated is writeAssociatedAt with the placeholder geometry.
 func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, id Identity) error {
-	return writeAssociatedAt(w, src, a, shared, instanceNumber, id, nil)
+	return writeAssociatedAt(w, src, a, shared, instanceNumber, id, AssociatedExtra{})
 }
 
 // writeAssociated emits one associated image as a single-frame WSM instance.
@@ -358,10 +373,10 @@ func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, s
 // verbatim-encapsulated; any other codec (e.g. an LZW label — not a DICOM
 // transfer syntax), or an image stored as several tiles (Bio-Formats' tiled
 // OME-TIFF associated images, which have no one stream to copy), is decoded
-// via wsireader and stored as uncompressed native RGB (lossless). geo, when
-// set, is its slide geometry; with a spacing, it replaces the one worked
+// via wsireader and stored as uncompressed native RGB (lossless).
+// extra.Geometry, when set, is its slide geometry; with a spacing, it replaces the one worked
 // out from level 0's MPP, and the imaged volume is the image's own extent.
-func writeAssociatedAt(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, id Identity, geo *Geometry) error {
+func writeAssociatedAt(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, id Identity, extra AssociatedExtra) error {
 	md := src.Metadata()
 	icc := associatedICC(md, a)
 	imageType, specimenLabel := associatedFlavor(a.Type())
@@ -433,7 +448,8 @@ func writeAssociatedAt(w io.Writer, src source.Source, a source.AssociatedImage,
 	// decoded branch; identical to a.Size() for the encapsulated branch).
 	spec.PixelSpacingX, spec.PixelSpacingY, spec.ImagedVolumeW, spec.ImagedVolumeH =
 		levelSpatial(src.Levels()[0].Size(), spec.Size, mppX, mppY)
-	if geo != nil {
+	spec.Carried = extra.Carried
+	if geo := extra.Geometry; geo != nil {
 		spec.Slide = *geo
 		if geo.SpacingX > 0 && geo.SpacingY > 0 {
 			spec.PixelSpacingX, spec.PixelSpacingY = geo.SpacingX, geo.SpacingY
@@ -567,6 +583,7 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 		FrameTiles:           frameTiles,
 		FocalPlanes:          len(planes),
 		Derivation:           opts.DerivationDescription,
+		Carried:              opts.Carried,
 	}
 	if len(planes) > 1 {
 		spec.FocalPlaneSpacingMicrons = opts.FocalPlaneSpacingMicrons
