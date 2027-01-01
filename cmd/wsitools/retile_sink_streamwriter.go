@@ -57,6 +57,18 @@ func (s *streamwriterSink) WriteTile(level, col, row int, encoded []byte) error 
 	return s.handles[level].WriteTile(uint32(col), uint32(row), encoded)
 }
 
+// sharedBlankSink is a streamwriterSink that stores a dropped tile as its
+// level's shared blank tile, as sparsify does in the TIFF family
+// (retile.DroppedSink; pyramidize over a sparse level 0, wsitools#252).
+type sharedBlankSink struct {
+	*streamwriterSink
+	blanks []*streamwriter.SharedTile // by level
+}
+
+func (s *sharedBlankSink) WriteDropped(level, col, row int) error {
+	return s.handles[level].WriteSharedTile(uint32(col), uint32(row), s.blanks[level])
+}
+
 // finish signals end-of-input to every level and waits for all drains. Returns
 // the first drain error (if any). Call AFTER retile.Run returns.
 func (s *streamwriterSink) finish() error {

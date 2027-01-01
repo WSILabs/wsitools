@@ -387,6 +387,13 @@ type tileCopyJob struct {
 	// stripProvenance names a wsitools command whose provenance the copy
 	// leaves out of the source's description (pyramidize: depyramidize's).
 	stripProvenance string
+	// keepProvenance is sparsify's record in the source, which the output
+	// keeps beside provenance through depyramidize and pyramidize, for a
+	// later pyramidize to read its background (wsitools#252): joined to it
+	// where the format holds one provenance string (generic TIFF, COG-WSI,
+	// DICOM), in its own attribute in IFE. SVS and OME-TIFF keep the
+	// source's record as they copy its description.
+	keepProvenance string
 }
 
 // writeTileCopy writes j's output from src (slide, open on j.input): a tile
@@ -412,7 +419,7 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 			L0ImageType:           []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"},
 			Identity:              dicomIdentity(md, j.input),
 			EmptyTiles:            true,
-			DerivationDescription: prov,
+			DerivationDescription: joinProvenance(j.keepProvenance, prov),
 			LossyHistory:          lossy.asCopied(),
 		}, j.output, j.force)
 	case "ife":
@@ -420,7 +427,7 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 		_, err := copyIFE(dropped, j.output, ifeCopyOpts{
 			order: tileorder.RowMajor, mpp: oneMPP(md.MPP.X, md.MPP.Y), mag: md.Magnification,
 			emptyTiles: true, noAssociated: j.noAssociated,
-			attrs: map[string]string{j.ifeAttribute: prov},
+			attrs: ifeProvenanceAttrs(map[string]string{j.ifeAttribute: prov}, j.keepProvenance),
 		})
 		return err
 	}
@@ -428,14 +435,14 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 		return tiffTileCopy(src, j.input, tiffCopyParams{
 			Output: j.output, Target: j.target, BigTIFF: "auto", TileOrder: "row-major",
 			NoAssociated: j.noAssociated, Drops: drops, Provenance: prov,
-			ExtraLevels: j.extraLevels, StripProvenance: j.stripProvenance,
+			ExtraLevels: j.extraLevels, StripProvenance: j.stripProvenance, KeepProvenance: j.keepProvenance,
 		})
 	}
 
 	if err := checkArchiveCopy(src, "cog-wsi"); err != nil {
 		return err
 	}
-	desc := fmt.Sprintf("source=%s; %s", src.Format(), prov)
+	desc := fmt.Sprintf("source=%s; %s", src.Format(), joinProvenance(j.keepProvenance, prov))
 	// A copy of an archive keeps its provenance (wsitools#216).
 	if ap := reversibleProvenanceOf(src, j.input); ap != "" {
 		desc += " " + ap

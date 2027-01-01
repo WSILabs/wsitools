@@ -133,6 +133,7 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 				Slide: slide, Plane: pl, SrcRegion: srcRegion, OutL0: outL0, Levels: levels,
 				Kernel: kernel, Encoder: enc, Sink: sink, Workers: workers,
 				OnTileWritten: bar.Increment,
+				Dropped:       x.dropped, PrepareStrip: x.prepare,
 			})
 			if runErr != nil {
 				sink.remove()
@@ -196,6 +197,11 @@ type dicomEngineExtra struct {
 	// reversible codes JPEG 2000 frames losslessly: a lossless JPEG 2000
 	// source kept lossless (wsitools#218).
 	reversible bool
+	// dropped and prepare are the engine's retile.Spec Dropped and
+	// PrepareStrip: a dropped frame is left out, so the caller sets
+	// Options.EmptyTiles (pyramidize over a sparse level 0, wsitools#252).
+	dropped func(level, col, row int) bool
+	prepare func(strip *retile.RGBImage, y int)
 }
 
 // storedL0Source is a spooled pyramid with level 0 as stored in place of
@@ -216,6 +222,10 @@ func (s storedL0Source) Levels() []source.Level {
 type spoolTileSink struct {
 	levels []retile.LevelSpec
 	spools []*tileSpool
+	// dropped are the frames WriteDropped left out, by level; nil for a
+	// level with none. Written by the engine's one sink goroutine, read
+	// after the run.
+	dropped [][]bool
 }
 
 func newSpoolTileSink(dir string, levels []retile.LevelSpec) (*spoolTileSink, error) {
@@ -238,6 +248,29 @@ func (s *spoolTileSink) WriteTile(level, col, row int, encoded []byte) error {
 	frame := make([]byte, len(encoded)) // copy: engine may reuse encoded's backing array
 	copy(frame, encoded)
 	return s.spools[level].put(row*ls.Cols+col, frame)
+}
+
+// WriteDropped leaves the frame out: the spool level reads it as empty
+// (wsireader.ErrSparseTile), and a writer with Options.EmptyTiles leaves it
+// out of the series (retile.DroppedSink).
+func (s *spoolTileSink) WriteDropped(level, col, row int) error {
+	if level < 0 || level >= len(s.spools) {
+		return fmt.Errorf("spoolTileSink: level %d out of range", level)
+	}
+	if s.dropped == nil {
+		s.dropped = make([][]bool, len(s.levels))
+	}
+	ls := s.levels[level]
+	if s.dropped[level] == nil {
+		s.dropped[level] = make([]bool, ls.Cols*ls.Rows)
+	}
+	s.dropped[level][row*ls.Cols+col] = true
+	return nil
+}
+
+// isDropped reports whether WriteDropped left out level's frame i.
+func (s *spoolTileSink) isDropped(level, i int) bool {
+	return s.dropped != nil && s.dropped[level] != nil && s.dropped[level][i]
 }
 
 func (s *spoolTileSink) remove() {
@@ -305,6 +338,9 @@ func (l *spoolLevel) TileMaxSize() int                { return l.spec().TileW*l.
 
 func (l *spoolLevel) TileInto(x, y int, dst []byte) (int, error) {
 	ls := l.spec()
+	if l.src.sink.isDropped(l.i, y*ls.Cols+x) {
+		return 0, &wsireader.TileError{Level: l.i, X: x, Y: y, Err: wsireader.ErrSparseTile}
+	}
 	frame, err := l.src.sink.spools[l.i].get(y*ls.Cols + x)
 	if err != nil {
 		return 0, err

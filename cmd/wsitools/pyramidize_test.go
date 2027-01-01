@@ -39,10 +39,10 @@ func TestDepyramidizeRecordsEncoding(t *testing.T) {
 	// A DICOM record too long for its Derivation Description keeps no tables.
 	long := &jpegEncoding{dqt: bytes.Repeat([]byte{7}, 900), tq: "011"}
 	levels[1].enc, levels[3].enc = long, &jpegEncoding{dqt: bytes.Repeat([]byte{8}, 900), tq: "011"}
-	if p := depyramidizeProvenanceFor(levels, "dicom"); len(p) > depyrDICOMMax || strings.Contains(p, "tq011") {
+	if p := depyramidizeProvenanceFor(levels, "dicom", ""); len(p) > depyrDICOMMax || strings.Contains(p, "tq011") {
 		t.Errorf("DICOM record %d long, with tables", len(p))
 	}
-	if p := depyramidizeProvenanceFor(levels, "svs"); !strings.Contains(p, "tq011") {
+	if p := depyramidizeProvenanceFor(levels, "svs", ""); !strings.Contains(p, "tq011") {
 		t.Error("an SVS record lost its tables")
 	}
 }

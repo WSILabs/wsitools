@@ -27,10 +27,20 @@ type TileSink interface {
 	WriteTile(level, col, row int, encoded []byte) error
 }
 
-// writeJob hands encoded bytes to the sink-drain goroutine.
+// DroppedSink is a TileSink that stores a dropped tile (Spec.Dropped) its
+// own way: a level's shared blank tile, an empty slot, an absent frame. It
+// is called in place of WriteTile, from the same goroutine.
+type DroppedSink interface {
+	TileSink
+	WriteDropped(level, col, row int) error
+}
+
+// writeJob hands encoded bytes, or a dropped tile, to the sink-drain
+// goroutine.
 type writeJob struct {
 	level, col, row int
 	body            []byte
+	dropped         bool
 }
 
 // encoderWorker pulls encodeJobs, encodes via enc, and pushes writeJobs. The
@@ -45,6 +55,14 @@ func encoderWorker(ctx context.Context, jobs <-chan encodeJob, out chan<- writeJ
 		case job, ok := <-jobs:
 			if !ok {
 				return
+			}
+			if job.dropped {
+				select {
+				case out <- writeJob{level: job.level, col: job.col, row: job.row, dropped: true}:
+				case <-ctx.Done():
+					return
+				}
+				continue
 			}
 			img := job.image()
 			var body []byte
@@ -72,7 +90,13 @@ func encoderWorker(ctx context.Context, jobs <-chan encodeJob, out chan<- writeJ
 // first error in *firstErr; subsequent errors are dropped.
 func sinkDrainer(jobs <-chan writeJob, sink TileSink, firstErr *error, onTile func()) {
 	for job := range jobs {
-		if err := sink.WriteTile(job.level, job.col, job.row, job.body); err != nil {
+		var err error
+		if job.dropped {
+			err = sink.(DroppedSink).WriteDropped(job.level, job.col, job.row) // Run checks the sink is one
+		} else {
+			err = sink.WriteTile(job.level, job.col, job.row, job.body)
+		}
+		if err != nil {
 			if *firstErr == nil {
 				*firstErr = err
 			}

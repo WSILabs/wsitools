@@ -782,10 +782,29 @@ engine, so memory stays bounded whatever the slide's size.
 - Either flag overrides a record. `--quality N` encodes every rebuilt level
   at quality N instead of the recorded tables.
 
+**A sparse level 0 stays sparse** (wsitools#252). When level 0 has dropped
+tiles, as a sparsified slide's does, a rebuilt tile over only dropped
+level-0 tiles is dropped too, as `sparsify` drops a smaller level's tiles.
+It is stored as `sparsify` stores them: as the level's shared blank tile in
+SVS, TIFF and OME-TIFF, as an empty tile in COG-WSI, and left out of DICOM
+and IFE. So `sparsify`, `depyramidize`, `pyramidize` gives back the sparse
+slide's layout, at about its size. Level 0's dropped tiles are the ones it
+leaves out and the ones that share one stored tile of a single color; a
+tile several cells share that holds anything else counts as tissue.
+- A kept rebuilt tile over both kinds is built with the dropped tiles in
+  the background color: the one `sparsify` recorded, else the blank tile's,
+  else white. `depyramidize` and `pyramidize` keep `sparsify`'s record
+  (`info` shows it as `Sparsified`), in DICOM's Derivation Description and
+  the TIFF and COG-WSI provenance too, beside their own.
+- A kept tile at the tissue's edge differs from the scanner's own, which saw
+  faint glass where `sparsify` dropped tiles.
+- The report gives each level's dropped tiles, and where the background
+  came from.
+
 The input's own reduced levels are replaced. A smallest level more than 16
 tiles across gets a warning (viewers decode it for every zoomed-out view),
 with factors to add. The output records how its levels were made, as
-`wsitools/<version> pyramidize from=record levels=1:11500x8228/256/jpeg/q59,...`
+`wsitools/<version> pyramidize from=record levels=1:11500x8228/256/jpeg/q65,...`
 (`info` shows it as `Pyramidized`), in place of depyramidize's record.
 
 `--dry-run` reports the levels it would write and writes nothing; `--json`

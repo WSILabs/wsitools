@@ -100,8 +100,8 @@ func writePyramidizedIFE(ctx context.Context, r *pyrRun, prov string) error {
 		codec: r.l0.codec, quality: quality,
 		rect:     &[4]int{0, 0, r.l0.w, r.l0.h},
 		lossless: true, workers: r.workers(),
-		noAssociated: r.args.NoAssociated,
-		attrs:        map[string]string{"wsitools-pyramidize": prov, "wsitools-depyramidize": ""},
+		noAssociated: r.args.NoAssociated, sparse: r.sparse,
+		attrs: ifeProvenanceAttrs(map[string]string{"wsitools-pyramidize": prov, "wsitools-depyramidize": ""}, r.sparsifyRecord),
 	})
 	return err
 }

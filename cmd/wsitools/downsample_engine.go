@@ -42,10 +42,15 @@ func runEngineRetile(ctx context.Context, slide *wsireader.Slide, srcRegion wsir
 // the streamwriter series the levels belong to (one per focal plane of a
 // multi-plane OME-TIFF); bar, when set, is a progress bar shared by several
 // passes, which the caller waits for (otherwise each pass shows its own).
+//
+// dropped and prepare, when set, are the pass's retile.Spec Dropped and
+// PrepareStrip (pyramidize over a sparse level 0, wsitools#252).
 type enginePlane struct {
-	plane  *wsireader.Plane
-	series int
-	bar    *progressBar
+	plane   *wsireader.Plane
+	series  int
+	bar     *progressBar
+	dropped func(level, col, row int) bool
+	prepare func(strip *retile.RGBImage, y int)
 }
 
 // runEngineRetileAt is runEngineRetile reading ep's plane.
@@ -70,6 +75,8 @@ func runEngineRetileAt(ctx context.Context, slide *wsireader.Slide, ep enginePla
 		Sink:          sink,
 		Workers:       workers,
 		OnTileWritten: bar.Increment,
+		Dropped:       ep.dropped,
+		PrepareStrip:  ep.prepare,
 	})
 	if ferr := sink.finish(); ferr != nil && runErr == nil {
 		runErr = ferr

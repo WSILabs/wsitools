@@ -29,6 +29,9 @@ import (
 // (apiLevel 0 = native), so the engine's level index maps straight through.
 type ifeSink struct{ w *ife.Writer }
 
+// WriteDropped leaves a dropped tile out of the file (retile.DroppedSink).
+func (s ifeSink) WriteDropped(level, col, row int) error { return s.w.SkipTile(level, col, row) }
+
 func (s ifeSink) WriteTile(level, col, row int, encoded []byte) error {
 	// Copy: the engine may reuse encoded's backing array after WriteTile returns,
 	// and ife.Writer.WriteTile may hold the blob until the tile's turn in the
@@ -97,6 +100,10 @@ type ifeJob struct {
 	// source's attributes (an empty value removes one).
 	noAssociated bool
 	attrs        map[string]string
+	// sparse, when set, is a sparse level 0 whose dropped tiles the
+	// smaller layers carry (pyramidize, wsitools#252); it needs the whole
+	// slide at full resolution, lossless.
+	sparse *pyrSparse
 }
 
 // writeIFE writes j as an IFE and returns its level count and whether the
@@ -269,12 +276,25 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	if outL0 == srcRegion.Size {
 		kernel = resample.Nearest // identity (crop only, no downscale)
 	}
-	bar := newTileProgress("encoding", sumLevelTiles(emitted))
-	runErr := retile.Run(ctx, retile.Spec{
+	spec := retile.Spec{
 		Slide: slide, SrcRegion: srcRegion, OutL0: outL0, Levels: levels,
 		Kernel: kernel, Encoder: &codecTileEncoder{enc: enc, tileW: 256, tileH: 256, standalone: true}, Sink: ifeSink{w}, Workers: j.workers,
-		OnTileWritten: bar.Increment,
-	})
+	}
+	if j.sparse != nil {
+		if !j.lossless || factor != 1 || rx != 0 || ry != 0 || outL0 != j.sparse.size {
+			w.Abort()
+			return 0, false, errors.New("ife: a sparse level 0 is carried only into a lossless copy of the whole slide")
+		}
+		drop, derr := j.sparse.dropped(levels)
+		if derr != nil {
+			w.Abort()
+			return 0, false, derr
+		}
+		spec.Dropped, spec.PrepareStrip = drop, j.sparse.paint
+	}
+	bar := newTileProgress("encoding", sumLevelTiles(emitted))
+	spec.OnTileWritten = bar.Increment
+	runErr := retile.Run(ctx, spec)
 	bar.Wait()
 	if runErr != nil {
 		w.Abort()
@@ -329,6 +349,13 @@ func writeIFELevel0Verbatim(w *ife.Writer, srcL0 source.Level, tx0, ty0, cols, r
 		c, r := order.IndexToXY(uint32(i), uint32(cols), uint32(rows))
 		col, row := int(c), int(r)
 		n, err := srcL0.TileInto(tx0+col, ty0+row, buf)
+		if errors.Is(err, wsireader.ErrSparseTile) {
+			// A tile a sparse source leaves out stays out.
+			if err := w.SkipTile(0, col, row); err != nil {
+				return fmt.Errorf("ife lossless: level 0 tile %d,%d: %w", col, row, err)
+			}
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("ife lossless: level 0 tile %d,%d: %w", tx0+col, ty0+row, err)
 		}

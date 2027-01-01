@@ -103,6 +103,10 @@ type depyrRun struct {
 	levels    []depyrLevel
 	// inputBytes is the input's size (a DICOM input's series files).
 	inputBytes int64
+	// keptRecord is sparsify's provenance, which the output keeps beside
+	// depyramidize's (tileCopyJob.keepProvenance), so a later pyramidize
+	// knows its background (wsitools#252).
+	keptRecord string
 }
 
 // depyrLevel is a source level as the report and the provenance describe
@@ -184,7 +188,9 @@ func planDepyramidize(ctx context.Context, a depyrArgs) (r *depyrRun, err error)
 	r.inputBytes = slideSize(a.Input, format, st)
 	// The source's levels, for their quality; it shares s, which the caller
 	// closes, so it isn't closed here.
-	srcLevels := source.FromSlide(s, a.Input).Levels()
+	fs := source.FromSlide(s, a.Input)
+	srcLevels := fs.Levels()
+	r.keptRecord = provenanceOf(fs, a.Input, "sparsify")
 	for i := range p.Levels {
 		l := &p.Levels[i]
 		if ctx.Err() != nil {
@@ -229,10 +235,10 @@ const depyrDICOMMax = 1024
 
 // depyramidizeProvenanceFor is depyramidize's provenance for target: with
 // each dropped level's encoding, unless that makes a DICOM's too long for
-// its Derivation Description.
-func depyramidizeProvenanceFor(levels []depyrLevel, target string) string {
+// its Derivation Description, which holds kept too (depyrRun.keptRecord).
+func depyramidizeProvenanceFor(levels []depyrLevel, target, kept string) string {
 	p := depyramidizeProvenance(levels, true)
-	if target == "dicom" && len(p) > depyrDICOMMax {
+	if target == "dicom" && len(joinProvenance(kept, p)) > depyrDICOMMax {
 		p = depyramidizeProvenance(levels, false)
 	}
 	return p
@@ -311,7 +317,7 @@ func writeDepyramidized(r *depyrRun, prov string) error {
 	return writeTileCopy(src, r.slide, tileCopyJob{
 		input: r.args.Input, output: r.args.Output, target: r.target, force: r.args.Force,
 		noAssociated: r.args.NoAssociated, rawJP2K: rawJP2KTileCopyTag(r.args.Input, opened),
-		provenance: prov, ifeAttribute: "wsitools-depyramidize",
+		provenance: prov, ifeAttribute: "wsitools-depyramidize", keepProvenance: r.keptRecord,
 	})
 }
 
@@ -378,7 +384,7 @@ func newDepyrReport(r *depyrRun, dryRun bool) depyrReport {
 		NothingToDrop:  len(r.levels) == 1,
 		InputBytes:     r.inputBytes,
 		Warnings:       []string{},
-		Provenance:     depyramidizeProvenanceFor(r.levels, r.target),
+		Provenance:     depyramidizeProvenanceFor(r.levels, r.target, r.keptRecord),
 	}
 	var kept, dropped, all int64
 	known := true
