@@ -18,6 +18,24 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   get sRGB's too. Thumbnails keep the slide's profile, and `--icc ignore`
   and `apply` are unchanged.
 
+### Fixed
+
+- The JPEG quality estimate is exact for libjpeg-family tables, and no
+  longer reads low (wsitools#253). It compared a tile's quantization table,
+  which a JPEG stores in zigzag order, with the standard table in row
+  order, which biased the average low: a Leica GT450 slide at Q=91 read as
+  Q≈90, so `depyramidize` recorded q90 and `pyramidize` rebuilt its levels
+  at q90. Now a table that libjpeg's scaling produces at some quality
+  returns that quality exactly, at every quality from 1 to 100: Aperio's
+  CMU-1 reads Q≈30, as its ImageDescription says, not Q≈26. Other tables
+  get the average, with the two tables in the same order, and the
+  "custom quantization table" note, which the mismatch put on nearly every
+  JPEG level, now marks only them (3DHISTECH's, among the fixtures). The
+  estimate feeds `info`, the quality `depyramidize` records, the quality
+  `pyramidize` builds levels at without a record, and the floor that keeps
+  a re-encode (`convert`, `crop`, `downsample`) from going below the
+  source's quality.
+
 ## [0.52.0] - 2026-12-31
 
 ### Added

@@ -33,6 +33,11 @@ subsampling, quality estimate), associated images, and scanner metadata
 (make/model/serial/software/MPP/magnification/ICC presence). Analog of
 `openslide-show-properties`.
 
+A JPEG level's quality estimate is exact when its quantization tables are
+ones libjpeg's scaling produces, as most scanners' are: the quality that
+produces them. Other tables get an average over the luma table's entries,
+noted as best-effort.
+
 Each level also shows what the file stores for it, read from the tile table
 without decoding: its bytes and distinct tiles (a tile several cells share,
 as in a sparsified slide, counts once), and the cells with no stored data
@@ -762,7 +767,7 @@ engine, so memory stays bounded whatever the slide's size.
   rounded down (CMU-1's 11500 × 8228); their tile size and codec; and, for
   JPEG, with their own quantization tables, in their own colorspace (RGB
   for Aperio's, YCbCr for most others). CMU-1's levels come back RGB at
-  Q≈59 and Q≈79, with the original's tables byte for byte. The pixels are
+  Q≈65 and Q≈82, with the original's tables byte for byte. The pixels are
   recomputed from level 0, so the tiles aren't the original bytes, and a
   level's size differs by a few percent.
 - Otherwise give the levels:
