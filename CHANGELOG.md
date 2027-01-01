@@ -35,6 +35,24 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- A reversible JPEG XL round trip of a DICOM series gives back the
+  pre-archive series, not only its frames (wsitools#260). Before:
+  - the archive replaced the Derivation Description it inherited
+    (`depyramidize`'s or `sparsify`'s record) with its own;
+  - the restore wrote none, so `pyramidize` refused a restored level 0
+    ("no depyramidize record");
+  - the reduced levels lost RESAMPLED, and the associated images were
+    renumbered.
+
+  Now the archive joins its record after the inherited one. Each instance
+  keeps its pre-archive SOP Instance, Series and Pyramid UIDs, Instance
+  Number, Image Type, Content Date and Time, Derivation Description and
+  Contributing Equipment in its Original Attributes Sequence (0400,0561).
+  The restore writes them back. `sparsify`, `depyramidize`, archive,
+  restore, `pyramidize` now works on Leica-4, and the restored series
+  matches the pre-archive one instance for instance. Any DICOM→DICOM copy
+  of frames as stored also keeps each level's Image Type (RESAMPLED
+  stays), and keeps the Derivation Description it inherits.
 - A DICOM→DICOM write keeps the source's patient, study, specimen and
   scanner (wsitools#261), so an archived or processed copy matches back to
   its study in a PACS or VNA. Every write, even a plain `convert`, used to
