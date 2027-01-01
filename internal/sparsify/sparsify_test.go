@@ -105,7 +105,7 @@ func TestParseCheck(t *testing.T) {
 // judgeAll decodes and judges every tile of level l against bg.
 func judgeAll(t *testing.T, l *wsireader.Level, bg [3]uint8) []Judgment {
 	t.Helper()
-	minPx := MinPixels(l, MinObject)
+	minPx, _ := MinPixels(l, wsireader.MPP{}, MinObject)
 	cls := NewClasses(bg)
 	c := make([]Judgment, l.Grid.W*l.Grid.H)
 	for y := range l.Grid.H {
@@ -238,7 +238,7 @@ func TestPyramid(t *testing.T) {
 			t.Fatalf("level %d: plan is %dx%d, grid %dx%d", i, d.W, d.H, l.Grid.W, l.Grid.H)
 		}
 		worst := 0.0
-		minPx := MinPixels(l, plan.MinObject)
+		minPx, _ := MinPixels(l, wsireader.MPP{}, plan.MinObject)
 		for y := range d.H {
 			for x := range d.W {
 				if !d.At(x, y) {

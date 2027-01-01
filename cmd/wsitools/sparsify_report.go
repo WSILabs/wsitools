@@ -35,6 +35,10 @@ type sparsifyReport struct {
 	Check      string             `json:"check"`
 	MinObject  float64            `json:"min_object_um2"`
 	MinObjPx   int                `json:"min_object_px"`
+	// MPPSource is where min_object_px's resolution came from: "level", "slide"
+	// (the slide's base resolution, for a level that reports none) or
+	// "fallback" (0.5 µm/px, for a slide that reports none).
+	MPPSource string `json:"mpp_source"`
 
 	Levels  []sparsifyReportLevel `json:"levels"`
 	Checked int                   `json:"checked"`
@@ -116,7 +120,7 @@ func newSparsifyReport(r *sparsifyRun, dryRun bool) sparsifyReport {
 		WouldOverwrite: r.overwrite,
 		Background:     p.Background,
 		Margin:         p.Margin, Check: p.Check.String(),
-		MinObject: p.MinObject, MinObjPx: p.MinObjectPx,
+		MinObject: p.MinObject, MinObjPx: p.MinObjectPx, MPPSource: p.MPPSource,
 		Checked: p.Checked,
 		Rescued: []sparsifyReportTile{},
 	}
@@ -270,6 +274,9 @@ func writeSparsifySummary(w io.Writer, rep sparsifyReport) {
 	fmt.Fprintf(w, "background: %d,%d,%d\n", rep.Background[0], rep.Background[1], rep.Background[2])
 	fmt.Fprintf(w, "check:      %s, %d tiles decoded, %d rescued (objects of %g µm² = %d px, or >%g%% stained); %d kept by the hole fill\n",
 		rep.Check, rep.Checked, len(rep.Rescued), rep.MinObject, rep.MinObjPx, 100*sparsify.MaxStained, rep.Filled)
+	if rep.MPPSource == sparsify.MPPFromFallback {
+		fmt.Fprintln(w, "note:       the slide reports no resolution, so --min-object assumed 0.5 µm/px")
+	}
 	var lv []string
 	for _, l := range rep.Levels {
 		lv = append(lv, fmt.Sprintf("  level %d: %dx%d, dropped %d of %d tiles (%.1f%%)",

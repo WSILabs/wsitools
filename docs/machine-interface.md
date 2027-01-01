@@ -423,6 +423,7 @@ two documents for every container.
   "check": "all",
   "min_object_um2": 40,
   "min_object_px": 161,
+  "mpp_source": "level",
   "levels": [
     {"index": 0, "size": {"w": 46000, "h": 32914}, "tile_size": {"w": 240, "h": 240},
      "grid": {"w": 192, "h": 138}, "kept": 5639, "dropped": 17581}
@@ -461,6 +462,11 @@ two documents for every container.
   object of at least `min_object_px` pixels; `largest_px` is its largest).
   `largest_px` is 0 for a tile kept as stained, since objects aren't then
   measured.
+- `min_object_px` is `min_object_um2` in level-0 pixels, at the resolution
+  `mpp_source` names: `"level"` (level 0's own), `"slide"` (the slide's
+  base resolution, for a level that reports none, as DICOM levels don't) or
+  `"fallback"` (0.5 µm/px, for a slide that reports no resolution; the text
+  output then says so).
 - `filled` is how many level-0 tiles were kept because they lay in a small
   hole in the tissue.
 - `levels` lists each level's tiles kept and dropped, level 0 first. A lower

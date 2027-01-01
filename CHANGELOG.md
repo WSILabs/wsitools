@@ -58,6 +58,19 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   Acquisition DateTime with a broken UTC offset (`+429496728900`) loses
   the offset, and the specimen item gets its missing Type 2 Specimen
   Preparation Sequence. A non-DICOM source is unchanged.
+- `sparsify --min-object` is worked out at a DICOM slide's own resolution
+  (wsitools#262). wsireader reports no resolution for a DICOM level, so
+  `sparsify` used its 0.5 µm/px fallback on every DICOM slide:
+  `min_object_px` was always 160.
+  - On a 40x GT450 scan at 0.263 µm/px, it should be 578, the value the
+    same scan's SVS gets. So specks a quarter the intended size kept
+    their tiles.
+  - On Leica-4 at 1.05 µm/px, it should be 36. So real objects could be
+    dropped.
+
+  Level 0's resolution now falls back to the slide's before the constant.
+  The report's new `mpp_source` says which was used (`level`, `slide` or
+  `fallback`), and the text output notes the fallback.
 - A DICOM→DICOM write keeps the source's slide coordinates (wsitools#270).
   Every write placed the image at origin 0,0 with orientation
   `0\1\0\1\0\0`, under a new Frame of Reference. After a rewrite of a Leica

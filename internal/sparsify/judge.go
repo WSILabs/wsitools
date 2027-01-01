@@ -199,12 +199,24 @@ func largestObject(m []bool, w, h int) int {
 	return best
 }
 
-// MinPixels converts an object area in µm² to pixels at level l, assuming
-// fallbackMPP when the level has no resolution. It's at least 1.
-func MinPixels(l *wsireader.Level, um2 float64) int {
-	mx, my := l.MPP.X, l.MPP.Y
+// Where a resolution came from (MinPixels).
+const (
+	MPPFromLevel    = "level"
+	MPPFromSlide    = "slide"
+	MPPFromFallback = "fallback"
+)
+
+// MinPixels converts an object area in µm² to pixels at level 0, l, and says
+// where the resolution came from: the level's own; else slide, the slide's
+// base resolution (wsireader reports none per level for DICOM,
+// wsitools#262); else fallbackMPP. It's at least 1.
+func MinPixels(l *wsireader.Level, slide wsireader.MPP, um2 float64) (px int, from string) {
+	mx, my, from := l.MPP.X, l.MPP.Y, MPPFromLevel
 	if mx <= 0 || my <= 0 {
-		mx, my = fallbackMPP, fallbackMPP
+		mx, my, from = slide.X, slide.Y, MPPFromSlide
 	}
-	return max(1, int(math.Round(um2/(mx*my))))
+	if mx <= 0 || my <= 0 {
+		mx, my, from = fallbackMPP, fallbackMPP, MPPFromFallback
+	}
+	return max(1, int(math.Round(um2/(mx*my)))), from
 }
