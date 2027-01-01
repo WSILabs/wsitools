@@ -3,6 +3,7 @@ package dicomwriter
 import (
 	"fmt"
 	"image"
+	"slices"
 	"strconv"
 	"time"
 
@@ -115,6 +116,36 @@ type instanceSpec struct {
 	Derivation string
 }
 
+// dimensionIndices is each tile column's and each tile row's Dimension
+// Index Value among the frames' tiles: its ordinal among the columns (rows)
+// that hold a frame, from 1 with no gaps. PS3.3 C.7.6.17.1 makes index
+// values "an ordinal number starting from 1 and monotonically increasing by
+// 1", independent of the Column (Row) Position they index, so a level
+// missing a whole tile column or row doesn't skip a number
+// (wsitools#269). With every column and row present it is the tile's
+// column (row) plus 1.
+func dimensionIndices(tiles []image.Point) (col, row map[int]int) {
+	xs, ys := map[int]bool{}, map[int]bool{}
+	for _, t := range tiles {
+		xs[t.X], ys[t.Y] = true, true
+	}
+	return ordinals(xs), ordinals(ys)
+}
+
+// ordinals numbers the keys of set 1, 2, ... in ascending order.
+func ordinals(set map[int]bool) map[int]int {
+	keys := make([]int, 0, len(set))
+	for k := range set {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	out := make(map[int]int, len(keys))
+	for i, k := range keys {
+		out[k] = i + 1
+	}
+	return out
+}
+
 // perFrameItems builds the Per-Frame Functional Groups Sequence of a
 // TILED_SPARSE instance: for each frame, its Dimension Index Values and its
 // Plane Position (Slide). Positions are 1-based pixels in the Total Pixel
@@ -122,13 +153,14 @@ type instanceSpec struct {
 // 0\1\0\1\0\0 from a (0,0) origin: slide X runs down the rows and slide Y
 // along the columns.
 func perFrameItems(mk func(tag.Tag, any) *dicom.Element, spec instanceSpec) [][]*dicom.Element {
+	colIndex, rowIndex := dimensionIndices(spec.FrameTiles)
 	items := make([][]*dicom.Element, len(spec.FrameTiles))
 	for i, t := range spec.FrameTiles {
 		col := t.X*spec.TileSize.X + 1
 		row := t.Y*spec.TileSize.Y + 1
 		items[i] = []*dicom.Element{
 			mk(tag.FrameContentSequence, [][]*dicom.Element{
-				{mk(tag.DimensionIndexValues, []int{t.X + 1, t.Y + 1})},
+				{mk(tag.DimensionIndexValues, []int{colIndex[t.X], rowIndex[t.Y]})},
 			}),
 			mk(tag.PlanePositionSlideSequence, [][]*dicom.Element{
 				{
