@@ -160,7 +160,7 @@ func (s *opentileSource) Associated() []AssociatedImage {
 	}
 	out := make([]AssociatedImage, 0, len(src))
 	for _, a := range src {
-		out = append(out, &opentileAssociated{a: a})
+		out = append(out, &opentileAssociated{a: a, slide: s.t})
 	}
 	return out
 }
@@ -275,7 +275,17 @@ func (l *opentileLevel) Compression() Compression {
 func (l *opentileLevel) Predictor() int { return l.lvl.Predictor }
 
 type opentileAssociated struct {
-	a wsireader.AssociatedImage
+	a     wsireader.AssociatedImage
+	slide *wsireader.Slide
+}
+
+// OwnICC is the profile the source stores on the image itself (wsireader's
+// ColorSourceOwn), or nil. See OwnICCProfiler.
+func (a *opentileAssociated) OwnICC() []byte {
+	if c, p := a.slide.AssociatedColor(a.a); c == wsireader.ColorSourceOwn {
+		return p
+	}
+	return nil
 }
 
 func (a *opentileAssociated) Type() string {

@@ -59,6 +59,15 @@ func WriteICC(profile []byte) []byte {
 	return profile
 }
 
+// OwnICCProfiler is implemented by an associated image read from a slide:
+// OwnICC is the ICC profile the source stores on that image itself (a DICOM
+// associated instance's ICC Profile, a TIFF associated IFD's tag 34675), or
+// nil when it stores none. The slide's profile doesn't count: it describes
+// the pyramid. Images wsitools builds itself don't implement it.
+type OwnICCProfiler interface {
+	OwnICC() []byte
+}
+
 // WriteAssociated is the slide's associated images that the write commands
 // carry: KeptAssociated, with the ones the slide's profile describes
 // converted to sRGB under ColorSRGB.

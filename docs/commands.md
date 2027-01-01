@@ -911,7 +911,12 @@ wsitools region --max-size 1024 --icc apply -o preview.png slide.svs
   and in the dry run's `notes`.
 - **DICOM** writes a profile for every color image, as the Whole Slide
   Microscopy image requires: sRGB's under `apply` and `ignore`, as for a
-  source without one.
+  source without one. Under `embed`, a label or overview gets the profile
+  the source stores on that image, and sRGB's if it stores none, never the
+  slide's (wsitools#254). The slide's profile describes the main camera,
+  and sRGB is how any viewer shows an untagged image. A Leica GT450, for
+  example, stores no profile on its label and overview, and its slide
+  profile is 13 MB. The thumbnail, made from the pyramid, gets the slide's.
 - **DZI and SZI** have nowhere to keep a profile, so `embed` and `ignore`
   are the same there.
 - `apply` needs color management (lcms2). A build without it
@@ -941,7 +946,8 @@ wsitools convert --to dicom --level 0 -o level0.dcm slide.svs
   frame (JPEG-baseline: RGB / `YBR_FULL_422` / `YBR_FULL`; JPEG 2000: RGB /
   `YBR_ICT` / `YBR_RCT` / `MONOCHROME2` with a lossless/lossy transfer syntax).
   The source ICC profile is carried through, or a canonical sRGB profile is
-  synthesized when absent.
+  synthesized when absent. Labels and overviews keep their own profile, or
+  get sRGB's (see [ICC profiles](#icc-profiles)).
 - **Associated images** (full-pyramid mode) are emitted as single-frame
   instances in the same Series at `<dir>/<type>.dcm`. Ones whose codec is not a
   DICOM transfer syntax (e.g. the LZW label on an Aperio SVS) are decoded and
