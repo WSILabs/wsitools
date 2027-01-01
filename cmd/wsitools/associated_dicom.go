@@ -205,7 +205,10 @@ func runAssociatedReplaceForDICOM(typ, input, outDir string, fl replaceFlags) er
 	addFn := func(dstDir string) error {
 		a := &rgbAssoc{typ: typ, img: rgb}
 		var buf bytes.Buffer
-		if err := dicomwriter.WriteAssociatedInstance(&buf, src, a, shared, instNum, geo); err != nil {
+		// It keeps the series' patient, study, specimen and equipment
+		// (wsitools#261).
+		extra := dicomwriter.AssociatedExtra{Geometry: geo, Carried: dicomedit.CarriedAttributes(levelPath)}
+		if err := dicomwriter.WriteAssociatedInstance(&buf, src, a, shared, instNum, extra); err != nil {
 			return fmt.Errorf("build %s instance: %w", typ, err)
 		}
 		// src is done; close the series before commitDICOMEdit removes and

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/WSILabs/dicom"
+
 	"image"
 	"log/slog"
 
@@ -68,4 +70,15 @@ func fitAssociatedGeometry(old dicomwriter.Geometry, oldSize, size image.Point) 
 		g.SpacingX, g.SpacingY = s, s
 	}
 	return g
+}
+
+// dicomCarried is a DICOM source's patient, study, specimen and equipment
+// attributes, which a DICOM write keeps (wsitools#261); input is the path src
+// was opened from. nil, for the writer's own, when src isn't DICOM or under
+// --anonymous (a new study, with the placeholder identifiers).
+func dicomCarried(src source.Source, input string) []*dicom.Element {
+	if dicomAnonymous || src.Format() != string(wsireader.FormatDICOM) {
+		return nil
+	}
+	return dicomedit.CarriedAttributes(input)
 }

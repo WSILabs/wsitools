@@ -748,6 +748,7 @@ func downsampleToDICOM(ctx context.Context, input, output string, factor, target
 		TileOrder:    dicomTileOrder(tileOrderName),
 		LossyHistory: lossy.reencoded(false, image.Point{}),
 		Slide:        dicomSlide(src, input, srcRegion),
+		Carried:      dicomCarried(src, input),
 	}, output, force, &dicomEngineExtra{reversible: knobReversible(qualityStr)}); err != nil {
 		return err
 	}

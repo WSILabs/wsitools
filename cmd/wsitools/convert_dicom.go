@@ -136,7 +136,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		return runDICOMEngine(cmd.Context(), slide, srcRegion, wsireader.Size{W: srcL0.Size.W, H: srcL0.Size.H},
 			codecName, quality, workers, src.Format(), md, assoc,
 			dicomwriter.Options{Associated: !cvNoAssociated, L0ImageType: []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}, Identity: dicomIdentity(md, input), TileOrder: dicomTileOrder(cvTileOrder),
-				LossyHistory: lossy.reencoded(false, image.Point{}), AllowXYB: xyb, Slide: dicomSlide(src, input, srcRegion)},
+				LossyHistory: lossy.reencoded(false, image.Point{}), AllowXYB: xyb, Slide: dicomSlide(src, input, srcRegion), Carried: dicomCarried(src, input)},
 			cvOutput, cvForce, &dicomEngineExtra{xyb: xyb && codecName == "jpegxl", reversible: reversible})
 	}
 
@@ -151,7 +151,9 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		// --quality xyb=true labels copied XYB-coded JPEG XL tiles XYB.
 		AllowXYB: xyb,
 		// A DICOM source's slide coordinates (wsitools#270).
-		Slide: dicomSlide(src, input, wsireader.Region{})}
+		Slide: dicomSlide(src, input, wsireader.Region{}),
+		// Its patient, study, specimen and equipment (wsitools#261).
+		Carried: dicomCarried(src, input)}
 	if cvArchive != nil {
 		// --reversible: each frame archived as reversible JPEG XL, or
 		// restored (wsitools#214).
