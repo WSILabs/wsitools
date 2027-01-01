@@ -35,6 +35,25 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- A DICOM→DICOM write keeps the source's slide coordinates (wsitools#270).
+  Every write placed the image at origin 0,0 with orientation
+  `0\1\0\1\0\0`, under a new Frame of Reference. After a rewrite of a Leica
+  GT450 slide (source origin 23.206, 48.338 mm, orientation
+  `0\-1\0\-1\0\0`), the pyramid and the overview both claimed 0,0, so the
+  scan area's box on the overview was misplaced. Slide-space annotations no
+  longer lined up either. Now `convert`, `downsample`, `crop`, `sparsify`,
+  `depyramidize` and `pyramidize` keep the source's Frame of Reference UID.
+  Their origins and orientations are set this way:
+  - a level on a source level's pixel grid keeps its origin, orientation
+    and Pixel Spacing;
+  - any other level takes level 0's origin;
+  - a crop's levels take it moved to the crop's corner;
+  - the label and overview keep theirs.
+
+  A sparse level's frame positions follow. `label|overview replace` puts
+  the new image where the old one was, spaced to the same width.
+  `--anonymous` writes a new Frame of Reference, still with the
+  coordinates. A non-DICOM source is unchanged.
 - A sparse DICOM level's Dimension Index Values run 1, 2, ... over the
   tile columns and rows that hold frames (wsitools#269). They were each
   frame's tile column and row, so they skipped a whole column or row that

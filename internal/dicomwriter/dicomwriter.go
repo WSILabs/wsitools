@@ -73,6 +73,11 @@ type Options struct {
 	// final, so it is opt-in; without it such frames are refused
 	// (ErrJPEGXLXYB; wsitools#230).
 	AllowXYB bool
+	// Slide, when set, keeps a DICOM source's slide coordinates: its
+	// Frame of Reference and each instance's origin, orientation and
+	// spacing (wsitools#270). nil: origin 0,0, orientation 0\1\0\1\0\0 and
+	// a new Frame of Reference.
+	Slide *SlidePlacement
 }
 
 // FrameCount is the number of VOLUME frames written for src's levels
@@ -168,7 +173,7 @@ func newSharedUIDs() SharedUIDs {
 // source's selected level must carry JPEG-baseline tiles (DICOM sources always
 // do; non-DICOM sources are codec-gated in buildDescriptor).
 func WriteVolumeInstance(w io.Writer, src source.Source, level int, opts Options) error {
-	return writeInstance(w, src, level, level+1, newSharedUIDs(), opts)
+	return writeInstance(w, src, level, level+1, opts.Slide.sharedFor(newSharedUIDs()), opts)
 }
 
 // Pyramid is one pyramid of a series WriteSeries writes: Src reads its
@@ -191,7 +196,7 @@ func WriteSeries(pyrs []Pyramid, opts Options, newWriter func(name string) (io.W
 	if len(pyrs) == 0 {
 		return errors.New("no pyramid to write")
 	}
-	shared := newSharedUIDs()
+	shared := opts.Slide.sharedFor(newSharedUIDs())
 	instanceNumber := 1
 	for p, pyr := range pyrs {
 		if p > 0 {
@@ -238,7 +243,7 @@ func writeNamed(newWriter func(name string) (io.WriteCloser, error), name string
 // continuing across levels then associated images. newWriter supplies a writer per
 // instance, keyed by a name ("level-0", "label", …); WritePyramid closes each.
 func WritePyramid(src source.Source, opts Options, newWriter func(name string) (io.WriteCloser, error)) error {
-	shared := newSharedUIDs()
+	shared := opts.Slide.sharedFor(newSharedUIDs())
 	levels := src.Levels()
 	for level := range levels {
 		if err := writeNamed(newWriter, fmt.Sprintf("level-%d", level), func(w io.Writer) error {
@@ -262,7 +267,11 @@ func writeAssociatedAll(src source.Source, shared SharedUIDs, instanceNumber int
 		// stray 0-byte file behind: only create the output writer once we have a
 		// complete instance to commit.
 		var buf bytes.Buffer
-		if err := writeAssociated(&buf, src, a, shared, instanceNumber, opts.Identity); err != nil {
+		var geo *Geometry
+		if g, ok := opts.Slide.associated(a.Type(), a.Size()); ok {
+			geo = &g
+		}
+		if err := writeAssociatedAt(&buf, src, a, shared, instanceNumber, opts.Identity, geo); err != nil {
 			if errors.Is(err, errSkipAssociated) {
 				slog.Warn("skipping associated image", "type", name, "reason", err)
 				continue
@@ -332,9 +341,16 @@ func associatedICC(md source.Metadata, a source.AssociatedImage) []byte {
 // It reuses writeAssociated, which encapsulates a tile-copyable codec verbatim or
 // stores a decoded image as native RGB, and sets the SlideLabel module for
 // label/overview. Its identity is the source's own (an edited DICOM series keeps
-// its Container Identifier and friends).
-func WriteAssociatedInstance(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int) error {
-	return writeAssociated(w, src, a, shared, instanceNumber, Identity{})
+// its Container Identifier and friends). geo, when set, places it in the
+// slide coordinate system (the image it replaces; wsitools#270); nil writes
+// the placeholders.
+func WriteAssociatedInstance(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, geo *Geometry) error {
+	return writeAssociatedAt(w, src, a, shared, instanceNumber, Identity{}, geo)
+}
+
+// writeAssociated is writeAssociatedAt with the placeholder geometry.
+func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, id Identity) error {
+	return writeAssociatedAt(w, src, a, shared, instanceNumber, id, nil)
 }
 
 // writeAssociated emits one associated image as a single-frame WSM instance.
@@ -342,8 +358,10 @@ func WriteAssociatedInstance(w io.Writer, src source.Source, a source.Associated
 // verbatim-encapsulated; any other codec (e.g. an LZW label — not a DICOM
 // transfer syntax), or an image stored as several tiles (Bio-Formats' tiled
 // OME-TIFF associated images, which have no one stream to copy), is decoded
-// via wsireader and stored as uncompressed native RGB (lossless).
-func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, id Identity) error {
+// via wsireader and stored as uncompressed native RGB (lossless). geo, when
+// set, is its slide geometry; with a spacing, it replaces the one worked
+// out from level 0's MPP, and the imaged volume is the image's own extent.
+func writeAssociatedAt(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, id Identity, geo *Geometry) error {
 	md := src.Metadata()
 	icc := associatedICC(md, a)
 	imageType, specimenLabel := associatedFlavor(a.Type())
@@ -415,6 +433,14 @@ func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, s
 	// decoded branch; identical to a.Size() for the encapsulated branch).
 	spec.PixelSpacingX, spec.PixelSpacingY, spec.ImagedVolumeW, spec.ImagedVolumeH =
 		levelSpatial(src.Levels()[0].Size(), spec.Size, mppX, mppY)
+	if geo != nil {
+		spec.Slide = *geo
+		if geo.SpacingX > 0 && geo.SpacingY > 0 {
+			spec.PixelSpacingX, spec.PixelSpacingY = geo.SpacingX, geo.SpacingY
+			spec.ImagedVolumeW = float64(spec.Size.X) * geo.SpacingX
+			spec.ImagedVolumeH = float64(spec.Size.Y) * geo.SpacingY
+		}
+	}
 
 	uids := UIDSet{
 		SOP:              NewUID(),
@@ -544,6 +570,14 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 	}
 	if len(planes) > 1 {
 		spec.FocalPlaneSpacingMicrons = opts.FocalPlaneSpacingMicrons
+	}
+	if g, ok := opts.Slide.level(size); ok {
+		spec.Slide = g
+		// A level on the source's own pixel grid keeps the spacing it
+		// recorded, so its pixels sit where the source put them.
+		if g.SpacingX > 0 && g.SpacingY > 0 {
+			spec.PixelSpacingX, spec.PixelSpacingY = g.SpacingX, g.SpacingY
+		}
 	}
 
 	uids := UIDSet{

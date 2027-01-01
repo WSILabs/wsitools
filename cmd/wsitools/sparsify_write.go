@@ -421,6 +421,7 @@ func writeTileCopy(src source.Source, slide *wsireader.Slide, j tileCopyJob) err
 			EmptyTiles:            true,
 			DerivationDescription: joinProvenance(j.keepProvenance, prov),
 			LossyHistory:          lossy.asCopied(),
+			Slide:                 dicomSlide(src, j.input, wsireader.Region{}),
 		}, j.output, j.force)
 	case "ife":
 		md := slide.Metadata()

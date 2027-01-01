@@ -1067,6 +1067,30 @@ are written unchanged.
 wsitools convert --to dicom --container-id "S12-3456 A1-2" -o out_dir/ slide.svs
 ```
 
+**Slide coordinates.** A DICOM→DICOM write (`convert`, `downsample`, `crop`,
+`sparsify`, `depyramidize`, `pyramidize`) keeps where the source puts the
+image on the slide. That keeps the scan area's box on the overview and
+slide-space annotations in line. Every instance keeps the source's **Frame
+of Reference UID**, so it stays in the source's coordinate system. Each
+image's **Total Pixel Matrix Origin** (0048,0008), **Image Orientation
+(Slide)** (0048,0102) and Pixel Spacing are set this way:
+
+- a level on the pixel grid of a source level (one copied through, or rebuilt
+  at its size over the whole slide) keeps that level's;
+- any other level, such as one that `downsample` or `pyramidize` builds,
+  takes level 0's origin. 3DHISTECH, Grundium and IDC pyramids do the same;
+  PS3.3 doesn't say how a pyramid's levels line up;
+- a crop's levels take level 0's origin moved to the crop's corner, along
+  the source's orientation. The crop's own thumbnail does too;
+- the label and overview keep theirs. `label|overview replace` puts the new
+  image where the old one was, with its pixels spaced so it covers the same
+  width. An added image (nothing replaced) gets the placeholders.
+
+A sparse level's frame positions are worked out from these. `--anonymous`
+writes a new Frame of Reference UID, still with the source's coordinates. A
+non-DICOM source has no slide coordinates: every instance gets origin 0,0,
+orientation `0\1\0\1\0\0` and a new Frame of Reference.
+
 A DICOM **source** may be a single `.dcm` instance or a directory containing a
 WSM series. A named `.dcm` opens the series it belongs to (its `SeriesUID`
 siblings). If a directory holds more than one distinct series, wsitools refuses

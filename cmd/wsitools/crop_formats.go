@@ -605,6 +605,9 @@ func cropToDICOM(p cropEmitParams) error {
 			Identity:     identity,
 			TileOrder:    p.order,
 			LossyHistory: lossy.reencoded(true, src.Levels()[0].Size()),
+			// The source's slide coordinates, level 0's origin moved to the
+			// crop's corner (wsitools#270).
+			Slide: dicomSlide(src, p.input, region),
 		}, p.output, p.force, &dicomEngineExtra{storedL0: l0, reversible: p.knobs["reversible"] == "true"}); err != nil {
 			return err
 		}
@@ -635,5 +638,6 @@ func cropToDICOM(p cropEmitParams) error {
 		Identity:     identity,
 		TileOrder:    p.order,
 		LossyHistory: lossy.reencoded(false, image.Point{}),
+		Slide:        dicomSlide(src, p.input, rect),
 	}, p.output, p.force, &dicomEngineExtra{reversible: p.knobs["reversible"] == "true"})
 }
