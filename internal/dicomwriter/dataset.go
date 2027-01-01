@@ -114,6 +114,30 @@ type instanceSpec struct {
 	// Contribution Description of a Contributing Equipment item naming
 	// wsitools as the modifying equipment; "" omits both.
 	Derivation string
+
+	// Slide places the image in the slide coordinate system: its Total
+	// Pixel Matrix Origin, Image Orientation (Slide) and, for sparse
+	// frames, their Plane Positions (Slide). A zero orientation is the
+	// placeholder for a source with no slide coordinates: origin 0,0 and
+	// 0\1\0\1\0\0 (wsitools#270).
+	Slide Geometry
+}
+
+// slide is spec's slide geometry, the placeholder when it has none.
+func (spec instanceSpec) slide() Geometry {
+	if spec.Slide.Orientation == ([6]float64{}) {
+		return Geometry{Orientation: defaultOrientation}
+	}
+	return spec.Slide
+}
+
+// formatCoord formats a slide coordinate or direction cosine as a DS, with
+// no negative zero.
+func formatCoord(v float64) string {
+	if v == 0 {
+		return "0"
+	}
+	return formatDS(v)
 }
 
 // dimensionIndices is each tile column's and each tile row's Dimension
@@ -149,23 +173,25 @@ func ordinals(set map[int]bool) map[int]int {
 // perFrameItems builds the Per-Frame Functional Groups Sequence of a
 // TILED_SPARSE instance: for each frame, its Dimension Index Values and its
 // Plane Position (Slide). Positions are 1-based pixels in the Total Pixel
-// Matrix. The slide offsets (mm) follow Image Orientation (Slide)
-// 0\1\0\1\0\0 from a (0,0) origin: slide X runs down the rows and slide Y
-// along the columns.
+// Matrix. The slide offsets (mm) are those of the frame's top-left pixel,
+// from the instance's origin along its Image Orientation (Slide)
+// (instanceSpec.Slide; wsitools#270).
 func perFrameItems(mk func(tag.Tag, any) *dicom.Element, spec instanceSpec) [][]*dicom.Element {
 	colIndex, rowIndex := dimensionIndices(spec.FrameTiles)
+	geo := spec.slide()
 	items := make([][]*dicom.Element, len(spec.FrameTiles))
 	for i, t := range spec.FrameTiles {
 		col := t.X*spec.TileSize.X + 1
 		row := t.Y*spec.TileSize.Y + 1
+		x, y := geo.At(col-1, row-1, spec.PixelSpacingX, spec.PixelSpacingY)
 		items[i] = []*dicom.Element{
 			mk(tag.FrameContentSequence, [][]*dicom.Element{
 				{mk(tag.DimensionIndexValues, []int{colIndex[t.X], rowIndex[t.Y]})},
 			}),
 			mk(tag.PlanePositionSlideSequence, [][]*dicom.Element{
 				{
-					mk(tag.XOffsetInSlideCoordinateSystem, []string{formatDS(float64(row-1) * spec.PixelSpacingY)}),
-					mk(tag.YOffsetInSlideCoordinateSystem, []string{formatDS(float64(col-1) * spec.PixelSpacingX)}),
+					mk(tag.XOffsetInSlideCoordinateSystem, []string{formatCoord(x)}),
+					mk(tag.YOffsetInSlideCoordinateSystem, []string{formatCoord(y)}),
 					mk(tag.ZOffsetInSlideCoordinateSystem, []string{"0.0"}),
 					mk(tag.ColumnPositionInTotalImagePixelMatrix, []int{col}),
 					mk(tag.RowPositionInTotalImagePixelMatrix, []int{row}),
@@ -198,6 +224,11 @@ func levelSpatial(l0, size image.Point, mppX, mppY float64) (psX, psY, imgW, img
 func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dicom.Dataset, error) {
 	md := src.Metadata()
 	id := spec.Identity.withDefaults(md)
+	slide := spec.slide()
+	orientation := make([]string, 6)
+	for i, v := range slide.Orientation {
+		orientation[i] = formatCoord(v)
+	}
 	specimenUID := uids.Specimen
 	if specimenUID == "" {
 		specimenUID = NewUID()
@@ -467,8 +498,8 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.TotalPixelMatrixRows, []int{spec.Size.Y}),
 		mk(tag.TotalPixelMatrixOriginSequence, [][]*dicom.Element{
 			{
-				mk(tag.XOffsetInSlideCoordinateSystem, []string{"0.0"}),
-				mk(tag.YOffsetInSlideCoordinateSystem, []string{"0.0"}),
+				mk(tag.XOffsetInSlideCoordinateSystem, []string{formatCoord(slide.OriginX)}),
+				mk(tag.YOffsetInSlideCoordinateSystem, []string{formatCoord(slide.OriginY)}),
 				mk(tag.ZOffsetInSlideCoordinateSystem, []string{"0.0"}),
 			},
 		}),
@@ -477,7 +508,7 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 		mk(tag.ExtendedDepthOfField, []string{edfFlag}),
 		mk(tag.NumberOfFocalPlanes, []int{md.EDFFocalPlanes}),
 		mk(tag.DistanceBetweenFocalPlanes, []float64{md.EDFFocalPlaneSpacingMicrons}),
-		mk(tag.ImageOrientationSlide, []string{"0", "1", "0", "1", "0", "0"}),
+		mk(tag.ImageOrientationSlide, orientation),
 		mk(tag.OpticalPathSequence, [][]*dicom.Element{opticalPathItem}),
 		mk(tag.NumberOfOpticalPaths, []int{1}),
 		mk(tag.TotalPixelMatrixFocalPlanes, []int{focalPlanes}),

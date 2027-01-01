@@ -334,6 +334,7 @@ func writePyramidizedDICOM(ctx context.Context, r *pyrRun, opened source.Source,
 		EmptyTiles:            true,
 		DerivationDescription: joinProvenance(r.sparsifyRecord, prov),
 		LossyHistory:          lossy.reencoded(true, src0.Size()),
+		Slide:                 dicomSlide(opened, r.args.Input, region),
 	}, r.args.Output, r.args.Force, &dicomEngineExtra{storedL0: l0, levels: chain, enc: encs, comp: comp, dropped: ep.dropped, prepare: ep.prepare})
 }
 

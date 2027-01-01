@@ -193,10 +193,19 @@ func runAssociatedReplaceForDICOM(typ, input, outDir string, fl replaceFlags) er
 	if oldTarget != "" {
 		instNum = nInstances // replace: one dropped, one added → final count stays nInstances
 	}
+	// The replacement takes the replaced image's place on the slide, scaled
+	// to its width (wsitools#270); an added one has the placeholders.
+	var geo *dicomwriter.Geometry
+	if oldTarget != "" {
+		if g, size, fr, ok := dicomedit.InstanceGeometry(oldTarget); ok && fr == shared.FrameOfReference {
+			fit := fitAssociatedGeometry(g, size, image.Point{X: rgb.Width, Y: rgb.Height})
+			geo = &fit
+		}
+	}
 	addFn := func(dstDir string) error {
 		a := &rgbAssoc{typ: typ, img: rgb}
 		var buf bytes.Buffer
-		if err := dicomwriter.WriteAssociatedInstance(&buf, src, a, shared, instNum); err != nil {
+		if err := dicomwriter.WriteAssociatedInstance(&buf, src, a, shared, instNum, geo); err != nil {
 			return fmt.Errorf("build %s instance: %w", typ, err)
 		}
 		// src is done; close the series before commitDICOMEdit removes and
