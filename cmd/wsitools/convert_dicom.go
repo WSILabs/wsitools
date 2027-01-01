@@ -161,9 +161,9 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 		if err != nil {
 			return err
 		}
-		if !cvArchive.restore {
-			opts.DerivationDescription = reversibleProvenance(cvArchive.effort)
-		}
+		// Its provenance, and the identity the restore gives back
+		// (wsitools#260).
+		withDICOMCopyRecords(&opts, src, input, cvArchive, false)
 		src = rs
 	} else if cvCodec == "jpeg" {
 		workers := cvWorkers
@@ -178,6 +178,11 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 			return derivedsource.TranscodeToJPEG(s, quality, workers, sub)
 		}
 		opts.LossyHistory = lossy.reencoded(false, image.Point{})
+	}
+	if cvArchive == nil {
+		// A DICOM source's provenance, and its levels' Image Type where the
+		// frames are copied (wsitools#260).
+		withDICOMCopyRecords(&opts, src, input, nil, cvCodec == "jpeg")
 	}
 
 	if convertPlanning != nil {

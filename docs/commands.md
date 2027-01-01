@@ -670,8 +670,24 @@ beyond the frames to restore. Each instance is labeled as its JPEGs are
 (PS3.5 A.4.12): the Photometric Interpretation of the JPEG (`YBR_FULL_422`
 for a YCbCr one, 4:4:4 too, since `.111` allows no `YBR_FULL`; `RGB` for an
 RGB one), and lossy `ISO_10918_1`, as the recompression adds no loss. The
-provenance is in Derivation Description. Restoring writes the rebuilt
-JPEGs as JPEG Baseline. Leica-4's frames, 50.4 MB, archive to 41.1 MB.
+archive's record is joined after the Derivation Description it inherits
+(`<depyramidize's or sparsify's> | wsitools/... transcode reversible-jpegxl
+...`), so `pyramidize` still finds `depyramidize`'s record in it. Each
+instance also records what it was before the archive, in its **Original
+Attributes Sequence** (0400,0561), PS3.3's place for values a modifying
+system changed:
+- its SOP Instance, Series Instance and Pyramid UIDs;
+- its Instance Number, Image Type and Content Date and Time;
+- its Derivation Description and Contributing Equipment.
+
+Restoring writes the rebuilt JPEGs as JPEG Baseline and writes those values
+back. The restored series is the pre-archive one again: the same UIDs,
+numbering and provenance, with no record of the round trip. An instance
+that can't be told apart from another of its role and size has no record
+and gets new UIDs; that covers a level stored as a concatenation, or a
+Z-stack beside its EDF image. An archive made before this (wsitools#260)
+records nothing, so its restore is a new series that keeps the inherited
+record. Leica-4's frames, 50.4 MB, archive to 41.1 MB.
 Any DICOM JPEG XL frame that carries JPEG reconstruction data is labeled
 `.111` when copied. A DICOM archive copies only into DICOM: the TIFF
 family restores from tags it doesn't have. The dry run reports no `estimated_output_bytes` for

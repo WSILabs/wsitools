@@ -126,6 +126,13 @@ type instanceSpec struct {
 	// attributes (Carried), written in place of the writer's own
 	// (wsitools#261). nil: the writer's.
 	Carried []*dicom.Element
+
+	// Original, when set, is recorded in the Original Attributes Sequence:
+	// the instance as it was before a reversible archive (wsitools#260).
+	// Restore, when set, is written back: its Content Date and Time,
+	// Derivation Description and Contributing Equipment replace the
+	// writer's (the caller sets its UIDs, number and Image Type).
+	Original, Restore *InstanceRecord
 }
 
 // slide is spec's slide geometry, the placeholder when it has none.
@@ -590,5 +597,20 @@ func assembleWSMDataset(src source.Source, uids UIDSet, spec instanceSpec) (dico
 	}
 	// A DICOM source's patient, study, specimen and equipment (wsitools#261).
 	elems = withCarried(elems, spec.Carried, hasLabel, mk)
+	if spec.Original != nil {
+		elems = append(elems, originalAttributes(spec.Original, now, mk))
+	}
+	if r := spec.Restore; r != nil {
+		elems = withRestored(elems, r)
+		for i, e := range elems {
+			switch {
+			case e.Tag == tag.ContentDate && r.ContentDate != "":
+				elems[i] = mk(tag.ContentDate, []string{r.ContentDate})
+			case e.Tag == tag.ContentTime && r.ContentTime != "":
+				elems[i] = mk(tag.ContentTime, []string{r.ContentTime})
+			}
+		}
+	}
+	sortByTag(elems)
 	return dicom.Dataset{Elements: elems}, nil
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"strings"
 
 	"github.com/WSILabs/dicom"
 	"github.com/WSILabs/dicom/pkg/frame"
@@ -83,6 +84,15 @@ type Options struct {
 	// of the writer's own, with wsitools added to its Contributing
 	// Equipment (wsitools#261). nil: the writer's placeholders.
 	Carried []*dicom.Element
+	// SourceImageType, when set, is a DICOM source's VOLUME levels' Image
+	// Type by size: a level whose frames are copied as stored keeps its own
+	// (RESAMPLED stays RESAMPLED; wsitools#260), unless L0ImageType is set.
+	SourceImageType map[image.Point][]string
+	// Originals, when set, records each instance's pre-archive identity and
+	// provenance in its Original Attributes Sequence (a reversible archive),
+	// and Restores writes them back (its restore; wsitools#260). Instances
+	// are matched by role and size.
+	Originals, Restores Records
 }
 
 // FrameCount is the number of VOLUME frames written for src's levels
@@ -178,7 +188,7 @@ func newSharedUIDs() SharedUIDs {
 // source's selected level must carry JPEG-baseline tiles (DICOM sources always
 // do; non-DICOM sources are codec-gated in buildDescriptor).
 func WriteVolumeInstance(w io.Writer, src source.Source, level int, opts Options) error {
-	return writeInstance(w, src, level, level+1, opts.Slide.sharedFor(newSharedUIDs()), opts)
+	return writeInstance(w, src, level, level+1, opts.Restores.restoredShared(opts.Slide.sharedFor(newSharedUIDs())), opts)
 }
 
 // Pyramid is one pyramid of a series WriteSeries writes: Src reads its
@@ -201,7 +211,7 @@ func WriteSeries(pyrs []Pyramid, opts Options, newWriter func(name string) (io.W
 	if len(pyrs) == 0 {
 		return errors.New("no pyramid to write")
 	}
-	shared := opts.Slide.sharedFor(newSharedUIDs())
+	shared := opts.Restores.restoredShared(opts.Slide.sharedFor(newSharedUIDs()))
 	instanceNumber := 1
 	for p, pyr := range pyrs {
 		if p > 0 {
@@ -248,7 +258,7 @@ func writeNamed(newWriter func(name string) (io.WriteCloser, error), name string
 // continuing across levels then associated images. newWriter supplies a writer per
 // instance, keyed by a name ("level-0", "label", …); WritePyramid closes each.
 func WritePyramid(src source.Source, opts Options, newWriter func(name string) (io.WriteCloser, error)) error {
-	shared := opts.Slide.sharedFor(newSharedUIDs())
+	shared := opts.Restores.restoredShared(opts.Slide.sharedFor(newSharedUIDs()))
 	levels := src.Levels()
 	for level := range levels {
 		if err := writeNamed(newWriter, fmt.Sprintf("level-%d", level), func(w io.Writer) error {
@@ -276,7 +286,7 @@ func writeAssociatedAll(src source.Source, shared SharedUIDs, instanceNumber int
 		if g, ok := opts.Slide.associated(a.Type(), a.Size()); ok {
 			geo = &g
 		}
-		if err := writeAssociatedAt(&buf, src, a, shared, instanceNumber, opts.Identity, AssociatedExtra{Geometry: geo, Carried: opts.Carried}); err != nil {
+		if err := writeAssociatedAt(&buf, src, a, shared, instanceNumber, opts.Identity, AssociatedExtra{Geometry: geo, Carried: opts.Carried, Originals: opts.Originals, Restores: opts.Restores}); err != nil {
 			if errors.Is(err, errSkipAssociated) {
 				slog.Warn("skipping associated image", "type", name, "reason", err)
 				continue
@@ -361,6 +371,8 @@ type AssociatedExtra struct {
 	// Carried is the source's patient, study, specimen and equipment
 	// attributes (Carried; wsitools#261).
 	Carried []*dicom.Element
+	// Originals and Restores are as in Options.
+	Originals, Restores Records
 }
 
 // writeAssociated is writeAssociatedAt with the placeholder geometry.
@@ -466,12 +478,37 @@ func writeAssociatedAt(w io.Writer, src source.Source, a source.AssociatedImage,
 		DimensionOrg:     shared.DimensionOrg,
 		Specimen:         shared.Specimen,
 	}
+	role := strings.ToLower(imageType[2])
+	applyRecords(&spec, &uids, extra.Originals.of(role, spec.Size), extra.Restores.of(role, spec.Size))
 	ds, err := assembleWSMDataset(src, uids, spec)
 	if err != nil {
 		return err
 	}
 	ds.Elements = append(ds.Elements, pd)
 	return dicom.Write(w, ds)
+}
+
+// applyRecords has spec record original (an archive), or take back
+// restore's identity (a restore; wsitools#260): its SOP Instance, Series
+// and Pyramid UIDs, Instance Number and Image Type here, the rest in the
+// dataset (instanceSpec.Restore).
+func applyRecords(spec *instanceSpec, uids *UIDSet, original, restore *InstanceRecord) {
+	spec.Original = original
+	r := restore
+	if r == nil {
+		return
+	}
+	spec.Restore = r
+	uids.SOP, uids.Series = r.SOPInstanceUID, r.SeriesInstanceUID
+	if r.PyramidUID != "" && uids.Pyramid != "" {
+		uids.Pyramid = r.PyramidUID
+	}
+	if r.InstanceNumber > 0 {
+		spec.InstanceNumber = r.InstanceNumber
+	}
+	if len(r.ImageType) == 4 {
+		spec.ImageType = r.ImageType
+	}
 }
 
 // tightRGB returns a tightly-packed Height*Width*3 RGB buffer from a decoder.Image,
@@ -554,6 +591,9 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 		// Derived transform pyramid (downsample/crop): every reduced level below
 		// L0 is a resampled derivative, regardless of source format.
 		imageType = []string{"DERIVED", "PRIMARY", "VOLUME", "RESAMPLED"}
+	case src.Format() == "dicom" && len(opts.SourceImageType[size]) == 4:
+		// Frames copied as stored keep the source level's (wsitools#260).
+		imageType = opts.SourceImageType[size]
 	case src.Format() == "dicom":
 		imageType = []string{"DERIVED", "PRIMARY", "VOLUME", "NONE"}
 	case level == 0:
@@ -606,6 +646,7 @@ func writeInstance(w io.Writer, src source.Source, level, instanceNumber int, sh
 		Pyramid:          shared.Pyramid, // VOLUME instances share the PyramidUID
 		Specimen:         shared.Specimen,
 	}
+	applyRecords(&spec, &uids, opts.Originals.of("volume", size), opts.Restores.of("volume", size))
 	ds, err := assembleWSMDataset(src, uids, spec)
 	if err != nil {
 		return err
