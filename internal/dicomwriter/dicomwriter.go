@@ -299,6 +299,33 @@ func associatedFlavor(t string) (imageType []string, specimenLabel string) {
 	}
 }
 
+// associatedICC is the ICC profile an associated instance carries. A color
+// instance must carry one (PS3.3 C.8.12.5, ICC Profile Type 1C), so it is
+// never nil.
+//   - A thumbnail is made from the pyramid: the slide's profile, as the
+//     pyramid's levels get it.
+//   - A label or overview comes from a separate camera, which the slide's
+//     profile doesn't describe: the profile the source stores on that image,
+//     else sRGB's (wsitools#254). sRGB is how any viewer shows an untagged
+//     image, so the image looks as it did in the source. A Leica GT450
+//     stores none on its labels and overviews, and its slide profile is
+//     13 MB.
+//
+// Under --icc ignore or apply, every instance gets sRGB's: md.ICCProfile is
+// nil then, and so is WriteICC of the image's own profile.
+func associatedICC(md source.Metadata, a source.AssociatedImage) []byte {
+	var icc []byte
+	if a.Type() == "thumbnail" {
+		icc = md.ICCProfile
+	} else if p, ok := a.(source.OwnICCProfiler); ok {
+		icc = source.WriteICC(p.OwnICC())
+	}
+	if len(icc) == 0 {
+		return srgbICCProfile
+	}
+	return icc
+}
+
 // WriteAssociatedInstance emits ONE associated-image DICOM instance (label /
 // macro / thumbnail / overview) to w, using caller-supplied series-shared UIDs
 // and instance number — the surgical-edit entry point (no full-pyramid write).
@@ -318,10 +345,7 @@ func WriteAssociatedInstance(w io.Writer, src source.Source, a source.Associated
 // via wsireader and stored as uncompressed native RGB (lossless).
 func writeAssociated(w io.Writer, src source.Source, a source.AssociatedImage, shared SharedUIDs, instanceNumber int, id Identity) error {
 	md := src.Metadata()
-	icc := md.ICCProfile
-	if len(icc) == 0 {
-		icc = srgbICCProfile
-	}
+	icc := associatedICC(md, a)
 	imageType, specimenLabel := associatedFlavor(a.Type())
 	mppX, mppY := baseMPP(md)
 

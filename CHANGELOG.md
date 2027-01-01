@@ -4,6 +4,20 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- A DICOM label or overview now gets the ICC profile the source stores on
+  that image, or sRGB's (588 bytes) when it stores none, instead of the
+  slide's (wsitools#254). The slide's profile describes the main camera,
+  not the label and overview cameras. sRGB is how a viewer shows an
+  untagged image, so these images look as they did. A color image must
+  carry a profile (PS3.3 C.8.12.5), so none isn't an option. On a Leica
+  GT450 slide, whose profile is 13 MB and whose label and overview carry
+  none, a DICOM rewrite shrinks from 136.6 to 110.4 MB, and `sparsify` no
+  longer makes the slide larger. Replacement labels from `label replace`
+  get sRGB's too. Thumbnails keep the slide's profile, and `--icc ignore`
+  and `apply` are unchanged.
+
 ## [0.52.0] - 2026-12-31
 
 ### Added
