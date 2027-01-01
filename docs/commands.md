@@ -783,6 +783,20 @@ the label, macro and thumbnail as stored: the reverse of `depyramidize`
 DICOM or IFE). The levels are built by streaming level 0 through the retile
 engine, so memory stays bounded whatever the slide's size.
 
+**How they're computed.** The first rebuilt level is read straight from
+level 0 through the decoder's own reduction (wsitools#266): libjpeg's IDCT
+scaling at 1/2, 1/4 or 1/8 for JPEG, or JPEG 2000's resolution levels. Other
+codecs are decoded in full and block-averaged. Each smaller level is then a
+2×2 average of the one above, and past 8× those steps pick up from there.
+That skips most of the full-size decode. On a 108071 × 84441 GT450 slide,
+whose levels are 4× apart, pyramidize took 48.7 s instead of 88.8 s, and
+half the CPU. The levels also match the scanner's own a little better: 40.5
+dB from its level 1 instead of 40.0. Where level 0's size isn't a multiple
+of the reduction, the partial block past its edge reads as background, so
+the level's last column or row averages that in. The box steps repeat the
+edge pixel there instead. A sparse level 0 (`sparsify`'s) is still decoded
+in full, since its dropped tiles are painted first.
+
 **Which levels.**
 - A slide `depyramidize` wrote records its dropped levels, and they are
   rebuilt as they were: at their recorded size, even where the scanner

@@ -6,6 +6,24 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Changed
 
+- `pyramidize` builds its first rebuilt level straight from level 0
+  through the decoder's own reduction (wsitools#266): libjpeg's IDCT
+  scaling at 1/2, 1/4 or 1/8, or JPEG 2000's resolution levels. It used to
+  decode level 0 in full and average it 2×2 until it got there. 2×2
+  averages still build the smaller levels.
+  - On a 108071 × 84441 Leica GT450 slide (levels 4× apart), it took
+    48.7 s instead of 88.8 s, with half the CPU.
+  - On a 34281 × 30002 one (2× apart), wall time was unchanged, with 31%
+    less CPU.
+  - The rebuilt levels are slightly closer to the scanner's own: 40.5
+    instead of 40.0 dB on the first, and 50.2 instead of 49.3 dB on
+    dense tissue of the second.
+  - A rebuild is still byte-for-byte repeatable.
+
+  Where level 0's size isn't a multiple of the reduction, the level's last
+  column or row averages in background past the edge, where the 2×2
+  average repeated the edge pixel. A sparse level 0 is still decoded in
+  full.
 - A DICOM label or overview now gets the ICC profile the source stores on
   that image, or sRGB's (588 bytes) when it stores none, instead of the
   slide's (wsitools#254). The slide's profile describes the main camera,
