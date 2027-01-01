@@ -11,37 +11,6 @@ import (
 	"github.com/wsilabs/wsitools/cmd/wsitools/quality"
 )
 
-// libjpegTableCoeffOfVariation returns the coefficient of variation (stdev/mean)
-// of the per-entry ratios qt[i]/standardLumaTable[i]. A libjpeg-scaled table
-// has a nearly constant ratio (CV ≈ 0.05–0.15); a custom or non-standard table
-// will have CV >> 0.3.
-func libjpegTableCoeffOfVariation(qt []int) float64 {
-	if len(qt) == 0 {
-		return 0
-	}
-	var mean float64
-	for i := 0; i < 64 && i < len(qt); i++ {
-		if standardLumaTable[i] == 0 {
-			continue
-		}
-		mean += float64(qt[i]) / float64(standardLumaTable[i])
-	}
-	mean /= 64
-	if mean == 0 {
-		return 0
-	}
-	var variance float64
-	for i := 0; i < 64 && i < len(qt); i++ {
-		if standardLumaTable[i] == 0 {
-			continue
-		}
-		r := float64(qt[i]) / float64(standardLumaTable[i])
-		variance += (r - mean) * (r - mean)
-	}
-	variance /= 64
-	return math.Sqrt(variance) / mean
-}
-
 func init() {
 	quality.Register(&inspector{})
 }
@@ -57,11 +26,11 @@ func (*inspector) Inspect(tileBytes []byte) (quality.Info, error) {
 
 	var (
 		// dqtTables holds all quantization tables keyed by tableID (0–3).
-		// We accumulate across all DQT segments and prefer tableID 0 (luma).
-		dqtTables    [4]*[64]int
-		dqtFound     bool
+		// We accumulate across all DQT segments; componentTables picks luma and chroma.
+		dqtTables     [4]*[64]int
+		dqtFound      bool
 		sofComponents []sofComponent
-		sofFound     bool
+		sofFound      bool
 	)
 
 	// Scan marker segments. Stop at SOS (0xFFDA) — past that is
@@ -119,29 +88,24 @@ done:
 			missingStr(dqtFound, sofFound))
 	}
 
-	// Prefer tableID 0 (luma). Fall back to the first non-nil table if absent.
-	lumaTable := dqtTables[0]
-	if lumaTable == nil {
-		for _, t := range dqtTables {
-			if t != nil {
-				lumaTable = t
-				break
-			}
-		}
-	}
+	lumaTable, chromaTable := componentTables(&dqtTables, sofComponents)
 	if lumaTable == nil {
 		return quality.Info{}, fmt.Errorf("jpeg: DQT segment present but no table parsed")
 	}
 
-	q := estimateQuality(lumaTable[:])
+	// A libjpeg-family encoder's tables are the Annex K ones scaled at its
+	// quality: find that quality exactly. Other tables get the averaged
+	// estimate.
+	q, exact := ijgQuality(lumaTable, chromaTable)
+	if !exact {
+		q = estimateQuality(lumaTable[:])
+	}
 	cs, notes := chromaSubsampling(sofComponents)
 
-	// Detect non-libjpeg-standard quantization tables. Aperio SVS and some
-	// other encoders use custom tables that don't follow the libjpeg scaling
-	// formula (Q=50 baseline scaled by S). For such tables the Q estimate is
-	// derived mechanically from the libjpeg inverse formula and may not
-	// reflect the encoder's intended perceptual quality level.
-	if cv := libjpegTableCoeffOfVariation(lumaTable[:]); cv > 0.3 {
+	// A table no libjpeg quality produces is another encoder's: the averaged
+	// estimate applies libjpeg's scaling formula to it mechanically, and may
+	// not reflect the encoder's intended perceptual quality level.
+	if !exact {
 		customNote := "Q estimate is best-effort; encoder uses a custom quantization table (non-libjpeg)"
 		if notes == "" {
 			notes = customNote
@@ -249,10 +213,11 @@ func parseSOF(seg []byte) []sofComponent {
 	return comps
 }
 
-// standardLumaTable is the libjpeg baseline luma quantization table at Q=50
-// (zigzag scan order). Used to invert the libjpeg scaling formula and recover
-// the original Q value from an encoded DQT table.
-var standardLumaTable = [64]int{
+// annexKLuma and annexKChroma are the example luminance and chrominance
+// quantization tables of ITU-T T.81 Annex K (Tables K.1 and K.2), in natural
+// (row-major) order. They are libjpeg's base tables, which jpeg_set_quality
+// scales by the quality.
+var annexKLuma = [64]int{
 	16, 11, 10, 16, 24, 40, 51, 61,
 	12, 12, 14, 19, 26, 58, 60, 55,
 	14, 13, 16, 24, 40, 57, 69, 56,
@@ -263,17 +228,115 @@ var standardLumaTable = [64]int{
 	72, 92, 95, 98, 112, 100, 103, 99,
 }
 
-// estimateQuality maps the first quantization table to an approximate Q value
-// using the libjpeg scaling formula in reverse.
+var annexKChroma = [64]int{
+	17, 18, 24, 47, 99, 99, 99, 99,
+	18, 21, 26, 66, 99, 99, 99, 99,
+	24, 26, 56, 99, 99, 99, 99, 99,
+	47, 66, 99, 99, 99, 99, 99, 99,
+	99, 99, 99, 99, 99, 99, 99, 99,
+	99, 99, 99, 99, 99, 99, 99, 99,
+	99, 99, 99, 99, 99, 99, 99, 99,
+	99, 99, 99, 99, 99, 99, 99, 99,
+}
+
+// zigzag maps a position in a DQT table, which lists the entries in zigzag
+// scan order (T.81 Figure A.6), to the coefficient's natural-order index.
+var zigzag = [64]int{
+	0, 1, 8, 16, 9, 2, 3, 10,
+	17, 24, 32, 25, 18, 11, 4, 5,
+	12, 19, 26, 33, 40, 48, 41, 34,
+	27, 20, 13, 6, 7, 14, 21, 28,
+	35, 42, 49, 56, 57, 50, 43, 36,
+	29, 22, 15, 23, 30, 37, 44, 51,
+	58, 59, 52, 45, 38, 31, 39, 46,
+	53, 60, 61, 54, 47, 55, 62, 63,
+}
+
+// stdLuma and stdChroma are the Annex K tables in DQT (zigzag) order, the
+// order parseDQTSegment stores a table in, so entry i of each corresponds to
+// entry i of a parsed table (wsitools#253).
+var stdLuma, stdChroma = inZigzag(&annexKLuma), inZigzag(&annexKChroma)
+
+func inZigzag(natural *[64]int) [64]int {
+	var z [64]int
+	for k := range z {
+		z[k] = natural[zigzag[k]]
+	}
+	return z
+}
+
+// componentTables is the quantization table the first (luma) component uses,
+// and the one the second (chroma) component uses when it is a different table
+// the tile defines; nil otherwise. Without a usable SOF selector, the luma
+// table is table 0, else the first defined.
+func componentTables(tables *[4]*[64]int, comps []sofComponent) (luma, chroma *[64]int) {
+	if len(comps) > 0 && comps[0].quantSel < 4 {
+		luma = tables[comps[0].quantSel]
+	}
+	if luma == nil {
+		luma = tables[0]
+	}
+	if luma == nil {
+		for _, t := range tables {
+			if t != nil {
+				luma = t
+				break
+			}
+		}
+	}
+	if luma != nil && len(comps) > 1 && comps[1].quantSel < 4 {
+		if c := tables[comps[1].quantSel]; c != luma {
+			chroma = c
+		}
+	}
+	return luma, chroma
+}
+
+// ijgTable is base (in DQT order) scaled as libjpeg's jpeg_set_quality scales
+// it at quality q (1..100): each entry (base*S+50)/100, with S = 5000/q below
+// 50 and 200-2q from 50, at least 1 and at most maxVal (255 with
+// force_baseline, else 32767).
+func ijgTable(base *[64]int, q, maxVal int) [64]int {
+	scale := 200 - 2*q
+	if q < 50 {
+		scale = 5000 / q
+	}
+	var t [64]int
+	for i, b := range base {
+		t[i] = min(max((b*scale+50)/100, 1), maxVal)
+	}
+	return t
+}
+
+// ijgQuality is the quality at which libjpeg's jpeg_set_quality produces luma,
+// and chroma when it's non-nil, exactly, with force_baseline or without; ok is
+// false when no quality does (a table from another encoder).
+func ijgQuality(luma, chroma *[64]int) (q int, ok bool) {
+	for q := 100; q >= 1; q-- {
+		for _, maxVal := range []int{255, 32767} {
+			if ijgTable(&stdLuma, q, maxVal) != *luma {
+				continue
+			}
+			if chroma != nil && ijgTable(&stdChroma, q, maxVal) != *chroma {
+				continue
+			}
+			return q, true
+		}
+	}
+	return 0, false
+}
+
+// estimateQuality maps a luma quantization table (DQT order) to an
+// approximate Q value using the libjpeg scaling formula in reverse, for tables
+// ijgQuality doesn't match exactly.
 //
 // libjpeg scales the standard table at Q=50 by a factor S:
 //
 //	S = 5000/Q  for Q < 50
 //	S = 200-2*Q for Q >= 50
 //
-// Each encoded entry ≈ standardTable[i] * S / 100. Averaging S estimates
-// across all 64 entries and inverting gives an approximate Q. Accuracy is
-// typically ±10 for JPEG files produced by libjpeg-compatible encoders.
+// Each encoded entry ≈ stdLuma[i] * S / 100. Averaging S estimates across all
+// 64 entries and inverting gives an approximate Q.
 func estimateQuality(qt []int) int {
 	if len(qt) == 0 {
 		return 0
@@ -281,10 +344,10 @@ func estimateQuality(qt []int) int {
 	var sumS float64
 	var n int
 	for i := 0; i < 64 && i < len(qt); i++ {
-		if standardLumaTable[i] == 0 || qt[i] == 0 {
+		if stdLuma[i] == 0 || qt[i] == 0 {
 			continue
 		}
-		s := float64(qt[i]) * 100.0 / float64(standardLumaTable[i])
+		s := float64(qt[i]) * 100.0 / float64(stdLuma[i])
 		sumS += s
 		n++
 	}
