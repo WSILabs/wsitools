@@ -34,7 +34,7 @@ func sourceIsOverlapping(src source.Source) bool {
 func convertStitchedCOGWSI(ctx context.Context, slide *wsireader.Slide, src source.Source, w *cogwsiwriter.Writer, plan assocEditPlan, workers int, knobs map[string]string, codecName string) error {
 	l0 := source.WritePlane(slide).Levels[0]
 	outL0 := wsireader.Size{W: l0.Size.W, H: l0.Size.H}
-	tile := resolveTileSize(l0.TileSize.W, cvTileSize)
+	tile := resolveTileSize(l0.TileSize.W, l0.TileSize.H, cvTileSize)
 	levels := octaveLevelSpecsFor(outL0, tile)
 
 	fac, err := codec.Lookup(codecName)
@@ -179,7 +179,7 @@ func convertTranscodeCOGWSI(ctx context.Context, slide *wsireader.Slide, src sou
 func convertStitchedTIFF(ctx context.Context, slide *wsireader.Slide, src source.Source, w *streamwriter.Writer, container, srcImageDesc string, plan omeEditPlan, omeSynthetic bool, workers int, fac codec.EncoderFactory, knobs map[string]string) error {
 	l0 := source.WritePlane(slide).Levels[0]
 	outL0 := wsireader.Size{W: l0.Size.W, H: l0.Size.H}
-	tile := resolveTileSize(l0.TileSize.W, cvTileSize)
+	tile := resolveTileSize(l0.TileSize.W, l0.TileSize.H, cvTileSize)
 	levels := octaveLevelSpecsFor(outL0, tile)
 
 	enc, err := fac.NewEncoder(codec.LevelGeometry{TileWidth: tile, TileHeight: tile, PixelFormat: codec.PixelFormatRGB8}, codec.Quality{Knobs: knobs})

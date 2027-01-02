@@ -409,6 +409,13 @@ TEXT` (see [Describing the image](#describing-the-image)), `--factor N` /
 `--target-mag M` (downsample during conversion), `--rect X,Y,W,H` (crop
 during conversion), `--workers`.
 
+`--tile-size N` sets the output's tile edge. Without it, the output takes
+the source's tiles when they're square and a multiple of 16 pixels.
+Otherwise it gets 256 × 256 tiles, with a note: an MRXS reads as 340 × 256,
+for example. Into SVS, TIFF, OME-TIFF, COG-WSI and BIF, whose tiles are
+TIFF tiles, `--tile-size` must be a multiple of 16 (TIFF 6.0). DZI, SZI and
+DICOM take any size, and IFE takes only 256.
+
 **Targets:**
 
 - **`cog-wsi`** — Cloud-Optimized GeoTIFF + WSI extension tags. Lossless

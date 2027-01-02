@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/wsilabs/wsireader"
 	otdecoder "github.com/wsilabs/wsireader/decoder"
@@ -268,16 +270,48 @@ func withSourceSubsampling(knobs map[string]string, facName string, slide *wsire
 }
 
 // resolveTileSize returns the output tile edge: the user's --tile-size when >0,
-// else the source level-0 tile width, else 256 when the source has no usable
-// square tile geometry.
-func resolveTileSize(srcL0TileW, flag int) int {
+// else the source's level-0 tile edge (w×h) when it's square and a multiple
+// of 16, as TIFF 6.0 requires of TileWidth and TileLength, else 256. A
+// source tile it can't use is noted (wsitools#278): an MRXS reads as
+// 340×256 tiles, which were written as 340×340.
+func resolveTileSize(w, h, flag int) int {
 	if flag > 0 {
 		return flag
 	}
-	if srcL0TileW > 0 {
-		return srcL0TileW
+	if w > 0 && w == h && w%16 == 0 {
+		return w
 	}
-	return 256
+	if w > 0 && !tileSizeNoted.Swap(true) {
+		fmt.Fprintf(os.Stderr, "note: the source's %d×%d tiles aren't square and a multiple of 16, so the output's are %d×%d; pass --tile-size to choose\n", w, h, defaultTileSize, defaultTileSize)
+	}
+	return defaultTileSize
+}
+
+// defaultTileSize is the output tile edge when neither --tile-size nor the
+// source gives one.
+const defaultTileSize = 256
+
+// tileSizeNoted is set once resolveTileSize has noted a source tile it
+// can't use, so a command that resolves the size more than once notes it
+// once.
+var tileSizeNoted atomic.Bool
+
+// tiffTileTargets are the containers whose tiles are TIFF tiles, so whose
+// tile edge must be a multiple of 16 (TIFF 6.0, TileWidth and TileLength).
+var tiffTileTargets = map[string]bool{"svs": true, "tiff": true, "ome-tiff": true, "cog-wsi": true, "bif": true}
+
+// checkTileSizeForTarget refuses a --tile-size a TIFF-based target can't
+// hold: one that isn't a multiple of 16 (wsitools#278). DZI, SZI and DICOM
+// take any size; IFE's fixed 256 is checked by its writer.
+func checkTileSizeForTarget(target string, size int) error {
+	if size > 0 && size%16 != 0 && tiffTileTargets[target] {
+		near := fmt.Sprintf("%d", (size/16+1)*16)
+		if size > 16 {
+			near = fmt.Sprintf("%d or %s", size/16*16, near)
+		}
+		return withCode(codeUsage, "", fmt.Errorf("--tile-size %d: --to %s writes TIFF tiles, whose edge must be a multiple of 16 pixels (TIFF 6.0); e.g. %s", size, target, near))
+	}
+	return nil
 }
 
 // reencodeCodecFor picks the codec for a forced re-encode (e.g. --tile-size

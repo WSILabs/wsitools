@@ -73,7 +73,7 @@ func runConvertSZI(cmd *cobra.Command, input string, start time.Time) error {
 	if err != nil {
 		return err
 	}
-	tileSize, overlap := resolveTileSize(l0.TileSize.W, cvTileSize), cvDZIOverlap
+	tileSize, overlap := resolveTileSize(l0.TileSize.W, l0.TileSize.H, cvTileSize), cvDZIOverlap
 	if cvLossless {
 		res, lerr := losslessDZIConfig(losslessDZIInputs{
 			isJPEG:          src.Levels()[0].Compression() == source.CompressionJPEG,

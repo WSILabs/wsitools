@@ -335,7 +335,7 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	if outW <= 0 || outH <= 0 {
 		return fmt.Errorf("--factor %d too large for crop extent %dx%d", factor, ew, eh)
 	}
-	outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
+	outTile := resolveTileSize(srcL0.TileSize.W, srcL0.TileSize.H, cvTileSize)
 	nLevels := flooredLevelCount(outW, outH, outTile)
 
 	// crop --dry-run: every check above has run; report instead of reading

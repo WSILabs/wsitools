@@ -296,7 +296,7 @@ func planCOGWSIReencode(ctx context.Context, slide *wsireader.Slide, srcCodec so
 		levels = withTileSizeOverride(levels)
 	} else {
 		l0 := source.WritePlane(slide).Levels[0]
-		levels = octaveLevelSpecsFor(l0.Size, resolveTileSize(l0.TileSize.W, cvTileSize))
+		levels = octaveLevelSpecsFor(l0.Size, resolveTileSize(l0.TileSize.W, l0.TileSize.H, cvTileSize))
 	}
 	return reportConvertPlan(ctx, slide, encodedSpecLevels(levels), codecName, 1, fac, knobs)
 }
@@ -328,7 +328,7 @@ func planReduce(ctx context.Context, target, input, output string, factor, targe
 	if outL0.W <= 0 || outL0.H <= 0 {
 		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outL0.W, outL0.H, r.factor)
 	}
-	outTile := resolveTileSize(l0.TileSize.W, cvTileSize)
+	outTile := resolveTileSize(l0.TileSize.W, l0.TileSize.H, cvTileSize)
 	levels := octaveLevelSpecsFor(outL0, outTile)
 	switch target {
 	case "svs", "tiff", "ome-tiff":

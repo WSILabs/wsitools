@@ -123,7 +123,7 @@ func runConvertDICOM(cmd *cobra.Command, input string, start time.Time) error {
 			if stitched || source.Selection().IsMulti() {
 				return errNoConvertPlan("a stitched source, --z all or --pyramid all into dicom")
 			}
-			tile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
+			tile := resolveTileSize(srcL0.TileSize.W, srcL0.TileSize.H, cvTileSize)
 			return planDICOM(cmd.Context(), slide, encodedSpecLevels(octaveLevelSpecsFor(srcL0.Size, tile)), codecName, quality, xyb)
 		}
 		slog.Warn("re-encoding pyramid via engine (lossy) for --to dicom", "codec", codecName, "quality", quality, "tile", cvTileSize)

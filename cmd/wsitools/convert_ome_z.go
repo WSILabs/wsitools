@@ -404,7 +404,7 @@ func downsampleToOMETIFFZ(ctx context.Context, r *reduceSource, input, output st
 		if out.W <= 0 || out.H <= 0 {
 			return fmt.Errorf("pyramid %d: output level 0 would be %dx%d (factor %d too large)", g.Pyramid.Index, out.W, out.H, factor)
 		}
-		tile := resolveTileSize(l0.TileSize.W, cvTileSize)
+		tile := resolveTileSize(l0.TileSize.W, l0.TileSize.H, cvTileSize)
 		levels := octaveLevelSpecsFor(out, tile)
 		if dl, ok := downsampleSelectOctaveLevels(planeLevelDims(g.Planes[g.Nominal]), out.W, out.H, tile, factor); ok {
 			levels = dl

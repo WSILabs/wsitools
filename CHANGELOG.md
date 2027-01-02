@@ -53,6 +53,12 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- Without `--tile-size`, a source whose tiles aren't square and a multiple
+  of 16 pixels gave the output tiles that weren't either (wsitools#278).
+  An MRXS's 340 × 256 tiles were written as 340 × 340, which TIFF 6.0 and
+  strict readers don't allow. Such a source now gets 256 × 256 tiles, with
+  a note. An explicit `--tile-size` that isn't a multiple of 16 into SVS,
+  TIFF, OME-TIFF, COG-WSI or BIF is now a usage error.
 - Into SVS, `--drop-associated thumbnail` and `--no-associated` no longer
   silently keep a thumbnail (wsitools#264). An SVS still always has one,
   since SVS readers take the image after level 0 as the thumbnail: without
