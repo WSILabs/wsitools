@@ -4,6 +4,16 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ## [Unreleased]
 
+### Added
+
+- `capabilities --json` gives a container's fixed tile sizes as
+  `tile_sizes`: IFE's `[256]` (wsitools#276). It's absent for containers
+  that take any size.
+- `info` says when a slide is stitched, i.e. its tiles overlap (a Ventana
+  BIF, an MRXS, a Leica SCN of several regions): `Stitched: yes`, and
+  `"stitched": true` in `--json` (wsitools#279). Such a slide can't be
+  cropped `--lossless`.
+
 ### Changed
 
 - `pyramidize` builds its first rebuilt level straight from level 0
@@ -59,6 +69,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   strict readers don't allow. Such a source now gets 256 × 256 tiles, with
   a note. An explicit `--tile-size` that isn't a multiple of 16 into SVS,
   TIFF, OME-TIFF, COG-WSI or BIF is now a usage error.
+- A lossless crop of a stitched slide, and a dry run this version can't
+  plan yet (a stitched source's, for one), are refused with code
+  `unsupported_operation` (wsitools#279). They used to be `other` and
+  `usage`, so a caller couldn't tell them from a real mistake.
 - Into SVS, `--drop-associated thumbnail` and `--no-associated` no longer
   silently keep a thumbnail (wsitools#264). An SVS still always has one,
   since SVS readers take the image after level 0 as the thumbnail: without

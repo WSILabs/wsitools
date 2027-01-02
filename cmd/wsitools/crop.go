@@ -255,8 +255,8 @@ func runCrop(ctx context.Context, input, output string, x, y, w, h, quality, wor
 	if lossless {
 		for _, l := range source.WritePlane(src).Levels {
 			if l.Overlapping {
-				return fmt.Errorf("--lossless can't crop %s: its tiles overlap (a stitched scan, e.g. a Ventana BIF), "+
-					"so they can't be copied verbatim; drop --lossless to re-encode the crop", input)
+				return unsupportedOp(fmt.Errorf("--lossless can't crop %s: its tiles overlap (a stitched scan, e.g. a Ventana BIF), "+
+					"so they can't be copied verbatim; drop --lossless to re-encode the crop", input))
 			}
 		}
 	}

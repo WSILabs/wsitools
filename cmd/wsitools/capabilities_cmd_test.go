@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/wsilabs/wsireader"
@@ -117,5 +118,30 @@ func TestCapabilitiesFormatsFromRegistry(t *testing.T) {
 		if !have[string(f)] {
 			t.Errorf("%s missing from capabilities formats", f)
 		}
+	}
+}
+
+// TestCapabilitiesTileSizes (wsitools#276): a target that takes only
+// certain tile edges lists them (IFE: 256); the others list none.
+func TestCapabilitiesTileSizes(t *testing.T) {
+	doc := buildCapabilities(rootCmd)
+	for _, target := range convertTargets {
+		got := doc.Containers[target].TileSizes
+		if target == "ife" {
+			if len(got) != 1 || got[0] != 256 {
+				t.Errorf("ife: tile_sizes %v, want [256]", got)
+			}
+			continue
+		}
+		if got != nil {
+			t.Errorf("%s: tile_sizes %v, want none", target, got)
+		}
+	}
+	b, err := json.Marshal(doc.Containers["svs"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "tile_sizes") {
+		t.Errorf("svs entry carries tile_sizes: %s", b)
 	}
 }

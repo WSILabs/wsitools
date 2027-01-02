@@ -118,11 +118,16 @@ type infoMetadata struct {
 }
 
 type infoResult struct {
-	Path      string       `json:"path"`
-	SizeBytes int64        `json:"size_bytes"`
-	Format    string       `json:"format"`
-	Metadata  infoMetadata `json:"metadata"`
-	Levels    []infoLevel  `json:"levels"`
+	Path      string `json:"path"`
+	SizeBytes int64  `json:"size_bytes"`
+	Format    string `json:"format"`
+	// Stitched is whether the slide's tiles overlap (a Ventana BIF, an
+	// MRXS, a Leica SCN of several regions): a stitched scan, composited
+	// when read, so its tiles can't be copied verbatim (crop --lossless
+	// refuses it; wsitools#279).
+	Stitched bool         `json:"stitched,omitempty"`
+	Metadata infoMetadata `json:"metadata"`
+	Levels   []infoLevel  `json:"levels"`
 	// Pyramids lists every pyramid with its channels and focal planes, for
 	// every format. Levels describes the default plane: pyramid 0, channel
 	// 0, at its nominal focal plane.
@@ -206,6 +211,9 @@ func runInfo(cmd *cobra.Command, args []string) error {
 		}
 		if !reversible {
 			qual = inspectLevel(lvl)
+		}
+		if lvl.Overlapping() {
+			result.Stitched = true
 		}
 		result.Levels = append(result.Levels, infoLevel{
 			Index:       lvl.Index(),
@@ -303,6 +311,10 @@ func renderInfoText(w io.Writer, r *infoResult) error {
 		} else {
 			fmt.Fprintf(w, "Properties: %d (use --properties to list)\n", n)
 		}
+	}
+
+	if r.Stitched {
+		fmt.Fprintln(w, "Stitched: yes (its tiles overlap, so they're composited when read and can't be copied verbatim)")
 	}
 
 	renderInfoPyramids(w, r.Pyramids)
