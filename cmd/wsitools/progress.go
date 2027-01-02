@@ -222,18 +222,29 @@ type progressBar struct {
 // ("encoding", "copying", …). Returns a no-op bar when progress is off or
 // total <= 0.
 func newTileProgress(label string, total int64) *progressBar {
-	if currentProgressMode == progressJSON {
-		return newTileProgressJSON(label, total)
-	}
-	return newTileProgressTo(os.Stderr, progressEnabled(), label, total)
+	return newUnitProgress(label, total, "tiles")
 }
 
-// newTileProgressJSON starts a phase that reports as events.
-func newTileProgressJSON(label string, total int64) *progressBar {
+// newRowProgress starts a phase of `total` image rows: region's reading
+// and encoding (wsitools#282).
+func newRowProgress(label string, total int64) *progressBar {
+	return newUnitProgress(label, total, "rows")
+}
+
+// newUnitProgress starts a phase of `total` units ("tiles", "rows").
+func newUnitProgress(label string, total int64, unit string) *progressBar {
+	if currentProgressMode == progressJSON {
+		return newProgressJSON(label, total, unit)
+	}
+	return newProgressTo(os.Stderr, progressEnabled(), label, total, unit)
+}
+
+// newProgressJSON starts a phase that reports as events.
+func newProgressJSON(label string, total int64, unit string) *progressBar {
 	if total <= 0 {
 		return &progressBar{}
 	}
-	emitEvent(phaseEvent{Event: "phase", Label: label, Total: total, Unit: "tiles"})
+	emitEvent(phaseEvent{Event: "phase", Label: label, Total: total, Unit: unit})
 	return &progressBar{json: true, label: label, total: total}
 }
 
@@ -241,19 +252,27 @@ func newTileProgressJSON(label string, total int64) *progressBar {
 // gated on the explicit `enabled` flag (so tests can force rendering to a
 // buffer without a real terminal).
 func newTileProgressTo(out io.Writer, enabled bool, label string, total int64) *progressBar {
+	return newProgressTo(out, enabled, label, total, "tiles")
+}
+
+// newProgressTo is newTileProgressTo in any unit.
+func newProgressTo(out io.Writer, enabled bool, label string, total int64, unit string) *progressBar {
 	if !enabled || total <= 0 {
 		return &progressBar{}
 	}
 	p := mpb.New(mpb.WithOutput(out))
 	bar := p.AddBar(total,
 		mpb.PrependDecorators(decor.Name(label+" "), decor.Percentage(decor.WCSyncSpace)),
-		mpb.AppendDecorators(tileSpeedETADecorators()...),
+		mpb.AppendDecorators(speedETADecorators(unit)...),
 	)
 	return &progressBar{p: p, bar: bar}
 }
 
 // tileSpeedETADecorators builds the trailing "N tiles/s ETA M" decorators of
 // every tile-count bar.
+func tileSpeedETADecorators() []decor.Decorator { return speedETADecorators("tiles") }
+
+// speedETADecorators builds the trailing "N <unit>/s ETA M" decorators.
 //
 // These MUST be Average (not Ewma) decorators: our bars are advanced with plain
 // bar.Increment(), which updates the count but never feeds the per-iteration
@@ -262,9 +281,9 @@ func newTileProgressTo(out io.Writer, enabled bool, label string, total int64) *
 // EWMA never accumulates a sample) — visible on slow encodes like htj2k. Average
 // speed/ETA derive from elapsed time + current progress, which plain increments
 // do update, so they read correctly.
-func tileSpeedETADecorators() []decor.Decorator {
+func speedETADecorators(unit string) []decor.Decorator {
 	return []decor.Decorator{
-		decor.AverageSpeed(0, "%.0f tiles/s"),
+		decor.AverageSpeed(0, "%.0f "+unit+"/s"),
 		decor.Name(" ETA "),
 		decor.AverageETA(decor.ET_STYLE_GO),
 	}
@@ -277,12 +296,22 @@ func (b *progressBar) Increment() {
 	if testTileDelay > 0 {
 		time.Sleep(testTileDelay)
 	}
+	b.Add(1)
+}
+
+// Add advances the bar by n units, from any goroutine.
+func (b *progressBar) Add(n int64) {
+	if n <= 0 {
+		return
+	}
 	if b.bar != nil {
-		b.bar.Increment()
+		b.mu.Lock() // mpb's bar is driven from one goroutine at a time
+		b.bar.IncrInt64(n)
+		b.mu.Unlock()
 	}
 	if b.json {
 		b.mu.Lock()
-		b.done++
+		b.done += n
 		now := time.Now()
 		emit := b.done >= b.total || now.Sub(b.lastEmit) >= progressThrottle
 		if emit {
@@ -315,8 +344,13 @@ func (b *progressBar) Tick() error {
 }
 
 // Wait flushes and removes the bar. Always call once the writes are done.
+// A bar that stopped short (the command failed part-way) is aborted first:
+// mpb's Wait otherwise blocks for ever on a bar that never completes.
 func (b *progressBar) Wait() {
 	if b.p != nil {
+		if !b.bar.Completed() {
+			b.bar.Abort(false)
+		}
 		b.p.Wait()
 	}
 }

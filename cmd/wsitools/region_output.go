@@ -9,8 +9,10 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/wsilabs/wsireader/decoder"
 	otresample "github.com/wsilabs/wsireader/resample"
@@ -109,7 +111,8 @@ func regionSizeOf(spec string, rw, rh int) (int, int, error) {
 }
 
 // regionBytesPerPixel is about how much memory writing one output pixel
-// takes: the decoded pixels, plus PNG's RGBA copy, plus the encoded file.
+// takes: the decoded pixels, plus PNG's filtered copy (a byte per row
+// more), plus the encoded file.
 func regionBytesPerPixel(kind regionKind, samples int) int64 {
 	if kind == regionPNG {
 		return int64(samples) + 4 + 3
@@ -148,9 +151,13 @@ func regionPixels(img *decoder.Image) []byte {
 // writeRegionImage writes img to path as kind, with profile (when not
 // empty) where the format keeps one: PNG iCCP, JPEG APP2, TIFF tag 34675.
 // quality is JPEG's.
+//
+// PNG and TIFF report their encoding as a phase of rows (wsitools#282);
+// JPEG's encode is one call, a phase of unknown length.
 func writeRegionImage(img *decoder.Image, kind regionKind, path string, profile []byte, quality int) error {
 	switch kind {
 	case regionJPEG:
+		startPhase("encoding")
 		if img.Format != decoder.RGB8 {
 			return withCode(codeUsage, "", errors.New("--format rgba: JPEG has no alpha; write a .png or .tif"))
 		}
@@ -170,7 +177,7 @@ func writeRegionImage(img *decoder.Image, kind regionKind, path string, profile 
 	case regionTIFF:
 		return writeFlatTIFF(path, img, profile)
 	}
-	return writeDecoderImagePNG(img, path, profile)
+	return writePNG(path, img, profile)
 }
 
 // jpegWithICC is the JPEG with profile in APP2 ICC_PROFILE segments (ICC
@@ -201,6 +208,26 @@ func jpegWithICC(jpg, profile []byte) []byte {
 // holds.
 const regionStripBytes = 1 << 20
 
+// deflateTIFFStrip is rows y0..y1 of pix, with horizontal differencing
+// (Predictor 2), as one zlib stream; row is scratch of rowBytes.
+func deflateTIFFStrip(pix, row []byte, rowBytes, spp, y0, y1 int) ([]byte, error) {
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	for y := y0; y < y1; y++ {
+		copy(row, pix[y*rowBytes:(y+1)*rowBytes])
+		for i := rowBytes - 1; i >= spp; i-- {
+			row[i] -= row[i-spp]
+		}
+		if _, err := zw.Write(row); err != nil {
+			return nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return z.Bytes(), nil
+}
+
 // writeFlatTIFF writes img as a one-image baseline TIFF: Deflate strips
 // with horizontal differencing (Predictor 2), RGB or RGB with unassociated
 // alpha, the ICC profile in tag 34675, and BigTIFF when the file would
@@ -213,26 +240,36 @@ func writeFlatTIFF(path string, img *decoder.Image, profile []byte) error {
 	pix := regionPixels(img)
 	rowBytes := img.Width * spp
 	rowsPerStrip := max(1, regionStripBytes/rowBytes)
-	var strips [][]byte
+	// The strips are independent, so they're deflated in parallel
+	// (wsitools#282).
+	bar := newRowProgress("encoding", int64(img.Height))
+	defer bar.Wait()
+	strips := make([][]byte, (img.Height+rowsPerStrip-1)/rowsPerStrip)
+	errs := make([]error, len(strips))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < min(runtime.NumCPU(), len(strips)); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			row := make([]byte, rowBytes)
+			for s := range jobs {
+				strips[s], errs[s] = deflateTIFFStrip(pix, row, rowBytes, spp, s*rowsPerStrip, min((s+1)*rowsPerStrip, img.Height))
+				bar.Add(int64(min((s+1)*rowsPerStrip, img.Height) - s*rowsPerStrip))
+			}
+		}()
+	}
+	for s := range strips {
+		jobs <- s
+	}
+	close(jobs)
+	wg.Wait()
 	var dataBytes uint64
-	row := make([]byte, rowBytes)
-	for y0 := 0; y0 < img.Height; y0 += rowsPerStrip {
-		var z bytes.Buffer
-		zw := zlib.NewWriter(&z)
-		for y := y0; y < min(y0+rowsPerStrip, img.Height); y++ {
-			copy(row, pix[y*rowBytes:(y+1)*rowBytes])
-			for i := rowBytes - 1; i >= spp; i-- {
-				row[i] -= row[i-spp]
-			}
-			if _, err := zw.Write(row); err != nil {
-				return err
-			}
-		}
-		if err := zw.Close(); err != nil {
+	for s, err := range errs {
+		if err != nil {
 			return err
 		}
-		strips = append(strips, z.Bytes())
-		dataBytes += uint64(z.Len())
+		dataBytes += uint64(len(strips[s]))
 	}
 
 	bigtiff := tiff.AutoPromote(dataBytes, uint64(len(profile))+uint64(len(strips))*16+4096)

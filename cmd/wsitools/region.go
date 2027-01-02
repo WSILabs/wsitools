@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -210,7 +208,7 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("pyramid %d, focal plane %d, level %d: %w", plane.Pyramid().Index, plane.Z, regionLevel, err)
 	}
-	img, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: x, Y: y}, Size: wsireader.Size{W: w, H: h}}, opts...)
+	img, err := readRegionBands(lv, x, y, w, h, opts...)
 	if err != nil {
 		return fmt.Errorf("reading region: %w", err)
 	}
@@ -221,6 +219,52 @@ func runRegion(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "wrote %s (%dx%d, %s)\n", regionOutput, img.Width, img.Height, regionFormat)
 	return nil
+}
+
+// regionBandRows is about how many rows readRegionBands reads at a time.
+const regionBandRows = 1024
+
+// readRegionBands reads lv's w×h rectangle at x,y as ReadRegion does, in
+// bands of rows that end on lv's tile rows, so no tile is decoded twice,
+// reporting each band as a reading phase of rows (wsitools#282).
+func readRegionBands(lv *wsireader.Level, x, y, w, h int, opts ...wsireader.DecodeOption) (*decoder.Image, error) {
+	bar := newRowProgress("reading", int64(h))
+	defer bar.Wait()
+	tileH := lv.TileSize.H
+	if tileH <= 0 {
+		tileH = regionBandRows
+	}
+	step := max(1, regionBandRows/tileH) * tileH
+	var out *decoder.Image
+	for y0 := y; y0 < y+h; {
+		// End the band on a tile row boundary of the level. Past the
+		// level's last row the rest is read with this band: a band wholly
+		// outside the level has no pixels to read, where ReadRegion fills
+		// the rows past the edge of one that overlaps it.
+		y1 := min(y+h, ((y0/tileH)*tileH)+step)
+		if y1 >= lv.Size.H {
+			y1 = y + h
+		}
+		band, err := lv.ReadRegion(wsireader.Region{Origin: wsireader.Point{X: x, Y: y0}, Size: wsireader.Size{W: w, H: y1 - y0}}, opts...)
+		if err != nil {
+			return nil, err
+		}
+		if y0 == y && y1 == y+h {
+			bar.Add(int64(h))
+			return band, nil // one band: no copy
+		}
+		if out == nil {
+			bpp := band.Format.BytesPerPixel()
+			out = &decoder.Image{Width: w, Height: h, Stride: w * bpp, Format: band.Format, Pix: make([]byte, w*bpp*h)}
+		}
+		rowBytes := w * band.Format.BytesPerPixel()
+		for r := 0; r < band.Height; r++ {
+			copy(out.Pix[(y0-y+r)*out.Stride:(y0-y+r)*out.Stride+rowBytes], band.Pix[r*band.Stride:])
+		}
+		bar.Add(int64(y1 - y0))
+		y0 = y1
+	}
+	return out, nil
 }
 
 // regionOut is how region writes its image: the format, the --icc
@@ -268,49 +312,6 @@ func (c regionColor) srgb() *wsireader.Slide {
 	return c.slide
 }
 
-// writeDecoderImagePNG converts a *decoder.Image to a stdlib image
-// type and writes it as PNG at path, with profile in an iCCP chunk when
-// it isn't empty.
-func writeDecoderImagePNG(img *decoder.Image, path string, profile []byte) error {
-	var stdimg image.Image
-	if img.Format == decoder.RGBA8 {
-		// Zero-copy: NRGBA's pixel layout matches decoder.RGBA8
-		// (R, G, B, A bytes per pixel).
-		stdimg = &image.NRGBA{
-			Pix:    img.Pix,
-			Stride: img.Stride,
-			Rect:   image.Rect(0, 0, img.Width, img.Height),
-		}
-	} else {
-		// RGB → image.RGBA (which is 4 bytes/pixel; alpha=0xFF synthesized).
-		rgba := image.NewRGBA(image.Rect(0, 0, img.Width, img.Height))
-		for y := 0; y < img.Height; y++ {
-			srcRow := img.Pix[y*img.Stride : y*img.Stride+img.Width*3]
-			dstRow := rgba.Pix[y*rgba.Stride : y*rgba.Stride+img.Width*4]
-			for x := 0; x < img.Width; x++ {
-				dstRow[x*4+0] = srcRow[x*3+0]
-				dstRow[x*4+1] = srcRow[x*3+1]
-				dstRow[x*4+2] = srcRow[x*3+2]
-				dstRow[x*4+3] = 0xFF
-			}
-		}
-		stdimg = rgba
-	}
-
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, stdimg); err != nil {
-		return err
-	}
-	data := buf.Bytes()
-	if len(profile) > 0 {
-		var err error
-		if data, err = pngWithICC(data, profile); err != nil {
-			return err
-		}
-	}
-	return os.WriteFile(path, data, 0o644)
-}
-
 // writeRegionScaled writes the level-0 rectangle (the whole plane when
 // !rectSet), clipped to the slide, scaled down to the size --scale, --size
 // or --max-size gives, never up (wsitools#124, #137). It reads through
@@ -349,7 +350,9 @@ func writeRegionScaled(cmd *cobra.Command, plane *wsireader.Plane, out regionOut
 	if cmd.Flags().Changed("resample") {
 		opts = append(opts, wsireader.WithStripIDCTScale(1))
 	}
-	rgb, err := readScaledRGB(plane, out.color.srgb(), kernel, wsireader.Region{Origin: wsireader.Point{X: r.Min.X, Y: r.Min.Y}, Size: wsireader.Size{W: r.Dx(), H: r.Dy()}}, tw, th, previewStripRows, opts...)
+	bar := newRowProgress("reading", int64(th))
+	rgb, err := readScaledRGBProgress(bar, plane, out.color.srgb(), kernel, wsireader.Region{Origin: wsireader.Point{X: r.Min.X, Y: r.Min.Y}, Size: wsireader.Size{W: r.Dx(), H: r.Dy()}}, tw, th, previewStripRows, opts...)
+	bar.Wait()
 	if err != nil {
 		return err
 	}
