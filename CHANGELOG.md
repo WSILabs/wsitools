@@ -53,6 +53,26 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   matches the pre-archive one instance for instance. Any DICOM→DICOM copy
   of frames as stored also keeps each level's Image Type (RESAMPLED
   stays), and keeps the Derivation Description it inherits.
+- `downsample --factor`, `convert --factor` and `crop --factor` are no
+  longer softer than the same reduction by `region`, and no longer drift
+  up to a pixel across the slide (wsitools#265). The output size is
+  rounded down, so the source they read was a shade more than the factor
+  (34281 / 8570 = 4.0001). The reader reduced by the factor while decoding
+  the JPEG, then box-resampled the rest, a scale of about 1.0001, which
+  blended neighboring pixels. They now read exactly factor × output
+  pixels, leaving out the partial block past the last output pixel, which
+  the rounding already dropped. Against `region`'s reduction of the same
+  dense tissue:
+  - a Leica GT450 slide went from 38.8 to 48.1 dB at `--factor 4`, 46.5
+    to 51.0 dB at 2 and 42.4 to 47.1 dB at 8;
+  - a 108071 × 84441 GT450 slide went from 28.8 to 37.2 dB at 4, its
+    sharpness from 9.5 to 14.7 (the scanner's own 4x level: 15.3), and
+    lost its 1 px shift.
+- `region --resample` is honored at 2×, 4× and 8× (wsitools#265). There
+  the JPEG or JPEG 2000 decoder reduced the tiles itself, so `area`,
+  `lanczos`, `bilinear` and `nearest` gave byte-identical images. Given,
+  `--resample` now turns that off and its filter runs. Without it, those
+  scales still use the decoder's reduction, which is faster.
 - A DICOM→DICOM write keeps the source's patient, study, specimen and
   scanner (wsitools#261), so an archived or processed copy matches back to
   its study in a PACS or VNA. Every write, even a plain `convert`, used to

@@ -132,6 +132,12 @@ sharper and aliases less, but leaves a halo of up to 10–25 levels at hard
 edges such as dark nuclei; `bilinear` and `nearest` are for special cases
 (`nearest` keeps exact source values, for masks).
 
+Without `--resample`, a 2×, 4× or 8× reduction of JPEG or JPEG 2000 tiles is
+the decoder's own (libjpeg's IDCT scaling, or JPEG 2000's resolution levels).
+That is faster and close to the area average, though not byte-identical to
+it. Giving `--resample`, `area` included, turns that off, so the filter named
+is the one that runs at every scale (wsitools#265).
+
 **Formats.**
 
 | Extension | Written as | ICC profile (`--icc embed`) |

@@ -152,8 +152,9 @@ func encodeThumbnailJPEG(rgb []byte, tw, th, quality int) ([]byte, error) {
 // decodes from the coarsest level with the detail, a strip at a time, so
 // memory stays bounded however large rect is. A non-nil srgb converts the
 // strips from its ICC profile to sRGB (--icc apply); srgb is plane's slide.
-func readScaledRGB(plane *wsireader.Plane, srgb *wsireader.Slide, kernel otresample.Kernel, rect wsireader.Region, tw, th, stripH int) ([]byte, error) {
-	it := plane.ScaledStrips(rect, wsireader.Size{W: tw, H: th}, stripH, wsireader.WithStripKernel(kernel))
+// opts are further strip options (region's WithStripIDCTScale(1)).
+func readScaledRGB(plane *wsireader.Plane, srgb *wsireader.Slide, kernel otresample.Kernel, rect wsireader.Region, tw, th, stripH int, opts ...wsireader.StripOption) ([]byte, error) {
+	it := plane.ScaledStrips(rect, wsireader.Size{W: tw, H: th}, stripH, append([]wsireader.StripOption{wsireader.WithStripKernel(kernel)}, opts...)...)
 	defer it.Close()
 	rgb := make([]byte, tw*th*3)
 	filled := 0

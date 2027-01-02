@@ -115,7 +115,7 @@ func Run(ctx context.Context, spec Spec) error {
 	if plane == nil {
 		plane = source.WritePlane(spec.Slide)
 	}
-	it := plane.ScaledStrips(spec.SrcRegion, spec.OutL0, spec.Levels[0].TileH, stripOpts...)
+	it := plane.ScaledStrips(exactReduction(spec.SrcRegion, spec.OutL0), spec.OutL0, spec.Levels[0].TileH, stripOpts...)
 	defer it.Close()
 	// --icc apply: strips are converted to sRGB as read. ScaledStrips takes
 	// no decode options, so the slide converts each strip.
@@ -234,4 +234,27 @@ func ConvertToRGB8(src, dst *decoder.Image) error {
 		}
 	}
 	return nil
+}
+
+// exactReduction is src trimmed to exactly f times out, when src is an
+// integer reduction of out by f: f·out plus under f pixels on each axis (a
+// size rounded down, as `downsample --factor` rounds). Read as it is, the
+// reduction is a shade more than f (34281 / 8570 = 4.0001): the reader
+// reduces by f in the JPEG decode, then resamples the rest, a scale of
+// about 1.0001 whose box filter blends neighbors wherever its phase falls
+// between them and drifts up to a pixel across the slide (wsitools#265).
+// Trimmed, the read is exactly f: each output pixel is the f × f block
+// under it, and the trimmed pixels are the partial block past the last
+// one, which rounding the size down left out. Any other src is returned as
+// it is.
+func exactReduction(src wsireader.Region, out wsireader.Size) wsireader.Region {
+	if out.W <= 0 || out.H <= 0 {
+		return src
+	}
+	f := src.Size.W / out.W
+	if f < 2 || src.Size.H/out.H != f || src.Size.W-f*out.W >= f || src.Size.H-f*out.H >= f {
+		return src
+	}
+	src.Size = wsireader.Size{W: f * out.W, H: f * out.H}
+	return src
 }

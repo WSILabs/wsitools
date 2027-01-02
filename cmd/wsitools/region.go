@@ -58,9 +58,11 @@ level-0 coordinates (the whole slide when no rectangle is given) and
 write it at any size, scaled down, never up: --scale by a factor
 (0.3 = 30%), --size to a width (the height keeping the aspect) or a
 width and height, --max-size to at most N pixels on the long side. They
-read from the coarsest level that still has the detail. --resample
-chooses the filter: area (an exact area average, the default), lanczos,
-bilinear or nearest.
+read from the coarsest level that still has the detail. Without --resample,
+a power-of-2 reduction of JPEG or JPEG 2000 tiles is the decoder's own
+(faster, and close to an area average), and other scales an area average.
+--resample chooses the filter, used at every scale: area (an exact area
+average), lanczos, bilinear or nearest.
 
   wsitools region --max-size 512 -o preview.png slide.svs
   wsitools region --rect 10000,8000,4096,4096 --scale 0.3 -o roi.jpg slide.svs
@@ -91,7 +93,8 @@ func init() {
 		"write the region (level-0 coords; default the whole slide) at W pixels wide (the height keeping the aspect) or W,H, never larger than the region, instead of a --level")
 	regionCmd.Flags().IntVar(&regionQuality, "quality", 90, "JPEG quality 1..100 (JPEG output only)")
 	regionCmd.Flags().StringVar(&regionResample, "resample", "area",
-		"filter for --scale, --size and --max-size: area (exact area average), lanczos (sharper, can ring at edges), bilinear or nearest")
+		"filter for --scale, --size and --max-size: area (exact area average), lanczos (sharper, can ring at edges), bilinear or nearest;\n"+
+			"given, it is used even where a power-of-2 reduction would otherwise be the JPEG/JPEG 2000 decoder's own")
 	addICCFlag(regionCmd, &regionICC)
 	_ = regionCmd.MarkFlagRequired("output")
 	rootCmd.AddCommand(regionCmd)
@@ -338,7 +341,15 @@ func writeRegionScaled(cmd *cobra.Command, plane *wsireader.Plane, out regionOut
 	if err := checkRegionFits(out.kind, tw, th, out.samples()); err != nil {
 		return err
 	}
-	rgb, err := readScaledRGB(plane, out.color.srgb(), kernel, wsireader.Region{Origin: wsireader.Point{X: r.Min.X, Y: r.Min.Y}, Size: wsireader.Size{W: r.Dx(), H: r.Dy()}}, tw, th, previewStripRows)
+	// With no --resample, a power-of-2 reduction of JPEG or JPEG 2000 tiles
+	// is the decoder's own (IDCT scaling), which is fast and close to an
+	// area average. An explicit --resample turns it off, so the filter it
+	// names is the one used (wsitools#265).
+	var opts []wsireader.StripOption
+	if cmd.Flags().Changed("resample") {
+		opts = append(opts, wsireader.WithStripIDCTScale(1))
+	}
+	rgb, err := readScaledRGB(plane, out.color.srgb(), kernel, wsireader.Region{Origin: wsireader.Point{X: r.Min.X, Y: r.Min.Y}, Size: wsireader.Size{W: r.Dx(), H: r.Dy()}}, tw, th, previewStripRows, opts...)
 	if err != nil {
 		return err
 	}
