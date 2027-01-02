@@ -62,6 +62,17 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
   no longer lists `thumbnail` in SVS's `drop_associated`.
 - `sparsify --rect` into SVS with the thumbnail left out rendered the kept
   thumbnail from the whole slide. It now shows the crop.
+- A crop or `--factor` reduction of a deep pyramid wrote every level the
+  source has, down to a few pixels, and its TIFF or BIF often didn't read
+  back (wsitools#277): `convert --to tiff` exited 0 but `info` said
+  `unknown format`, and `convert --to bif` failed with `input_unsupported`.
+  At those sizes, rounding up drifts the levels' proportions apart, and
+  wsireader's generic-TIFF detector no longer sees one pyramid
+  (wsireader#227). Crops and reductions now stop at the first level
+  that fits in one tile, as a new pyramid already did. Over 1500 × 1200
+  crops of 16 slides at factors 1, 2, 4 and 8, 60 of 128 TIFF and BIF
+  outputs failed before, from MRXS, NDPI, Philips, OME-TIFF, DICOM, IFE,
+  generic TIFF and BIF sources. None fail now.
 - A reversible JPEG XL round trip of a DICOM series gives back the
   pre-archive series, not only its frames (wsitools#260). Before:
   - the archive replaced the Derivation Description it inherited

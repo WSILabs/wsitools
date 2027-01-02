@@ -486,6 +486,10 @@ Extract a rectangular region (`--rect X,Y,W,H`, level-0 coordinates) into the
 rect). `--lossless` is refused for a source with overlapping tiles (a Ventana
 BIF), which must be composited. Lower pyramid levels are rebuilt from the cropped base; the thumbnail is
 regenerated from the crop region (label/macro/overview pass through).
+The rebuilt levels keep the source's steps between levels (2× or 4×) and
+stop at the first one that fits in one tile, so a small crop of a deep
+pyramid doesn't get levels only a few pixels across. `--factor` does the
+same.
 
 `--dry-run` runs every check a crop makes (rect bounds, lossless support,
 an existing output without `--force`) and reports the rectangle it would cut,
