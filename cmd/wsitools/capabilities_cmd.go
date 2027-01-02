@@ -72,7 +72,7 @@ type containerEntry struct {
 	TileOrders   []string     `json:"tile_orders"`
 	LosslessCrop losslessCrop `json:"lossless_crop"`
 	// DropAssociated are the kinds --drop-associated leaves out of this
-	// target (an SVS keeps its thumbnail unless --no-associated).
+	// target (an SVS keeps its thumbnail: noteSVSThumbnailKept).
 	DropAssociated []string `json:"drop_associated"`
 	// Description is whether --description can write to this target.
 	Description bool `json:"description"`

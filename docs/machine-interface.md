@@ -137,7 +137,7 @@ refuses something the document says otherwise.
       },
       "tile_orders": ["row-major"],
       "lossless_crop": {"source_codecs": ["jpeg", "jpeg2000", "lzw"]},
-      "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"],
+      "drop_associated": ["label", "overview", "macro", "map", "probability"],
       "description": true,
       "reversible": true
     },
@@ -177,8 +177,10 @@ refuses something the document says otherwise.
     (empty: a lossless crop isn't possible); `tile_size`, when present,
     is the source tile size it requires.
   - `drop_associated`: the associated image kinds `--drop-associated` can
-    leave out of the target, named as `info` names them. An SVS whose
-    thumbnail is left out gets one rendered from the pyramid. A slide's own
+    leave out of the target, named as `info` names them. SVS's list has no
+    `thumbnail`: an SVS always has one, since SVS readers take the image
+    after level 0 as the thumbnail. Asked to leave it out anyway, wsitools
+    renders one from the written pyramid and prints a note. A slide's own
     kinds are in `info --json`.
   - `description`: whether `--description` can write to the target (SVS,
     TIFF, COG-WSI, OME-TIFF and DICOM; see

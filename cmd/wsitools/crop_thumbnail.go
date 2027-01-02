@@ -212,8 +212,11 @@ func streamCropThumbnail(slide *wsireader.Slide, rect wsireader.Region, ew, eh, 
 // addCropThumbnailStripped writes a pre-encoded baseline-JPEG crop thumbnail as a
 // single-strip associated IFD (type "thumbnail", NewSubfileType=0). Shared by the
 // raster-based regenCropThumbnail and the streaming engine crop path (which feeds
-// streamCropThumbnail's bytes here directly).
+// streamCropThumbnail's bytes here directly). Every thumbnail an SVS
+// writer renders in place of the source's comes through here, so it notes
+// one kept although asked to leave it out (noteSVSThumbnailKept).
 func addCropThumbnailStripped(w *streamwriter.Writer, jpegBytes []byte, tw, th int) error {
+	noteSVSThumbnailKept()
 	return w.AddStripped(streamwriter.StrippedSpec{
 		Width:           uint32(tw),
 		Height:          uint32(th),

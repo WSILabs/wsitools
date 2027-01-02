@@ -28,6 +28,19 @@ type croppedSource struct {
 	desc   string
 	// release removes the rebuilt levels' spool.
 	release func()
+	// thumb is the crop's thumbnail, rendered from its region. An SVS
+	// writer takes it (svsThumbnail) in place of one rendered from the
+	// whole slide, even when the source's thumbnail is left out.
+	thumb *cropThumbnail
+}
+
+// svsThumbnail is the crop's thumbnail, for the SVS writer
+// (emitSVSThumbnailAtL0); nil when none was rendered.
+func (c *croppedSource) svsThumbnail() *croppedThumbnail {
+	if c.thumb == nil {
+		return nil
+	}
+	return &c.thumb.croppedThumbnail
 }
 
 // Release removes the rebuilt levels' spool, once the write is done.
@@ -40,8 +53,9 @@ func (c *croppedSource) Release() {
 // cropSource cuts src, opened from slide, to w; p is the plane. The
 // rebuilt levels are encoded with rb, streamed from the source
 // (rebuildLevels); the caller releases them after the write. With svs, the target, a thumbnail
-// is made even when the source has none: an SVS writer would otherwise
-// render one from the whole slide.
+// is made even when the source has none or it's left out: an SVS always
+// has one (noteSVSThumbnailKept), and the writer would otherwise render it
+// from the whole slide.
 func cropSource(ctx context.Context, src source.Source, slide *wsireader.Slide, p *wsireader.Plane, w *sparsify.Window, rb rebuildCodec, svs bool, workers int) (*croppedSource, error) {
 	ls := src.Levels()
 	c := &croppedSource{Source: src, desc: src.SourceImageDescription()}
@@ -61,21 +75,19 @@ func cropSource(ctx context.Context, src source.Source, slide *wsireader.Slide, 
 			hasThumb = true
 		}
 	}
-	if hasThumb || (svs && !source.AssociatedDropped("thumbnail")) {
+	if hasThumb || svs {
 		thumb, tw, th, err := streamCropThumbnail(slide, r, s0.W, s0.H, synthThumbnailQuality)
 		if err != nil {
 			return nil, fmt.Errorf("crop thumbnail: %w", err)
 		}
 		t := &cropThumbnail{croppedThumbnail{jpegBytes: thumb, w: tw, h: th}}
+		c.thumb = t
 		for _, a := range src.Associated() {
 			if a.Type() == string(wsireader.AssociatedThumbnail) {
 				c.assoc = append(c.assoc, t)
 			} else {
 				c.assoc = append(c.assoc, a)
 			}
-		}
-		if !hasThumb {
-			c.assoc = append(c.assoc, t)
 		}
 	} else {
 		c.assoc = src.Associated()

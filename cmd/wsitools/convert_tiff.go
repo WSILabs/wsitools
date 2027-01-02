@@ -1375,6 +1375,15 @@ func emitSVSThumbnailAtL0(src source.Source, w *streamwriter.Writer, lvlIndex in
 	// level at IFD 1, where ImageScope mis-reads it as the thumbnail and DROPS it
 	// from the pyramid. Genuine Aperio SVS always carries a thumbnail at IFD 1, so
 	// render one from L0 to match (longest edge thumbLongSide, baseline JPEG).
+	// A crop renders its own, from its region (croppedSource).
+	if c, ok := src.(interface{ svsThumbnail() *croppedThumbnail }); ok {
+		if t := c.svsThumbnail(); t != nil {
+			if err := addCropThumbnailStripped(w, t.jpegBytes, t.w, t.h); err != nil {
+				return false, fmt.Errorf("write crop SVS thumbnail: %w", err)
+			}
+			return true, nil
+		}
+	}
 	if slide != nil {
 		l0 := source.WritePlane(slide).Levels[0]
 		rect := wsireader.Region{Origin: wsireader.Point{X: 0, Y: 0}, Size: l0.Size}
