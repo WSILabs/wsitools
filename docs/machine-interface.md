@@ -43,7 +43,9 @@ JSON object on one line, written in one piece, whose first key is `"event"`.
 Every command sends `start` and, when it succeeds, `done`. Commands that
 write slides (`convert` to every target, `downsample`, `crop`, `transcode`,
 and the associated-image edits that rewrite a file) also send `phase` and
-`progress` events while they work.
+`progress` events while they work. So does `region`: a `reading` phase,
+then an `encoding` one, both in rows, except that a JPEG's encoding is a
+phase of unknown length.
 
 ```json
 {"event":"start","schema":1,"command":"convert","input":"a.svs","output":"a.tiff"}
@@ -65,11 +67,12 @@ absent.
 ### `phase`
 
 A stretch of work starts. `label` names it, and is open-ended: today
-`encoding` (tiles decoded and re-encoded), `copying` (tiles copied
-verbatim), `writing` (DICOM frames written), `decoding` (a lossless crop's
-full-resolution region) and `finalizing` (a COG-WSI file assembled from its
-spooled tiles). `total` is the number of units, with `unit` `"tiles"` (DICOM
-frames count as tiles).
+`encoding` (tiles decoded and re-encoded, or `region`'s image compressed),
+`copying` (tiles copied verbatim), `writing` (DICOM frames written),
+`decoding` (a lossless crop's full-resolution region), `reading` (`region`'s
+pixels read) and `finalizing` (a COG-WSI file assembled from its spooled
+tiles). `total` is the number of units, with `unit` `"tiles"` (DICOM frames
+count as tiles) or, for `region`, `"rows"` of the output image.
 
 `total` 0 means the length isn't known: show the phase as busy. Such a
 phase has no `progress` events, and ends at the next `phase` or `done`.

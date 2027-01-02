@@ -116,16 +116,10 @@ func pngWithICC(pngData, profile []byte) ([]byte, error) {
 	if len(pngData) < sigLen+ihdrLen || string(pngData[12:16]) != "IHDR" {
 		return nil, errors.New("iCCP: not a PNG")
 	}
-	var z bytes.Buffer
-	zw := zlib.NewWriter(&z)
-	if _, err := zw.Write(profile); err != nil {
+	data, err := pngICCPData(profile)
+	if err != nil {
 		return nil, err
 	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	// Profile name, NUL, compression method 0 (zlib), the profile.
-	data := append([]byte("ICC Profile\x00\x00"), z.Bytes()...)
 	chunk := make([]byte, 0, 12+len(data))
 	chunk = binary.BigEndian.AppendUint32(chunk, uint32(len(data)))
 	chunk = append(chunk, "iCCP"...)
@@ -137,6 +131,20 @@ func pngWithICC(pngData, profile []byte) ([]byte, error) {
 	out = append(out, pngData[:at]...)
 	out = append(out, chunk...)
 	return append(out, pngData[at:]...), nil
+}
+
+// pngICCPData is an iCCP chunk's data for profile: the profile name, NUL,
+// compression method 0 (zlib), the compressed profile.
+func pngICCPData(profile []byte) ([]byte, error) {
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	if _, err := zw.Write(profile); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return append([]byte("ICC Profile\x00\x00"), z.Bytes()...), nil
 }
 
 // checkICCApplyConvert refuses --icc apply on the converts that only copy

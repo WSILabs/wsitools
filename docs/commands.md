@@ -156,6 +156,15 @@ A JPEG holds at most 65,535 pixels on a side. An output whose pixels
 wouldn't fit in the memory limit (`--max-memory`) is refused before
 anything is read, with its size in the message.
 
+PNG and TIFF are compressed on every core: a TIFF's strips are deflated in
+parallel, and a PNG's rows are filtered in parallel and deflated in
+independent 1 MiB pieces, one IDAT chunk each, as pigz does. A PNG comes
+out a fraction of a percent larger than one deflated whole. On a 9215 ×
+8532 region of an NDPI, TIFF took 3.3 s instead of 25.3 s, and PNG 3.8 s
+instead of 34.6 s (wsitools#282). `--format rgba` now keeps its alpha
+channel in a PNG even when it's opaque everywhere, as a TIFF does. Reading
+and encoding are reported as progress phases counted in rows.
+
 `--icc embed|apply|ignore` chooses what happens to the slide's ICC profile:
 embedded in the image (the default), applied to convert the pixels to sRGB,
 or left out. See [ICC profiles](#icc-profiles).

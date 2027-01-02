@@ -154,6 +154,12 @@ func encodeThumbnailJPEG(rgb []byte, tw, th, quality int) ([]byte, error) {
 // strips from its ICC profile to sRGB (--icc apply); srgb is plane's slide.
 // opts are further strip options (region's WithStripIDCTScale(1)).
 func readScaledRGB(plane *wsireader.Plane, srgb *wsireader.Slide, kernel otresample.Kernel, rect wsireader.Region, tw, th, stripH int, opts ...wsireader.StripOption) ([]byte, error) {
+	return readScaledRGBProgress(&progressBar{}, plane, srgb, kernel, rect, tw, th, stripH, opts...)
+}
+
+// readScaledRGBProgress is readScaledRGB, advancing bar by each strip's
+// output rows (region's reading phase, wsitools#282).
+func readScaledRGBProgress(bar *progressBar, plane *wsireader.Plane, srgb *wsireader.Slide, kernel otresample.Kernel, rect wsireader.Region, tw, th, stripH int, opts ...wsireader.StripOption) ([]byte, error) {
 	it := plane.ScaledStrips(rect, wsireader.Size{W: tw, H: th}, stripH, append([]wsireader.StripOption{wsireader.WithStripKernel(kernel)}, opts...)...)
 	defer it.Close()
 	rgb := make([]byte, tw*th*3)
@@ -179,6 +185,7 @@ func readScaledRGB(plane *wsireader.Plane, srgb *wsireader.Slide, kernel otresam
 			return nil, fmt.Errorf("region read: %w", err)
 		}
 		filled += rows
+		bar.Add(int64(rows))
 	}
 	if filled != th {
 		return nil, fmt.Errorf("short read: got %d of %d rows", filled, th)

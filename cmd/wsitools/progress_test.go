@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vbauerster/mpb/v8/decor"
 )
@@ -64,5 +65,24 @@ func TestTileProgressDisabledIsNoOp(t *testing.T) {
 	} {
 		b.Increment() // must not panic
 		b.Wait()      // must not panic
+	}
+}
+
+// TestProgressWaitAfterFailure: a bar a command stopped short (it failed
+// part-way) doesn't block Wait, which mpb's own Wait would for ever
+// (wsitools#282 found it through region).
+func TestProgressWaitAfterFailure(t *testing.T) {
+	var buf bytes.Buffer
+	bar := newProgressTo(&buf, true, "reading", 100, "rows")
+	bar.Add(40)
+	done := make(chan struct{})
+	go func() {
+		bar.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Wait blocked on a bar stopped at 40 of 100")
 	}
 }

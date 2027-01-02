@@ -16,6 +16,21 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Changed
 
+- `region` compresses PNG and TIFF on every core (wsitools#282). On a
+  9215 × 8532 region of an NDPI, TIFF took 3.3 s instead of 25.3 s, with
+  byte-identical output, and PNG 3.8 s instead of 34.6 s, with the same
+  pixels and a file 0.03% larger. JPEG took about 1.8 s either way.
+  - PNG has its own writer: rows filtered in parallel with image/png's
+    filter choice, and the image deflated in independent 1 MiB pieces
+    joined into one zlib stream, one IDAT each, as pigz does.
+  - `--format rgba` keeps the alpha channel in a PNG even when it's
+    opaque everywhere. image/png used to drop it.
+  - `region` now reports progress: a `reading` phase and an `encoding`
+    phase in rows (unit `"rows"`). A JPEG's encoding is a phase of
+    unknown length. Before, it sent only `start` and `done`.
+  - A `--level` read now goes in bands of about 1024 rows ending on tile
+    rows, with the same pixels.
+
 - `pyramidize` builds its first rebuilt level straight from level 0
   through the decoder's own reduction (wsitools#266): libjpeg's IDCT
   scaling at 1/2, 1/4 or 1/8, or JPEG 2000's resolution levels. It used to
@@ -63,6 +78,10 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- A command that failed part-way under a progress bar (`--progress bar`,
+  or `auto` on a terminal) could hang instead of exiting: mpb waited for
+  ever on a bar that never completed. Found through `region` reading past
+  a slide's edge.
 - Without `--tile-size`, a source whose tiles aren't square and a multiple
   of 16 pixels gave the output tiles that weren't either (wsitools#278).
   An MRXS's 340 × 256 tiles were written as 340 × 340, which TIFF 6.0 and
