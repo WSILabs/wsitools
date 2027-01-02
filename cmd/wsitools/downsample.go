@@ -306,7 +306,7 @@ func buildPyramid(ctx context.Context, src *wsireader.Slide, w *streamwriter.Wri
 	if outL0.W <= 0 || outL0.H <= 0 {
 		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outL0.W, outL0.H, factor)
 	}
-	outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
+	outTile := resolveTileSize(srcL0.TileSize.W, srcL0.TileSize.H, cvTileSize)
 	// Preserve the source's inter-level ratios when the factor aligns with a
 	// source octave (reduced L0 = an existing source level); else full octave.
 	levels := octaveLevelSpecsFor(outL0, outTile)

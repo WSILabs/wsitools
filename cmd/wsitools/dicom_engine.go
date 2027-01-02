@@ -40,16 +40,20 @@ func runDICOMEngine(ctx context.Context, slide *wsireader.Slide, srcRegion wsire
 		return err
 	}
 	g0 := groups[0]
-	tile := g0.Planes[g0.Nominal].Levels[0].TileSize.W
+	ts := g0.Planes[g0.Nominal].Levels[0].TileSize
+	tileW, tileH := ts.W, ts.H
 	if storedL0 != nil {
 		if len(groups) != 1 || len(g0.Planes) != 1 {
 			return errors.New("level 0 as stored, into DICOM, takes one plane")
 		}
-		tile = storedL0.TileSize().X
+		// Level 0's tiles are copied as stored: the rebuilt levels take
+		// their size.
+		tileW = storedL0.TileSize().X
+		tileH = tileW
 	}
 	levels := x.levels
 	if levels == nil {
-		levels = octaveLevelSpecsFor(outL0, resolveTileSize(tile, cvTileSize))
+		levels = octaveLevelSpecsFor(outL0, resolveTileSize(tileW, tileH, cvTileSize))
 	}
 	if storedL0 != nil {
 		levels[0].Intermediate = true

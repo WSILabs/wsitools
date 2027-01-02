@@ -223,13 +223,13 @@ func downsampleToSVS(
 		if rerr != nil || !strings.HasPrefix(raw, "Aperio") {
 			raw = desc.Encode()
 		}
-		outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
+		outTile := resolveTileSize(srcL0.TileSize.W, srcL0.TileSize.H, cvTileSize)
 		imageDesc = BuildDownsampleImageDescription(raw, srcL0.Size.W, srcL0.Size.H, outTile, outTile,
 			outW, outH, factor, qFromKnobs(knobs), resolvedCodec)
 	} else {
 		md := src.Metadata()
 		srcSoft := strings.TrimSpace(md.ScannerManufacturer + " " + md.ScannerModel)
-		outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
+		outTile := resolveTileSize(srcL0.TileSize.W, srcL0.TileSize.H, cvTileSize)
 		imageDesc = SyntheticAperioDescription(
 			uint32(outW), uint32(outH),
 			uint32(outTile), uint32(outTile),
@@ -770,7 +770,7 @@ func buildPyramidCOGWSI(ctx context.Context, src *wsireader.Slide, w *cogwsiwrit
 	if outL0.W <= 0 || outL0.H <= 0 {
 		return fmt.Errorf("output L0 dimensions degenerate: %dx%d (factor %d too large)", outL0.W, outL0.H, factor)
 	}
-	outTile := resolveTileSize(srcL0.TileSize.W, cvTileSize)
+	outTile := resolveTileSize(srcL0.TileSize.W, srcL0.TileSize.H, cvTileSize)
 	// Preserve source ratios when the factor aligns with a source octave; else full octave.
 	levels := octaveLevelSpecsFor(outL0, outTile)
 	if dl, ok := downsampleSelectOctaveLevels(srcLevelDimsFromSlide(src), outL0.W, outL0.H, outTile, factor); ok {

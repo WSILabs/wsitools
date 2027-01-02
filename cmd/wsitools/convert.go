@@ -177,6 +177,9 @@ func runConvert(cmd *cobra.Command, args []string) error {
 	if err := checkTileOrderForTarget(cvTo, cvTileOrder); err != nil {
 		return err
 	}
+	if err := checkTileSizeForTarget(cvTo, cvTileSize); err != nil {
+		return err
+	}
 	if err := checkDescriptionTarget(cvTo); err != nil {
 		return err
 	}
