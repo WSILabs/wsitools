@@ -86,7 +86,30 @@ func Run(ctx context.Context, spec Spec) error {
 			builders[i-1].child = builders[i]
 		}
 	}
-	top := builders[0]
+	plane := spec.Plane
+	if plane == nil {
+		plane = source.WritePlane(spec.Slide)
+	}
+	// The strips read: level 0 (or OutL0) as a rule; with leading
+	// intermediate levels, the first level needed, straight from level 0
+	// through the decoder's own reduction (skipIntermediate).
+	region, out, kernel := exactReduction(spec.SrcRegion, spec.OutL0), spec.OutL0, spec.Kernel
+	first := skipIntermediate(spec, plane)
+	if first > 0 {
+		f := 1 << first
+		out = wsireader.Size{W: spec.Levels[first].Width, H: spec.Levels[first].Height}
+		region = wsireader.Region{Size: wsireader.Size{W: f * out.W, H: f * out.H}}
+		// A codec the decoder reduces (JPEG, JPEG 2000, HTJ2K) is reduced
+		// exactly by f in the decode, so what's left is 1:1: Nearest copies
+		// it, where Box would run its filter over every pixel for nothing.
+		// Any other codec is decoded in full, and Box block-averages it.
+		kernel = resample.Box
+		switch plane.Levels[0].Compression {
+		case wsireader.CompressionJPEG, wsireader.CompressionJP2K, wsireader.CompressionHTJ2K:
+			kernel = resample.Nearest
+		}
+	}
+	top := builders[first]
 
 	var encWG sync.WaitGroup
 	for i := 0; i < workers; i++ {
@@ -108,14 +131,10 @@ func Run(ctx context.Context, spec Spec) error {
 	// workers is always > 0 here (normalized to NumCPU above).
 	stripOpts := []wsireader.StripOption{
 		wsireader.WithStripContext(ctx),
-		wsireader.WithStripKernel(spec.Kernel),
+		wsireader.WithStripKernel(kernel),
 		wsireader.WithStripWorkers(workers),
 	}
-	plane := spec.Plane
-	if plane == nil {
-		plane = source.WritePlane(spec.Slide)
-	}
-	it := plane.ScaledStrips(exactReduction(spec.SrcRegion, spec.OutL0), spec.OutL0, spec.Levels[0].TileH, stripOpts...)
+	it := plane.ScaledStrips(region, out, spec.Levels[first].TileH, stripOpts...)
 	defer it.Close()
 	// --icc apply: strips are converted to sRGB as read. ScaledStrips takes
 	// no decode options, so the slide converts each strip.
@@ -257,4 +276,43 @@ func exactReduction(src wsireader.Region, out wsireader.Size) wsireader.Region {
 	}
 	src.Size = wsireader.Size{W: f * out.W, H: f * out.H}
 	return src
+}
+
+// maxSkip is how many leading intermediate levels skipIntermediate skips
+// at most: libjpeg reduces by 8 at most while decoding.
+const maxSkip = 3
+
+// skipIntermediate is how many of spec's leading intermediate levels the
+// read skips (wsitools#266): a pass that reads all of level 0 as it is,
+// only to box-reduce it down to the first level it writes (pyramidize),
+// can read that level straight from level 0 instead, through the decoder's
+// own reduction by 2, 4 or 8. A JPEG decode at 1/4 skips most of the
+// inverse DCT and color conversion and yields a 16th of the pixels; other
+// codecs are decoded in full and block-averaged, as the box steps would.
+//
+// The read is exactly 2^k × the level's size. The level's size is level
+// 0's rounded up k times, so where level 0 isn't a multiple of 2^k the
+// read reaches a partial block past its edge, which reads as background:
+// the level's last column or row averages it in, where the box steps
+// repeat the edge pixel. Nothing is skipped when the pass paints level 0's
+// strips (PrepareStrip), reads a crop or rescales level 0, or the levels
+// aren't 2x octaves.
+func skipIntermediate(spec Spec, plane *wsireader.Plane) int {
+	if spec.PrepareStrip != nil || len(plane.Levels) == 0 {
+		return 0
+	}
+	l0 := plane.Levels[0].Size
+	if spec.SrcRegion != (wsireader.Region{Size: l0}) || spec.OutL0 != l0 ||
+		spec.Levels[0].Width != l0.W || spec.Levels[0].Height != l0.H {
+		return 0
+	}
+	k := 0
+	for k < maxSkip && k+1 < len(spec.Levels) && spec.Levels[k].Intermediate {
+		p, c := spec.Levels[k], spec.Levels[k+1]
+		if c.Width != ceilDiv(p.Width, 2) || c.Height != ceilDiv(p.Height, 2) {
+			return 0
+		}
+		k++
+	}
+	return k
 }
