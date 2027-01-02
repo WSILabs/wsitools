@@ -146,7 +146,7 @@ func selectOctaveLevelsFor(src []srcLevelDims, outW, outH, tile int) ([]retile.L
 			})
 		}
 	}
-	return levels, true
+	return floorLevels(levels), true
 }
 
 // downsampleSelectOctaveLevels builds a select-octave chain for a DOWNSAMPLE (or
@@ -193,7 +193,22 @@ func downsampleSelectOctaveLevels(src []srcLevelDims, outW, outH, tile, factor i
 			})
 		}
 	}
-	return levels, true
+	return floorLevels(levels), true
+}
+
+// floorLevels ends levels at the first written one whose smaller side fits
+// in one tile, as flooredLevelCount floors a full octave pyramid. A crop or
+// reduction of a deep pyramid would otherwise copy the source's level
+// count down to a few pixels, where ceil rounding drifts the levels' axis
+// ratios apart, and wsireader no longer reads the file as one pyramid
+// (wsitools#277).
+func floorLevels(levels []retile.LevelSpec) []retile.LevelSpec {
+	for i, l := range levels {
+		if !l.Intermediate && min2(l.Width, l.Height) <= l.TileW {
+			return levels[:i+1]
+		}
+	}
+	return levels
 }
 
 // ceilHalve halves v (ceil) n times: ceilHalve(v,0)=v.

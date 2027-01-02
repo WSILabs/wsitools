@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/wsilabs/wsitools/internal/retile"
@@ -132,6 +133,48 @@ func TestSelectOctaveLevelsFor_PreservesSourceRatios(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("emit level %d = %v, want %v", i, got[i], want[i])
 		}
+	}
+}
+
+// TestSelectOctaveLevelsFor_Floored: a small crop of a deep 2× pyramid (an
+// MRXS, 10 levels) stops at the first written level that fits in one tile,
+// not at the source's depth, where the levels shrink to a few pixels and
+// wsireader no longer reads them as one pyramid (wsitools#277). A 4× source
+// keeps its ratio: the chain ends at a written level, past an intermediate
+// one that fits.
+func TestSelectOctaveLevelsFor_Floored(t *testing.T) {
+	var deep []srcLevelDims
+	for k := 0; k < 10; k++ {
+		deep = append(deep, srcLevelDims{ceilHalve(100000, k), ceilHalve(200000, k), 256, 256})
+	}
+	for _, c := range []struct {
+		name string
+		src  []srcLevelDims
+		w, h int
+		want [][2]int
+	}{
+		{"2x", deep, 1500, 1200, [][2]int{{1500, 1200}, {750, 600}, {375, 300}, {188, 150}}},
+		{"4x", []srcLevelDims{{16000, 16000, 256, 256}, {4000, 4000, 256, 256}, {1000, 1000, 256, 256}, {250, 250, 256, 256}},
+			1500, 1200, [][2]int{{1500, 1200}, {375, 300}, {94, 75}}},
+	} {
+		levels, ok := selectOctaveLevelsFor(c.src, c.w, c.h, 256)
+		if !ok {
+			t.Fatalf("%s: ok=false", c.name)
+		}
+		if got := emitDims(levels); !slices.Equal(got, c.want) {
+			t.Errorf("%s: emitted %v, want %v", c.name, got, c.want)
+		}
+		if last := levels[len(levels)-1]; last.Intermediate {
+			t.Errorf("%s: the chain ends at an intermediate level %v", c.name, last)
+		}
+	}
+	// A reduction of the same source is floored too.
+	levels, ok := downsampleSelectOctaveLevels(deep, 750, 600, 256, 2)
+	if !ok {
+		t.Fatal("downsample: ok=false")
+	}
+	if got, want := emitDims(levels), [][2]int{{750, 600}, {375, 300}, {188, 150}}; !slices.Equal(got, want) {
+		t.Errorf("downsample: emitted %v, want %v", got, want)
 	}
 }
 
