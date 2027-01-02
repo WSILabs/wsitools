@@ -347,7 +347,7 @@ func writeSparsified(ctx context.Context, r *sparsifyRun) error {
 	rawJP2K := rawJP2KTileCopyTag(r.args.Input, opened)
 	src := opened
 	if r.cropped {
-		svs := r.target == "svs" && !r.args.NoAssociated
+		svs := r.target == "svs"
 		workers := r.args.Workers
 		if workers <= 0 {
 			workers = runtime.NumCPU()

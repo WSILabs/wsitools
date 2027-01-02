@@ -53,6 +53,15 @@ All notable changes to wsi-tools will be documented here. The format is loosely 
 
 ### Fixed
 
+- Into SVS, `--drop-associated thumbnail` and `--no-associated` no longer
+  silently keep a thumbnail (wsitools#264). An SVS still always has one,
+  since SVS readers take the image after level 0 as the thumbnail: without
+  it, Aperio ImageScope reads a one-level slide's label, or a slide's
+  first reduced level, as the thumbnail. The kept thumbnail is rendered
+  from the written pyramid, and a note now says so. `capabilities --json`
+  no longer lists `thumbnail` in SVS's `drop_associated`.
+- `sparsify --rect` into SVS with the thumbnail left out rendered the kept
+  thumbnail from the whole slide. It now shows the crop.
 - A reversible JPEG XL round trip of a DICOM series gives back the
   pre-archive series, not only its frames (wsitools#260). Before:
   - the archive replaced the Derivation Description it inherited

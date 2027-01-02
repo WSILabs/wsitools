@@ -38,14 +38,18 @@ func TestApplyDropAssociated(t *testing.T) {
 
 }
 
-// TestCapabilitiesDropAssociated: every target takes every kind; an SVS
-// whose thumbnail is dropped gets one rendered from the pyramid
-// (wsitools#197).
+// TestCapabilitiesDropAssociated: every target takes every kind, but an
+// SVS keeps its thumbnail (wsitools#197), so it doesn't list it
+// (wsitools#264).
 func TestCapabilitiesDropAssociated(t *testing.T) {
 	doc := buildCapabilities(rootCmd)
 	for _, target := range convertTargets {
-		if got := doc.Containers[target].DropAssociated; !slices.Equal(got, associatedKinds) {
-			t.Errorf("%s: drop_associated %v, want %v", target, got, associatedKinds)
+		want := associatedKinds
+		if target == "svs" {
+			want = []string{"label", "overview", "macro", "map", "probability"}
+		}
+		if got := doc.Containers[target].DropAssociated; !slices.Equal(got, want) {
+			t.Errorf("%s: drop_associated %v, want %v", target, got, want)
 		}
 	}
 }

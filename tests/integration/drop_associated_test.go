@@ -121,11 +121,19 @@ func TestDropAssociated(t *testing.T) {
 			{"crop lossless none", []string{"crop", "--lossless", "--rect", "0,0,1000,1000", "--no-associated"}, []string{"thumbnail"}},
 			{"downsample drop", []string{"downsample", "--drop-associated", "thumbnail"}, []string{"label", "overview", "thumbnail"}},
 			{"depyramidize none", []string{"depyramidize", "--no-associated"}, []string{"thumbnail"}},
+			{"sparsify crop drop", []string{"sparsify", "--rect", "0,0,1000,500", "--drop-associated", "thumbnail"}, []string{"label", "overview", "thumbnail"}},
+			{"sparsify crop none", []string{"sparsify", "--rect", "0,0,1000,500", "--no-associated"}, []string{"thumbnail"}},
 		} {
 			out := filepath.Join(dir, "thumb-"+strings.ReplaceAll(c.name, " ", "-")+".svs")
-			if o, err := runCLI(bin, append(c.args, "-o", out, in)...); err != nil {
+			o, err := runCLI(bin, append(c.args, "-o", out, in)...)
+			if err != nil {
 				t.Errorf("%s: %v\n%s", c.name, err, o)
 				continue
+			}
+			// Asked to leave the thumbnail out, and it's kept: say so
+			// (wsitools#264).
+			if !strings.Contains(o, "note: an SVS always has a thumbnail") {
+				t.Errorf("%s: no note that the thumbnail is kept:\n%s", c.name, o)
 			}
 			if got := associatedKinds(t, out); !slices.Equal(got, c.kinds) {
 				t.Errorf("%s: associated images %v, want %v", c.name, got, c.kinds)
@@ -133,6 +141,24 @@ func TestDropAssociated(t *testing.T) {
 			if c.name == "convert drop" && thumbnailSize(t, out) == src {
 				t.Errorf("%s: the thumbnail is the source's size %v, want one rendered from the pyramid", c.name, src)
 			}
+			// A crop's thumbnail shows the crop (wider than tall here), not
+			// the whole, taller slide.
+			if strings.HasPrefix(c.name, "sparsify crop") {
+				if sz := thumbnailSize(t, out); sz.W <= sz.H {
+					t.Errorf("%s: thumbnail %v, want the crop's landscape shape", c.name, sz)
+				}
+			}
+		}
+	})
+
+	t.Run("svs no note unasked", func(t *testing.T) {
+		out := filepath.Join(dir, "thumb-label.svs")
+		o, err := runCLI(bin, "convert", "--to", "svs", "--drop-associated", "label", "-o", out, in)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, o)
+		}
+		if strings.Contains(o, "always has a thumbnail") {
+			t.Errorf("a note about the thumbnail nobody asked to leave out:\n%s", o)
 		}
 	})
 

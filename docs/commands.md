@@ -888,16 +888,21 @@ wsitools crop --rect 0,0,8192,8192 --drop-associated label,overview -o roi.tiff 
 - The overview usually shows the slide's label too. Drop both to leave the
   label out entirely.
 - A kind the slide doesn't have is noted in the log, not refused.
-- An SVS always carries a thumbnail, since SVS readers take the image after
-  level 0 as one. With `--no-associated` or `--drop-associated thumbnail`
-  into SVS, wsitools renders a new thumbnail from the pyramid, as it does
-  for a source that has none.
+- An SVS always carries a thumbnail. SVS readers take the image after
+  level 0 as the thumbnail whatever it is. Without one, Aperio ImageScope,
+  tifffile, OpenSlide and wsireader read a one-level slide's label as the
+  thumbnail, and ImageScope and tifffile read a reduced level as the
+  thumbnail and lose it from the pyramid (wsitools#264). So with
+  `--no-associated` or `--drop-associated thumbnail` into SVS, wsitools
+  leaves out the source's thumbnail but renders a new one from the
+  written pyramid, as it does for a source that has none, and prints a
+  note saying so. A crop's thumbnail shows the crop.
 - A BIF always carries an overview, with the label in its top band. With
   `--no-associated`, or with `label` and `overview` dropped, wsitools builds
   it from the pyramid with a blank label band. With only `label` dropped,
   the band shows the top of the source's overview.
 - `capabilities --json` lists the kinds each target takes as
-  `drop_associated`.
+  `drop_associated`. SVS's list leaves out `thumbnail`.
 
 ### Describing the image
 
