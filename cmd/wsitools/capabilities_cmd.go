@@ -69,7 +69,11 @@ type containerEntry struct {
 		Conformant    []string `json:"conformant"`
 		Nonconformant []string `json:"nonconformant"`
 	} `json:"codecs"`
-	TileOrders   []string     `json:"tile_orders"`
+	TileOrders []string `json:"tile_orders"`
+	// TileSizes are the only tile edges --tile-size takes for this target,
+	// when it has fixed ones (IFE: 256); absent when it takes any (a
+	// multiple of 16 for the TIFF-based containers; wsitools#276).
+	TileSizes    []int        `json:"tile_sizes,omitempty"`
 	LosslessCrop losslessCrop `json:"lossless_crop"`
 	// DropAssociated are the kinds --drop-associated leaves out of this
 	// target (an SVS keeps its thumbnail: noteSVSThumbnailKept).
@@ -81,6 +85,10 @@ type containerEntry struct {
 	// libjxl's encoder).
 	Reversible bool `json:"reversible"`
 }
+
+// fixedTileSizes are the targets that take only certain tile edges
+// (capabilities --json tile_sizes; wsitools#276).
+var fixedTileSizes = map[string][]int{"ife": {ifeTileSize}}
 
 // losslessCrop says which sources a --rect --lossless crop into the
 // container accepts: the source's level-0 codec, and whether its tiles must
@@ -166,6 +174,7 @@ func buildCapabilities(root *cobra.Command) capabilitiesDoc {
 				e.TileOrders = append(e.TileOrders, o)
 			}
 		}
+		e.TileSizes = fixedTileSizes[t]
 		e.LosslessCrop = losslessCropCaps(t)
 		e.DropAssociated = droppableKinds(t)
 		e.Description = descriptionTargets[t]

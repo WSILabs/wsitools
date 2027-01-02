@@ -46,6 +46,12 @@ as in a sparsified slide, counts once), and the cells with no stored data
 `stored_tiles` and `stored_bytes` are absent when the reader builds every
 tile (NDPI, one-frame OME-TIFF).
 
+A stitched slide, one whose tiles overlap (a Ventana BIF, an MRXS, a Leica
+SCN of several regions), is marked `Stitched: yes`. In JSON it's
+`"stitched": true`, absent otherwise. Reading composites its tiles, so they
+can't be copied verbatim: `crop --lossless` and `convert --rect --lossless`
+refuse it with code `unsupported_operation`.
+
 For a slide with more than one pyramid, channel or focal plane (fluorescence
 from OME-TIFF, Leica SCN, QPTIFF or DICOM; OME-TIFF and DICOM Z-stacks; multi-image
 OME-TIFF),

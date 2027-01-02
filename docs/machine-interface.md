@@ -144,6 +144,7 @@ refuses something the document says otherwise.
     "ife": {
       "codecs": {"conformant": ["jpeg", "avif"], "nonconformant": []},
       "tile_orders": ["column-major", "hilbert", "morton", "row-major"],
+      "tile_sizes": [256],
       "lossless_crop": {"source_codecs": ["jpeg", "avif"], "tile_size": 256},
       "drop_associated": ["label", "overview", "macro", "thumbnail", "map", "probability"],
       "description": false,
@@ -172,6 +173,10 @@ refuses something the document says otherwise.
     container). Any other codec is refused. A listed codec can still be
     missing from the build: check `codecs[name].encode`.
   - `tile_orders`: the `--tile-order` values the target accepts.
+  - `tile_sizes`: the only `--tile-size` values the target takes, when it
+    has fixed ones (IFE: `[256]`). Absent when it takes any size: any
+    multiple of 16 for SVS, TIFF, OME-TIFF, COG-WSI and BIF, and any size
+    for DZI, SZI and DICOM.
   - `lossless_crop`: what a `--rect --lossless` crop into the target can
     copy: `source_codecs` lists the level-0 codecs of sources it accepts
     (empty: a lossless crop isn't possible); `tile_size`, when present,
@@ -232,7 +237,7 @@ where the text form says `error: x.svs: unknown format`. `code` is one of:
 | `input_corrupt` | The input's format is recognized but its data is damaged. |
 | `output_exists` | The output exists and `--force` wasn't given. |
 | `unsupported_codec` | The `--codec` can't be written into that container (see `capabilities`). |
-| `unsupported_operation` | That combination of source, target and flags isn't supported (a tile order, a lossless crop, a Z-stack into a target that can't hold one). |
+| `unsupported_operation` | That combination of source, target and flags isn't supported (a tile order, a lossless crop, a lossless crop of a stitched slide, a Z-stack into a target that can't hold one), or has no dry run yet. |
 | `io` | A file-system error: permissions, a full disk, a missing output directory. |
 | `canceled` | Interrupted; the exit code is 130. |
 | `validation_failed` | `validate` found problems; the exit code is 2. |

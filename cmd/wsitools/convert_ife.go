@@ -24,6 +24,9 @@ import (
 	"github.com/wsilabs/wsitools/internal/source"
 )
 
+// ifeTileSize is IFE's only tile edge (internal/ife.tileSidePixels).
+const ifeTileSize = 256
+
 // ifeSink adapts ife.Writer to retile.TileSink. The engine emits (level,col,row)
 // finest-first; ife.Writer.WriteTile uses the same native-first convention
 // (apiLevel 0 = native), so the engine's level index maps straight through.
@@ -81,7 +84,7 @@ type ifeJob struct {
 	// one of those (IFE holds one codec per file), else jpeg.
 	codec     string
 	quality   string // --quality knobs
-	tileSize  int    // --tile-size; IFE allows only 256
+	tileSize  int    // --tile-size; IFE allows only ifeTileSize
 	factor    int    // downsample factor (1 = none)
 	targetMag int
 	rect      *[4]int // level-0 region x, y, w, h; nil = the whole slide
@@ -129,8 +132,8 @@ func writeIFE(ctx context.Context, j ifeJob) (int, bool, error) {
 	}
 	// IFE is a fixed-256px-tile format (internal/ife.tileSidePixels); the writer's
 	// geometry assumes 256, so --tile-size cannot vary it.
-	if j.tileSize > 0 && j.tileSize != 256 {
-		return 0, false, fmt.Errorf("convert --to ife: --tile-size %d not supported; IFE uses fixed 256px tiles (omit --tile-size or pass 256)", j.tileSize)
+	if j.tileSize > 0 && j.tileSize != ifeTileSize {
+		return 0, false, fmt.Errorf("convert --to ife: --tile-size %d not supported; IFE uses fixed %dpx tiles (omit --tile-size or pass %d)", j.tileSize, ifeTileSize, ifeTileSize)
 	}
 	if j.factor == 0 {
 		j.factor = 1
@@ -321,7 +324,7 @@ func ifeLosslessEligible(srcL0 source.Level, codecName string, factor, rx, ry in
 	case ts.X != 256 || ts.Y != 256:
 		return fmt.Errorf("--lossless to ife: the source's %dx%d tiles can't be copied into IFE's 256px tiles; drop --lossless to re-encode", ts.X, ts.Y)
 	case srcL0.Overlapping():
-		return fmt.Errorf("--lossless to ife: the source's tiles overlap; drop --lossless to re-encode")
+		return unsupportedOp(fmt.Errorf("--lossless to ife: the source's tiles overlap; drop --lossless to re-encode"))
 	case rx%256 != 0 || ry%256 != 0:
 		return fmt.Errorf("--lossless to ife: crop origin %d,%d is not tile-aligned", rx, ry)
 	}

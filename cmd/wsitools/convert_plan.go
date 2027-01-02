@@ -117,9 +117,9 @@ func convertPlanTarget(target string) bool {
 }
 
 // errNoConvertPlan refuses a dry run for a convert this version can't plan
-// yet.
+// yet: an unsupported operation, not a usage mistake (wsitools#279).
 func errNoConvertPlan(what string) error {
-	return withCode(codeUsage, "", fmt.Errorf("--dry-run: no dry run yet for %s (wsitools#133)", what))
+	return unsupportedOp(fmt.Errorf("--dry-run: no dry run yet for %s (wsitools#133)", what))
 }
 
 // reportConvertPlan reports the plan of levels, written from slide's
